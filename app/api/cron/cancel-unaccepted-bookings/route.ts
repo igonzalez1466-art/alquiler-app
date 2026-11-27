@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { sendMail } from "@/app/lib/mailer";
+import { checkPreviewCancellation } from "@/app/lib/stagingCancellationCron";
 import {
   APPROVAL_WINDOW_MS,
   expirePendingBooking,
@@ -143,18 +144,8 @@ export async function GET(req: Request) {
     );
   }
 
-  // En Preview, las pruebas afectan a una sola reserva.
-  if (
-    process.env.VERCEL_ENV === "preview" &&
-    target === null
-  ) {
-    return NextResponse.json(
-      {
-        error: "Provide bookingNumber for a Preview test",
-      },
-      { status: 400 }
-    );
-  }
+  const previewError = checkPreviewCancellation(target);
+  if (previewError) return previewError;
 
   const now = new Date();
 

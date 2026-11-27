@@ -2,6 +2,7 @@ import { expireUnpaidBooking } from "@/app/lib/paymentExpiry";
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { sendMail } from "@/app/lib/mailer";
+import { checkPreviewCancellation } from "@/app/lib/stagingCancellationCron";
 
 export const runtime = "nodejs";
 
@@ -121,13 +122,8 @@ export async function GET(req: Request) {
     );
   }
 
-  // En Preview solo permite comprobar una reserva concreta.
-  if (process.env.VERCEL_ENV === "preview" && target === null) {
-    return NextResponse.json(
-      { error: "Provide bookingNumber for a Preview test" },
-      { status: 400 }
-    );
-  }
+  const previewError = checkPreviewCancellation(target);
+  if (previewError) return previewError;
 
   const now = new Date();
 
