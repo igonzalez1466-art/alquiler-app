@@ -1,20 +1,24 @@
 {
-  "crons": [
-    {
+  "schedules": {
+    "cancel-unpaid-bookings": {
       "path": "/api/cron/cancel-unpaid-bookings",
-      "schedule": "*/15 * * * *"
+      "schedule": "*/15 * * * *",
+      "requestMethod": "GET"
     },
-    {
+    "cancel-unaccepted-bookings": {
       "path": "/api/cron/cancel-unaccepted-bookings",
-      "schedule": "*/15 * * * *"
+      "schedule": "*/15 * * * *",
+      "requestMethod": "GET"
     },
-    {
+    "review-invitations": {
       "path": "/api/cron/review-invitations",
-      "schedule": "30 0 * * *"
+      "schedule": "30 0 * * *",
+      "requestMethod": "GET"
     },
-    {
+    "settle-rent": {
       "path": "/api/cron/settle-rent",
-      "schedule": "*/15 * * * *"
+      "schedule": "*/15 * * * *",
+      "requestMethod": "GET"
     }
-  ]
+  }
 }
