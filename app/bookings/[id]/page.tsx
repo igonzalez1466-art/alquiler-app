@@ -4,6 +4,7 @@ import { canReturnCancelledIncidentBooking } from "@/app/lib/cancelledIncidentRe
 import RenterCancellationPanel from "./_components/RenterCancellationPanel";
 import { canRecordDispatchAt, canRenterCancelBooking, renterCancellationDeadline, readRenterCancellation } from "@/app/lib/renterCancellationPolicy";
 import { isPaymentDeadlineExpired } from "@/app/lib/paymentDeadline";
+import { money, rentRefundRows, rentRefundSummary } from "@/app/lib/panelHistory";
 import { Suspense } from "react";
 import InpostTracking from "./_components/InpostTracking";
 import { isInpost, normalizeInpostNumber } from "@/app/lib/inpostTracking";
@@ -215,6 +216,7 @@ export default async function BookingPage({
       conversation: { select: { id: true } },
       amountCents: true,
       rentSettlement: true,
+      rentRefundedCents: true,
 
       paymentStatus: true,
       paymentDueAt: true,
@@ -443,6 +445,7 @@ export default async function BookingPage({
     (booking.depositStatus !== "NONE" ? (booking.listing?.fianza ?? 0) * 100 : 0);
 
   const renterCancellation = readRenterCancellation(booking.renterCancellation);
+  const rentRefund = rentRefundSummary(booking);
   const platformFeeRate =
     booking.platformFeeRate ?? 1500;
 
@@ -636,8 +639,8 @@ export default async function BookingPage({
 
       {isCancelled && !cancelledIncidentReturn && (
         <section className="p-4 border border-slate-200 rounded-2xl bg-white text-sm text-gray-600">
-          Rezerwacja została anulowana — szczegóły płatności,
-          dostawy i zwrotu nie są dostępne.
+          {rentRefund ? "Rezerwacja została anulowana. Rozliczenie płatności znajduje się poniżej." :
+            "Rezerwacja została anulowana — szczegóły płatności, dostawy i zwrotu nie są dostępne."}
         </section>
       )}
 
@@ -653,7 +656,7 @@ export default async function BookingPage({
               </h2>
 
               <div className="flex flex-wrap items-center gap-2">
-                {badge(paymentLabel, paymentClass)}
+                {badge(rentRefund && booking.paymentStatus === "PAID" ? "Częściowo zwrócona" : paymentLabel, paymentClass)}
 
                 {canPay && (
                   <Link
@@ -742,12 +745,12 @@ export default async function BookingPage({
                     <span>{moneyCents(pricePerDayCents)}</span>
                   </div>
 
-                  <div className="flex justify-between px-3 py-2 text-sm">
+                  {!rentRefund && <div className="flex justify-between px-3 py-2 text-sm">
                     <span>Koszt najmu</span>
                     <span>{moneyCents(rentAmountCents)}</span>
-                  </div>
+                  </div>}
 
-                  {isOwner && (
+                  {isOwner && !rentRefund && (
                     <div className="flex justify-between px-3 py-2 text-sm">
                       <span>
                         Prowizja MojaSzafa ({platformFeePercent}%)
@@ -766,7 +769,7 @@ export default async function BookingPage({
                 </div>
               </div>
 
-              {isOwner && (
+              {isOwner && !rentRefund && (
                 <div className="rounded-lg border bg-emerald-50 px-3 py-3">
                   <div className="flex justify-between items-center">
                     <span className="font-semibold">
@@ -785,7 +788,7 @@ export default async function BookingPage({
                 </div>
               )}
 
-              {isRenter && (
+              {isRenter && !rentRefund && (
                 <div className="rounded-lg border bg-violet-50 px-3 py-3 flex justify-between">
                   <span className="font-semibold">
                     Razem do zapłaty w MojaSzafa
@@ -1138,7 +1141,25 @@ export default async function BookingPage({
         </>
       )}
 
-      {(isOwner || isRenter) && depositCents === 0 && booking.paymentStatus === "PAID" && deliveryCompleted && (
+      {rentRefund && (
+        <section id="rent-settlement-section" className="rounded border bg-white p-4 space-y-2 scroll-mt-24">
+          <h2 className="text-lg font-semibold">Rozliczenie najmu po zwrocie</h2>
+          <dl className="grid gap-2 text-sm">
+            {rentRefundRows(booking, rentRefund, isOwner).map(([label, value]) => (
+              <div key={label} className="flex justify-between gap-4 border-b pb-1">
+                <dt>{label}</dt><dd className="font-medium whitespace-nowrap">{money(value)}</dd>
+              </div>
+            ))}
+            {isOwner && booking.ownerTransferId && (
+              <div className="flex justify-between gap-4 border-b pb-1">
+                <dt>Przekazano na saldo Stripe</dt><dd className="font-medium whitespace-nowrap">{money(booking.ownerTransferCents)}</dd>
+              </div>
+            )}
+          </dl>
+        </section>
+      )}
+
+      {!rentRefund && (isOwner || isRenter) && depositCents === 0 && booking.paymentStatus === "PAID" && deliveryCompleted && (
         <section id="rent-settlement-section" className="rounded border bg-white p-4 space-y-2 scroll-mt-24">
           <h2 className="text-lg font-semibold">Rozliczenie najmu</h2>
           {booking.settlementCompletedAt

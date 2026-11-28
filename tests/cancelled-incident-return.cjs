@@ -18,7 +18,7 @@ function load(file){if(cache[file])return cache[file];const exports={};const req
  if(id==='@/app/lib/rentOnlySettlement')return{trySettleRentOnlyBooking:async()=>{assert(b.settlementCompletedAt)}};
  if(id==='@/app/lib/reviewInvitations')return{tryInviteBookingReview:async()=>{}};
  if(id==='@/app/components/IdentityBadge')return{default:'IdentityBadge'};
- if(id==='@prisma/client')return{}; if(id.startsWith('@/'))return load(id.slice(2)+'.ts');throw Error(id);
+ if(id==='@prisma/client')return{Prisma:{AnyNull:Symbol.for('Prisma.AnyNull')}}; if(id.startsWith('@/'))return load(id.slice(2)+'.ts');throw Error(id);
  };vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:req,Date,FormData,console,process:{env:{APP_URL:'https://example.test'}}});return cache[file]=exports;}
 const policy=load('app/lib/cancelledIncidentReturn.ts'),ship=load('app/bookings/[id]/_actions/updateReturnAction.ts').updateReturnAction,receive=load('app/bookings/[id]/_actions/confirmReturnAction.ts').confirmReturnAction;
 function reset(){b={id:'b',bookingNumber:1,createdAt:new Date(),status:'CANCELLED',paymentStatus:'REFUNDED',depositCents:0,settlementCompletedAt:new Date(),incidents:[{stage:'DELIVERY',status:'RESOLVED',acceptedAt:new Date(),refundCents:6000}],renterId:'renter',ownerId:'owner',shippingStatus:'SHIPPED',deliveryConfirmationStatus:'DISPUTED',returnStatus:'PENDING',returnConfirmationStatus:'NOT_REQUESTED',returnShippedAt:null,startDate:new Date(),endDate:new Date(),listing:{title:'Item'},owner:{email:'owner@example.test'},renter:{name:'Renter'},rentRefundedCents:6000};user='renter';updates=[];mails=[];}
@@ -35,6 +35,15 @@ function form(){const f=new FormData();f.set('bookingId','b');f.set('returnStatu
  assert(tree.some(n=>n.type==='ReturnForm'));assert(tree.some(n=>n.type==='ReturnSection'&&n.props.defaultOpen));assert(!tree.some(n=>n.props?.id==='delivery-section'));
  user='owner';b.returnStatus='SHIPPED';b.returnConfirmationStatus='AWAITING_CONFIRMATION';tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
  assert(tree.some(n=>n.type==='ReceiptActions'&&n.props.stage==='RETURN'));assert(!tree.some(n=>n.type==='ReturnForm'));
- reset();b.incidents=[];tree=nodes(await Page({params:Promise.resolve({id:'b'})}));assert(!tree.some(n=>n.type==='ReturnSection'));
+ reset();b.incidents=[];b.rentAmountCents=6000;b.platformFeeCents=900;b.ownerPayoutCents=5100;
+ tree=nodes(await Page({params:Promise.resolve({id:'b'})}));assert(!tree.some(n=>n.type==='ReturnSection'));
+ const refundSummary=tree.find(n=>n.props?.id==='rent-settlement-section');
+ const labels=nodes(refundSummary).filter(n=>n.type==='dt').map(n=>n.props.children);
+ assert(labels.includes('Pierwotny koszt najmu'));assert(labels.includes('Koszt najmu po zwrocie'));
+ assert(!labels.includes('Prowizja MojaSzafa po zwrocie'));
+ user='owner';tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
+ const ownerRows=nodes(tree.find(n=>n.props?.id==='rent-settlement-section'));
+ assert(ownerRows.some(n=>n.type==='dt'&&n.props.children==='Pierwotne wynagrodzenie właściciela'));
+ assert(ownerRows.some(n=>n.type==='dt'&&n.props.children==='Wynagrodzenie właściciela po zwrocie'));
  console.log('Cancelled incident return checks passed: accepted-refunded gate, roles, record shipment, confirm receipt, no financial changes.');
 })().catch(e=>{console.error(e);process.exitCode=1});

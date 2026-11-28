@@ -29,18 +29,77 @@ export const money = (n: number | null) => n === null ? "Brak danych" : new Intl
 export const date = (d: Date | null) => d ? d.toLocaleString("pl-PL", { timeZone: "Europe/Warsaw", dateStyle: "short", timeStyle: "short" }) : "—";
 export const paymentLabels: Record<string, string> = { PENDING: "Oczekuje na płatność", AUTHORIZED: "Autoryzowana", PAID: "Opłacona", REFUNDED: "Zwrócona", FAILED: "Nieudana", CANCELLED: "Anulowana" };
 export const depositLabels: Record<string, string> = { NONE: "Brak kaucji", PENDING: "Oczekuje na wpłatę", PAID: "Wpłacona", REFUND_PENDING: "Zwrot oczekuje na potwierdzenie", REFUNDED: "Zwrócona", PARTIALLY_REFUNDED: "Częściowo zwrócona", RETAINED: "Zatrzymana", FAILED: "Błąd rozliczenia kaucji" };
-type FinancialBooking = Pick<Booking, "ownerId" | "renterId" | "rentAmountCents" | "depositCents" | "depositRetainedCents" | "depositRefundedCents" | "depositStatus" | "platformFeeCents" | "ownerPayoutCents" | "ownerTransferId" | "ownerTransferCents" | "depositTransferId" | "depositTransferredCents"> & { renterCancellation?: unknown };
+type RentRefundBooking = Pick<Booking, "rentAmountCents" | "rentRefundedCents" | "rentSettlement" | "settlementCompletedAt" | "ownerTransferId" | "ownerTransferCents"> & { renterCancellation?: unknown };
+
+export function rentRefundSummary(b: RentRefundBooking) {
+  const cancellation = readRenterCancellation(b.renterCancellation);
+  const refund = b.rentRefundedCents > 0 ? b.rentRefundedCents : cancellation?.status === "SUCCEEDED" ? cancellation.amountCents : 0;
+  if (refund <= 0) return null;
+
+  const remaining = b.rentAmountCents != null && refund <= b.rentAmountCents
+    ? b.rentAmountCents - refund
+    : null;
+  const settlement = b.rentSettlement;
+  const saved = settlement && typeof settlement === "object" && !Array.isArray(settlement) ? settlement : null;
+  const transfer = b.ownerTransferId ? b.ownerTransferCents : null;
+  const recordedPayout = b.settlementCompletedAt && saved?.refund === refund &&
+    typeof saved.payout === "number" && Number.isSafeInteger(saved.payout) && saved.payout >= 0 &&
+    typeof saved.fee === "number" && Number.isSafeInteger(saved.fee) && saved.fee >= 0 &&
+    saved.payout + saved.fee === remaining && (transfer === null || transfer === saved.payout)
+    ? saved.payout : null;
+  const payout = remaining === 0 ? 0 : recordedPayout ??
+    (remaining !== null && transfer !== null && transfer >= 0 && transfer <= remaining ? transfer : null);
+  return { refund, remaining, payout, fee: remaining === null || payout === null ? null : remaining - payout };
+}
+
+export function hasOpenTransactionCase(b: Pick<Booking, "deliveryConfirmationStatus" | "returnConfirmationStatus" | "deliveryIssue" | "returnIssue"> & {
+  incidents: Pick<import("@prisma/client").Incident, "stage" | "status">[];
+}) {
+  if (b.incidents.some(incident => incident.status !== "RESOLVED")) return true;
+  return (["DELIVERY", "RETURN"] as const).some(stage => {
+    if (b.incidents.some(incident => incident.stage === stage)) return false;
+    const status = stage === "DELIVERY" ? b.deliveryConfirmationStatus : b.returnConfirmationStatus;
+    const issue = stage === "DELIVERY" ? b.deliveryIssue : b.returnIssue;
+    const resolved = issue && typeof issue === "object" && !Array.isArray(issue) &&
+      typeof issue.resolvedAt === "string" && issue.resolvedAt.length > 0;
+    return status === "DISPUTED" && !resolved;
+  });
+}
+
+type FinancialBooking = RentRefundBooking & Pick<Booking, "ownerId" | "renterId" | "depositCents" | "depositRetainedCents" | "depositRefundedCents" | "depositStatus" | "platformFeeCents" | "ownerPayoutCents" | "depositTransferId" | "depositTransferredCents">;
+
+export function rentRefundRows(
+  b: Pick<FinancialBooking, "rentAmountCents" | "platformFeeCents" | "ownerPayoutCents">,
+  refund: NonNullable<ReturnType<typeof rentRefundSummary>>,
+  isOwner: boolean,
+): [string, number | null][] {
+  const rows: [string, number | null][] = [
+    ["Pierwotny koszt najmu", b.rentAmountCents],
+    [refund.remaining === 0 ? "Zwrot najmu — potwierdzony (100%)" : "Zwrot najmu — potwierdzony", refund.refund],
+    ["Koszt najmu po zwrocie", refund.remaining],
+  ];
+  if (isOwner) rows.push(
+    ["Pierwotna prowizja MojaSzafa", b.platformFeeCents],
+    ["Pierwotne wynagrodzenie właściciela", b.ownerPayoutCents],
+    ["Prowizja MojaSzafa po zwrocie", refund.fee],
+    ["Wynagrodzenie właściciela po zwrocie", refund.payout],
+  );
+  return rows;
+}
+
 export function financialRows(b: FinancialBooking, userId: string): [string, number | null][] {
   if (b.ownerId !== userId && b.renterId !== userId) throw new Error("Brak dostępu");
   const cancellation = readRenterCancellation(b.renterCancellation);
+  const refund = rentRefundSummary(b);
   const hasDeposit = (b.depositCents ?? 0) > 0 || b.depositStatus !== "NONE";
-  const rows: [string, number | null][] = [["Koszt najmu", b.rentAmountCents]];
-  if (cancellation && cancellation.amountCents > 0) rows.push([cancellation.status === "SUCCEEDED" ? "Zwrot najmu — potwierdzony (100%)" : cancellation.status === "FAILED" ? "Zwrot najmu — wymaga pomocy obsługi" : "Zwrot najmu — w toku (100%)", cancellation.amountCents]);
+  const rows: [string, number | null][] = refund ? rentRefundRows(b, refund, b.ownerId === userId) : [["Koszt najmu", b.rentAmountCents]];
+  if (!refund && cancellation && cancellation.amountCents > 0) rows.push([cancellation.status === "FAILED" ? "Zwrot najmu — wymaga pomocy obsługi" : "Zwrot najmu — w toku (100%)", cancellation.amountCents]);
   if (hasDeposit) rows.push(["Kaucja w rezerwacji", b.depositCents], ["Zatrzymana kaucja", b.depositRetainedCents], [b.depositStatus === "REFUND_PENDING" ? "Zwrot kaucji — zlecony" : ["REFUNDED", "PARTIALLY_REFUNDED"].includes(b.depositStatus) ? "Zwrot kaucji — potwierdzony" : "Zwrot kaucji — zapisany", b.depositRefundedCents]);
   if (b.ownerId === userId) {
-    const rent = cancellation ? 0 : b.ownerTransferId ? b.ownerTransferCents : null;
+    const rent = b.ownerTransferId ? b.ownerTransferCents : cancellation || refund?.remaining === 0 ? 0 : null;
     const compensation = b.depositTransferId ? b.depositTransferredCents : b.depositRetainedCents === 0 ? 0 : null;
-    rows.push(["Prowizja MojaSzafa", cancellation ? 0 : b.platformFeeCents], ["Najem netto — należny", cancellation ? 0 : b.ownerPayoutCents], ["Najem — przekazano", rent]);
+    if (!refund) rows.push(["Prowizja MojaSzafa", cancellation ? 0 : b.platformFeeCents], ["Najem netto — należny", cancellation ? 0 : b.ownerPayoutCents]);
+    rows.push(["Najem — przekazano", rent]);
     if (hasDeposit) rows.push(["Kaucja — przekazano", compensation]);
     rows.push(["Łącznie przekazano na saldo Stripe", rent === null || (hasDeposit && compensation === null) ? null : rent + (hasDeposit ? compensation ?? 0 : 0)]);
   }
