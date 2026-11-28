@@ -27,7 +27,7 @@ function load(file, env, modules) {
   });
   const exports = {};
   runInNewContext(outputText, {
-    exports, URL, process: { env }, console: { log() {} },
+    exports, URL, process: { env }, console: { log() {}, error() {} },
     require(id) {
       if (Object.hasOwn(modules, id)) return modules[id];
       if (id === '@/app/lib/stagingCancellationCron') {
@@ -43,17 +43,17 @@ for (const name of ['cancel-unpaid-bookings', 'cancel-unaccepted-bookings']) {
   const schedule = schedules[name];
   const file = 'app' + schedule.path + '/route.ts';
 
-  async function run(overrides = {}, query = '', bearer = 'Bearer test-cron-secret') {
+  async function run(overrides = {}, query = '', bearer = 'Bearer test-cron-secret', mocks = {}) {
     const queries = [];
     const { GET } = load(file, { ...staging, ...overrides }, {
       'node:crypto': { createHash },
       'next/server': { NextResponse },
       '@/app/lib/prisma': { prisma: { booking: { async findMany(args) {
         queries.push(args);
-        return [];
+        return mocks.bookings ?? [];
       } } } },
-      '@/app/lib/mailer': {},
-      '@/app/lib/paymentExpiry': {},
+      '@/app/lib/mailer': { sendMail: mocks.sendMail },
+      '@/app/lib/paymentExpiry': { expireUnpaidBooking: mocks.expireUnpaidBooking },
       '@/app/lib/approvalExpiry': { APPROVAL_WINDOW_MS: 43_200_000 },
     });
     const request = new Request('https://stagingmojaszafa.eu' + schedule.path + query, {
@@ -116,5 +116,68 @@ for (const name of ['cancel-unpaid-bookings', 'cancel-unaccepted-bookings']) {
     const production = await run({ VERCEL_ENV: 'production', STAGING_CRON_DATABASE_URL_SHA256: undefined });
     assert.equal(production.response.status, 200);
     assert.equal(production.queries.length, 1);
+  });
+
+  if (name !== 'cancel-unpaid-bookings') continue;
+
+  const booking = {
+    id: 'unpaid-1',
+    bookingNumber: 10122,
+    startDate: new Date('2026-11-30T12:00:00Z'),
+    endDate: new Date('2026-12-01T12:00:00Z'),
+    renter: { name: 'Anna <test>', email: 'renter@example.invalid' },
+    owner: { name: 'Jan & Ewa', email: 'owner@example.invalid' },
+    listing: { id: 'listing-1', title: 'Kurtka <zimowa>', pricePerDay: 45 },
+  };
+
+  test('unpaid cancellation sends one Polish message per role across concurrent runs and retries', async () => {
+    let cancelled = false;
+    const messages = [];
+    const mocks = {
+      bookings: [booking],
+      async expireUnpaidBooking() {
+        if (cancelled) return false;
+        cancelled = true;
+        return true;
+      },
+      async sendMail(message) { messages.push(message); },
+    };
+    const invoke = () => run({}, '?bookingNumber=10122', undefined, mocks);
+    const results = await Promise.all([invoke(), invoke()]);
+    results.push(await invoke());
+    const bodies = await Promise.all(results.map(({ response }) => response.json()));
+    assert.deepEqual(bodies.map((body) => body.cancelled).sort(), [0, 0, 1]);
+    assert.deepEqual(messages.map((message) => message.to), [booking.renter.email, booking.owner.email]);
+    const [renter, owner] = messages;
+    assert.match(renter.html, /Cześć Anna &lt;test&gt;/);
+    assert.match(renter.html, /możesz złożyć nową rezerwację/);
+    assert.match(owner.html, /Cześć Jan &amp; Ewa/);
+    assert.match(owner.html, /najemca nie opłacił jej w ciągu 12 godzin/);
+    assert.match(owner.html, /nie blokuje już terminów/);
+    for (const message of messages) {
+      assert.match(message.subject, /#10122/);
+      assert.match(message.html, /Kurtka &lt;zimowa&gt;/);
+    }
+    assert.equal(results[0].queries[0].include.owner.select.email, true);
+  });
+
+  test('unpaid cancellation notifies the owner independently and deduplicates a shared mailbox', async () => {
+    for (const [renterEmail, failRenter, expected] of [
+      ['', false, [booking.owner.email]],
+      [booking.renter.email, true, [booking.renter.email, booking.owner.email]],
+      [' OWNER@example.invalid ', false, ['OWNER@example.invalid']],
+    ]) {
+      const attempts = [];
+      const { response } = await run({}, '', undefined, {
+        bookings: [{ ...booking, renter: { ...booking.renter, email: renterEmail } }],
+        async expireUnpaidBooking() { return true; },
+        async sendMail({ to }) {
+          attempts.push(to);
+          if (failRenter && to === renterEmail) throw new Error('Mock SMTP error');
+        },
+      });
+      assert.equal((await response.json()).cancelled, 1);
+      assert.deepEqual(attempts, expected);
+    }
   });
 }

@@ -31,8 +31,20 @@ function emailSignature() {
   `;
 }
 
+function escapeHtml(value: string) {
+  const entities: Record<string, string> = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  };
+  return value.replace(/[&<>"']/g, (character) => entities[character]);
+}
+
 function bookingAutoCancelledHtml(p: {
-  renterName: string;
+  recipientName: string;
+  role: "renter" | "owner";
   listingTitle: string;
   bookingNumber: number;
   startDate: Date;
@@ -47,20 +59,22 @@ function bookingAutoCancelledHtml(p: {
   const moneyPLN = (value: number) =>
     `${new Intl.NumberFormat("pl-PL").format(value)} zł`;
 
+  const explanation = p.role === "owner"
+    ? "Rezerwacja Twojego przedmiotu została <strong>automatycznie anulowana</strong>, ponieważ najemca nie opłacił jej w ciągu 12 godzin od zatwierdzenia."
+    : "Twoja rezerwacja została <strong>automatycznie anulowana</strong>, ponieważ płatność nie została ukończona w ciągu 12 godzin od zatwierdzenia.";
+  const nextStep = p.role === "owner"
+    ? "Ta rezerwacja nie blokuje już terminów w kalendarzu ogłoszenia."
+    : "Jeśli nadal chcesz wynająć ten przedmiot, możesz złożyć nową rezerwację.";
+
   return `
     <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#111;line-height:1.5;">
-      <p>Cześć ${p.renterName},</p>
+      <p>Cześć ${escapeHtml(p.recipientName)},</p>
 
-      <p>
-        Twoja rezerwacja została
-        <strong>automatycznie anulowana</strong>,
-        ponieważ płatność nie została ukończona
-        w ciągu 12 godzin od zatwierdzenia.
-      </p>
+      <p>${explanation}</p>
 
       <div style="margin:16px 0;padding:16px;border:1px solid #e5e7eb;border-radius:8px;background:#fafafa;">
         <p style="margin:0 0 8px;font-size:16px;font-weight:600;">
-          ${p.listingTitle}
+          ${escapeHtml(p.listingTitle)}
         </p>
 
         <p style="margin:4px 0;">
@@ -77,14 +91,11 @@ function bookingAutoCancelledHtml(p: {
         </p>
       </div>
 
-      <p>
-        Jeśli nadal chcesz wynająć ten przedmiot,
-        możesz złożyć nową rezerwację.
-      </p>
+      <p>${nextStep}</p>
 
       <p>
         <a
-          href="${p.baseUrl}/listing/${p.listingId}"
+          href="${escapeHtml(`${p.baseUrl}/listing/${encodeURIComponent(p.listingId)}`)}"
           style="display:inline-block;margin-top:12px;padding:12px 18px;background:#111827;color:white;text-decoration:none;border-radius:6px;font-weight:600;"
         >
           Zobacz ogłoszenie
@@ -149,7 +160,8 @@ export async function GET(req: Request) {
       paymentDueAt: "asc",
     },
     include: {
-      renter: true,
+      renter: { select: { email: true, name: true } },
+      owner: { select: { email: true, name: true } },
       listing: true,
     },
   });
@@ -162,14 +174,14 @@ export async function GET(req: Request) {
     });
   }
 
-  const cancelledIds = new Set<string>();
+  const cancelledBookings = new Map<string, (typeof bookings)[number]>();
 
   for (const booking of bookings) {
     try {
       const cancelled = await expireUnpaidBooking(booking.id);
 
       if (cancelled) {
-        cancelledIds.add(booking.id);
+        cancelledBookings.set(booking.id, booking);
       }
     } catch {
       // Si Stripe falla, conserva la reserva para reintentar.
@@ -186,14 +198,7 @@ export async function GET(req: Request) {
     process.env.NEXTAUTH_URL ||
     "http://localhost:3000";
 
-  for (const booking of bookings) {
-    if (
-      !cancelledIds.has(booking.id) ||
-      !booking.renter?.email
-    ) {
-      continue;
-    }
-
+  for (const booking of cancelledBookings.values()) {
     const start = new Date(booking.startDate);
     start.setHours(0, 0, 0, 0);
 
@@ -218,33 +223,44 @@ export async function GET(req: Request) {
 
     const total = (rentCents + depositCents) / 100;
 
-    try {
-      await sendMail({
-        to: booking.renter.email,
-        subject:
-          `Rezerwacja anulowana #${booking.bookingNumber}: ` +
-          (booking.listing.title ?? "Ogłoszenie"),
-        html: bookingAutoCancelledHtml({
-          renterName:
-            booking.renter.name ?? "Użytkowniku",
-          listingTitle:
-            booking.listing.title ?? "Ogłoszenie",
-          bookingNumber: booking.bookingNumber,
-          startDate: booking.startDate,
-          endDate: booking.endDate,
-          total,
-          baseUrl,
-          listingId: booking.listing.id,
-        }),
-      });
-    } catch (error) {
-      console.error("Auto-cancel email error:", error);
+    const listingTitle = booking.listing.title ?? "Ogłoszenie";
+    const recipients = [
+      { role: "renter", user: booking.renter },
+      { role: "owner", user: booking.owner },
+    ] as const;
+    const attemptedEmails = new Set<string>();
+
+    for (const { role, user } of recipients) {
+      const email = user?.email?.trim();
+      const normalizedEmail = email?.toLowerCase();
+      if (!email || !normalizedEmail || attemptedEmails.has(normalizedEmail)) continue;
+      attemptedEmails.add(normalizedEmail);
+
+      try {
+        await sendMail({
+          to: email,
+          subject: `Rezerwacja anulowana #${booking.bookingNumber}: ${listingTitle}`,
+          html: bookingAutoCancelledHtml({
+            recipientName: user.name ?? "Użytkowniku",
+            role,
+            listingTitle,
+            bookingNumber: booking.bookingNumber,
+            startDate: booking.startDate,
+            endDate: booking.endDate,
+            total,
+            baseUrl,
+            listingId: booking.listing.id,
+          }),
+        });
+      } catch (error) {
+        console.error("Auto-cancel email error:", { bookingId: booking.id, role, error });
+      }
     }
   }
 
   return NextResponse.json({
     ok: true,
-    cancelled: cancelledIds.size,
+    cancelled: cancelledBookings.size,
     ranAt: now.toISOString(),
   });
 }
