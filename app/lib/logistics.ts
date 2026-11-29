@@ -8,10 +8,16 @@ type ReceiptState = {
   deliveryConfirmationStatus: string;
   returnStatus: string;
   returnConfirmationStatus: string;
+  incidents?: { stage: string; status: string }[];
 };
+
+export function hasOpenDeliveryIncident(booking: Pick<ReceiptState, "incidents">) {
+  return booking.incidents?.some(incident => incident.stage === "DELIVERY" && incident.status !== "RESOLVED") ?? false;
+}
 
 export function canReceive(booking: ReceiptState, stage: "DELIVERY" | "RETURN") {
   if (booking.status === "CANCELLED" || booking.paymentStatus !== "PAID") return false;
+  if (stage === "DELIVERY" && hasOpenDeliveryIncident(booking)) return false;
   if (stage === "RETURN" && (booking.shippingStatus !== "DELIVERED" ||
     !["CONFIRMED", "AUTO_CONFIRMED"].includes(booking.deliveryConfirmationStatus))) return false;
   const status = stage === "DELIVERY" ? booking.shippingStatus : booking.returnStatus;

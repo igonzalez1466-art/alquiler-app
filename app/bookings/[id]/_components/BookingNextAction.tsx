@@ -69,7 +69,7 @@ export default function BookingNextAction({ booking, userId, ownerPhoneVerified,
   const description = task ? task.description : waitingMessage(booking, userId, cancelledByRenter);
   const kind = task?.id.slice(booking.id.length + 1) ?? "";
   const target = task ? task.href.startsWith("/account/incidents/")
-    ? { href: task.href, label: "Odpowiedz na zgłoszenie" }
+    ? { href: task.href, label: task.actionLabel ?? "Odpowiedz na zgłoszenie" }
     : kind === "approve" && !ownerPhoneVerified ? { href: `/account?returnTo=${encodeURIComponent(`/bookings/${booking.id}`)}#telefon`, label: "Zweryfikuj numer telefonu" }
     : kind === "pay" ? { href: `/bookings/${encodeURIComponent(booking.id)}/pay`, label: "Przejdź do płatności" }
     : destination[kind] : null;

@@ -6,7 +6,7 @@ function matches(record,where){return Object.entries(where).every(([key,value])=
  if(value&&typeof value==='object'&&!(value instanceof Date))return 'in'in value?value.in.includes(record[key]):'not'in value?record[key]!=value.not:'gt'in value?record[key]>value.gt:false;
  return record[key]===value;
 });}
-const prisma={booking:{findUnique:async()=>structuredClone(b),updateMany:async({where,data})=>{if(!matches(b,where))return{count:0};updates.push(data);Object.assign(b,data);return{count:1};}}};
+const prisma={booking:{findUnique:async()=>structuredClone(b),updateMany:async({where,data})=>{if(!matches(b,where))return{count:0};updates.push(data);Object.assign(b,data);return{count:1};}},bookingEvidencePhoto:{findMany:async()=>[]}};
 function load(file){if(cache[file])return cache[file];const exports={};const req=id=>{
  if(id==='react/jsx-runtime')return{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})}; if(id==='react')return{Suspense:'Suspense'};
  if(id==='next/link')return{default:'Link'}; if(id==='next/navigation')return{notFound(){throw Error('Not found')},redirect(){throw Error('Redirect')}};
@@ -45,5 +45,16 @@ function form(){const f=new FormData();f.set('bookingId','b');f.set('returnStatu
  const ownerRows=nodes(tree.find(n=>n.props?.id==='rent-settlement-section'));
  assert(ownerRows.some(n=>n.type==='dt'&&n.props.children==='Pierwotne wynagrodzenie właściciela'));
  assert(ownerRows.some(n=>n.type==='dt'&&n.props.children==='Wynagrodzenie właściciela po zwrocie'));
+ reset();Object.assign(b,{status:'CONFIRMED',paymentStatus:'PAID',rentRefundedCents:0,settlementCompletedAt:null,
+  deliveryConfirmationStatus:'AWAITING_CONFIRMATION',incidents:[]});
+ tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
+ assert(tree.some(n=>n.type==='ReceiptActions'&&n.props.stage==='DELIVERY'));
+ b.incidents=[{stage:'DELIVERY',status:'AWAITING_OWNER',reason:'LATE_DELIVERY'}];
+ tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
+ assert(!tree.some(n=>n.type==='ReceiptActions'&&n.props.stage==='DELIVERY'));
+ assert(tree.some(n=>n.props?.children==='Zgłoszenie dostawy w toku'));
+ b.incidents[0].status='AGREEMENT_REACHED';b.deliveryConfirmationStatus='CONFIRMED';b.shippingStatus='DELIVERED';
+ user='owner';tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
+ assert(!tree.some(n=>n.type==='RentOnlySettlementButton'));
  console.log('Cancelled incident return checks passed: accepted-refunded gate, roles, record shipment, confirm receipt, no financial changes.');
 })().catch(e=>{console.error(e);process.exitCode=1});

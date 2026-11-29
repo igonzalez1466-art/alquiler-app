@@ -41,7 +41,7 @@ export function bookingTask(b: TaskBooking, userId: string, now = new Date()): P
         : "Sprawdź odpowiedź właściciela i odpowiedz na zgłoszenie. Wypłata najmu jest wstrzymana do uzgodnienia rozwiązania."
       : owner ? "Sprawdź odpowiedź najemcy i uzgodnij rozwiązanie. Należny najem pozostaje bez zmian."
         : "Sprawdź opis problemu i odpowiedz właścicielowi. Należny najem pozostaje bez zmian.";
-    return { ...task("deliveryIssue", title, description, 1), badge: "Twoja kolej", actionLabel: "Zobacz zgłoszenie" };
+    return { ...task("deliveryIssue", title, description, 1), badge: agreed ? "Rozliczenie w toku" : "Twoja kolej", actionLabel: agreed ? "Sprawdź rozliczenie" : "Zobacz zgłoszenie" };
   }
   const claim = readDepositClaim(b.depositClaim);
   if (b.depositClaim !== null) {

@@ -215,6 +215,13 @@ async function test(name, fn) { reset(); await fn(); checks++; console.log('PASS
     assert.equal(notificationEvents.at(-1).event, 'accepted'); assert.equal(notificationEvents.filter(e => e.event === 'resolved').length, 0);
     refundStatus = 'succeeded'; refunded = 5000; await settle('b');
     assert.equal(notificationEvents.at(-1).event, 'resolved'); assert.equal(notificationEvents.at(-1).incident.refundCents, 5000);
+    const finished = { stripeCalls, refunds, transfers, notifications: notificationEvents.length };
+    for (user of ['owner', 'renter']) {
+      await actions.incidentAction(form({ operation: 'retry' }));
+      assert.deepEqual({ stripeCalls, refunds, transfers, notifications: notificationEvents.length }, finished);
+    }
+    user = 'stranger';
+    await assert.rejects(actions.incidentAction(form({ operation: 'retry' })), /Brak dostępu/);
     await settle('b'); assert.equal(notificationEvents.filter(e => e.event === 'resolved').length, 1);
   });
 

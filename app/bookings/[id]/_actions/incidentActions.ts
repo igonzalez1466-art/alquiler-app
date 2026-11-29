@@ -85,11 +85,12 @@ export async function incidentAction(data: FormData) {
   const bookingId = String(data.get("bookingId") ?? "");
   const incidentId = String(data.get("incidentId") ?? "");
   const operation = String(data.get("operation"));
-  await prisma.$transaction(async tx => {
+  const alreadySettled = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Booking" WHERE id = ${bookingId} FOR UPDATE`;
     const b = await tx.booking.findUniqueOrThrow({ where: { id: bookingId } });
     const inc = await tx.incident.findUniqueOrThrow({ where: { id: incidentId } });
     if (inc.bookingId !== bookingId || ![b.ownerId, b.renterId].includes(userId)) throw new Error("Brak dostępu.");
+    if (operation === "retry" && inc.stage === "DELIVERY" && inc.status === "RESOLVED" && inc.acceptedAt && b.settlementCompletedAt) return true;
     const missing = missingDelivery(inc);
     const unresolved = !inc.acceptedAt && !["RESOLVED", "AGREEMENT_REACHED"].includes(inc.status);
     const missingRenterAction = missing && unresolved && (operation === "escalate" || userId === b.renterId && ["record_delivery", "request_cancel"].includes(operation));
@@ -185,6 +186,10 @@ export async function incidentAction(data: FormData) {
     const evidence = await tx.incidentEvidence.create({ data: { incidentId, uploaderId: userId, text: "Ponowiono sprawdzenie rozliczenia." } });
     await queueIncidentEmail(tx, inc, "retry", userId, `retry:${evidence.id}`);
   });
+  if (alreadySettled) {
+    refresh(bookingId);
+    return;
+  }
   await trySettleRentOnlyBooking(bookingId);
 
   await sendPendingIncidentEmails(bookingId);

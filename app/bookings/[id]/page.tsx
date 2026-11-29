@@ -37,7 +37,7 @@ import { canClaimNotReturned, claimReasonFromReturnIssue, readDepositClaim } fro
 import { readIssue, hasReturnReceipt } from "@/app/lib/logisticsIssue";
 
 import ReceiptActions from "./_components/ReceiptActions";
-import { canReceive } from "@/app/lib/logistics";
+import { canReceive, hasOpenDeliveryIncident } from "@/app/lib/logistics";
 import { getApprovalDeadline } from "@/app/lib/approvalExpiry";
 import { DEPOSITS_ENABLED } from "@/app/lib/features";
 
@@ -116,7 +116,7 @@ const shippingLabel: Record<string, string> = {
   PENDING: "Oczekuje na przygotowanie",
   READY: "Gotowe do wysyłki",
   SHIPPED: "W drodze",
-  DELIVERED: "Dostarczono",
+  DELIVERED: "Odbiór zapisany w MojaSzafa",
   LOST: "Zgubione lub uszkodzone",
   CANCELLED: "Anulowane",
 };
@@ -396,10 +396,11 @@ export default async function BookingPage({
     booking.paymentStatus === "PAID" || cancelledIncidentReturn;
 
   const dispatchWindowOpen = canRecordDispatchAt(booking.startDate);
+  const openDeliveryIncident = hasOpenDeliveryIncident(booking);
   const canOwnerEditShipping =
     isOwner && logisticsEnabled && booking.status !== "CANCELLED" &&
     !booking.shippedAt && ["PENDING", "READY"].includes(booking.shippingStatus) &&
-    (booking.deliveryConfirmationStatus !== "DISPUTED" || booking.incidents.some(canRecordDisputedDispatch));
+    ((!openDeliveryIncident && booking.deliveryConfirmationStatus !== "DISPUTED") || booking.incidents.some(canRecordDisputedDispatch));
 
   const deliveryLocked =
     booking.deliveryConfirmationStatus === "CONFIRMED" ||
@@ -831,7 +832,9 @@ export default async function BookingPage({
                 </h2>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {booking.deliveryConfirmationStatus !==
+                  {openDeliveryIncident
+                    ? badge("Zgłoszenie dostawy w toku", confirmationClass("DISPUTED"))
+                    : booking.deliveryConfirmationStatus !==
                   "NOT_REQUESTED"
                     ? badge(
                         deliveryConfirmLabel[
@@ -852,7 +855,7 @@ export default async function BookingPage({
                 {booking.deliveryConfirmationStatus !==
                   "NOT_REQUESTED" && (
                   <div className="text-xs text-gray-500">
-                    Status przewozu:{" "}
+                    Stan dostawy w MojaSzafa:{" "}
                     <span className="font-medium text-gray-700">
                       {shippingLabel[booking.shippingStatus] ??
                         booking.shippingStatus}
@@ -875,11 +878,11 @@ export default async function BookingPage({
                   </div>
 
                   <div>
-                    Dostarczono: {fmt(booking.deliveredAt)}
+                    Data odbioru zapisana w MojaSzafa: {fmt(booking.deliveredAt)}
                   </div>
 
                   <div>
-                    Potwierdzone:{" "}
+                    Potwierdzenie odbioru w MojaSzafa:{" "}
                     {fmt(booking.deliveryConfirmedAt)}
                   </div>
 
@@ -968,7 +971,7 @@ export default async function BookingPage({
                 {booking.returnConfirmationStatus !==
                   "NOT_REQUESTED" && (
                   <div className="text-xs text-gray-500">
-                    Status zwrotu przedmiotu:{" "}
+                    Stan zwrotu w MojaSzafa:{" "}
                     <span className="font-medium text-gray-700">
                       {shippingLabel[booking.returnStatus] ??
                         booking.returnStatus}
@@ -992,11 +995,11 @@ export default async function BookingPage({
                   </div>
 
                   <div>
-                    Odebrano: {fmt(booking.returnDeliveredAt)}
+                    Data odbioru zwrotu zapisana w MojaSzafa: {fmt(booking.returnDeliveredAt)}
                   </div>
 
                   <div>
-                    Potwierdzone:{" "}
+                    Potwierdzenie zwrotu w MojaSzafa:{" "}
                     {fmt(booking.returnConfirmedAt)}
                   </div>
 
@@ -1159,7 +1162,7 @@ export default async function BookingPage({
         </section>
       )}
 
-      {!rentRefund && (isOwner || isRenter) && depositCents === 0 && booking.paymentStatus === "PAID" && deliveryCompleted && (
+      {!rentRefund && !openDeliveryIncident && (isOwner || isRenter) && depositCents === 0 && booking.paymentStatus === "PAID" && deliveryCompleted && (
         <section id="rent-settlement-section" className="rounded border bg-white p-4 space-y-2 scroll-mt-24">
           <h2 className="text-lg font-semibold">Rozliczenie najmu</h2>
           {booking.settlementCompletedAt

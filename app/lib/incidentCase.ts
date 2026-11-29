@@ -16,7 +16,7 @@ type IncidentBooking = Pick<Booking,
 export type IncidentEvent = { at: Date; title: string; detail?: string };
 
 export function hasIncident(booking: IncidentBooking) {
-  return booking.deliveryIssue !== null || booking.returnIssue !== null || booking.depositClaim !== null ||
+  return !!booking.incidents?.length || booking.deliveryIssue !== null || booking.returnIssue !== null || booking.depositClaim !== null ||
     booking.deliveryConfirmationStatus === "DISPUTED" || booking.returnConfirmationStatus === "DISPUTED";
 }
 

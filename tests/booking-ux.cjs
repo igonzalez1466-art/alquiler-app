@@ -1,10 +1,13 @@
 const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('node:assert/strict');
 const root='C:/dev/alquiler-app',ts=require(root+'/node_modules/typescript');
 const jsx=(type,props)=>({type,props});
+let trackingResult;
 function load(file){const exports={};function req(id){
  if(id==='react/jsx-runtime')return {jsx,jsxs:jsx};
  if(id==='react')return {useState:v=>[v,()=>{}],useEffect:()=>{}};
  if(id==='next/link')return 'Link';
+ if(id==='next/cache')return {unstable_cache:fetch=>fetch};
+ if(id==='@/app/lib/inpostTracking')return {fetchInpostTracking:async()=>trackingResult};
  if(id==='@/app/lib/prisma')return {prisma:new Proxy({}, {get(){throw Error('Unexpected database access');}})};
  if(id.startsWith('@/'))return load(id.slice(2)+'.ts');if(id.startsWith('./'))return load(path.join(path.dirname(file),id+'.ts'));throw Error(id);
 }vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,{exports,require:req,Date,Intl,encodeURIComponent});return exports;}
@@ -13,8 +16,20 @@ function text(n){if(n==null||n===false)return '';if(typeof n!=='object')return S
 const Next=load('app/bookings/[id]/_components/BookingNextAction.tsx').default;
 const Progress=load('app/bookings/[id]/_components/BookingProgress.tsx').default;
 const Return=load('app/bookings/[id]/_components/ReturnSection.tsx').default;
+const InpostTracking=load('app/bookings/[id]/_components/InpostTracking.tsx').default;
+const {canReceive}=load('app/lib/logistics.ts');
 const now=new Date();const b={id:'b',ownerId:'owner',renterId:'renter',status:'CONFIRMED',paymentStatus:'PAID',createdAt:now,startDate:now,endDate:new Date(+now+86400000),paymentDueAt:null,cancelledAt:null,shippingStatus:'DELIVERED',deliveryConfirmationStatus:'CONFIRMED',returnStatus:'PENDING',returnConfirmationStatus:'NOT_REQUESTED',returnConfirmedAt:null,depositStatus:'NONE',depositCents:0,depositClaim:null,settlementDecision:null,settlementCompletedAt:now,deliveryIssue:null,returnIssue:null,settlementLegacyReview:false,depositDecisionAt:null,listing:{title:'Test'},incidents:[]};
 const next=(booking,userId='renter')=>Next({booking,userId,ownerPhoneVerified:true});
+const receiptPending={...b,shippingStatus:'SHIPPED',deliveryConfirmationStatus:'AWAITING_CONFIRMATION',settlementCompletedAt:null};
+assert.equal(canReceive(receiptPending,'DELIVERY'),true);
+for(const status of ['AWAITING_OWNER','AWAITING_RENTER','AGREEMENT_REACHED','ESCALATED']){
+ const booking={...receiptPending,incidents:[{stage:'DELIVERY',status}]};
+ assert.equal(canReceive(booking,'DELIVERY'),false);
+ assert.doesNotMatch(text(next(booking)),/Sprawdź odbiór/);
+}
+assert.equal(canReceive({...receiptPending,incidents:[{stage:'DELIVERY',status:'RESOLVED'}]},'DELIVERY'),true);
+const processing={...b,settlementCompletedAt:null,incidents:[{stage:'DELIVERY',status:'AGREEMENT_REACHED'}]};
+assert.match(text(next(processing,'owner')),/Sprawdź rozliczenie\s+→/);
 const expired={...b,status:'CANCELLED',paymentStatus:'CANCELLED',createdAt:new Date(+now-13*3600000),cancelledAt:now};
 assert.match(text(next(expired)),/Właściciel nie zaakceptował rezerwacji w ciągu 12 godzin/);
 assert.match(text(next({...expired,paymentDueAt:new Date(+now-60000)})),/Najemca nie opłacił rezerwacji w ciągu 12 godzin/);
@@ -51,4 +66,14 @@ const refunded={...bookingChat,status:'CANCELLED',paymentStatus:'REFUNDED',incid
 assert.equal(Access.isBookingChatClosed(refunded),false);
 assert.equal(Access.isBookingChatClosed({...refunded,returnConfirmationStatus:'CONFIRMED'}),true);
 assert.equal(Access.isBookingChatClosed({...refunded,incidents:[{...refunded.incidents[0],reason:'NOT_RECEIVED'}]}),true);
-console.log('PASS booking UX: payout is not end of rental, reciprocal waiting states, five-step progress, active claims and automatic return expansion. No database writes.');
+(async () => {
+  for (const kind of ['missing','unavailable']) {
+    trackingResult={kind};
+    const result=text(await InpostTracking({number:'tracking'}));
+    assert.match(result,/Status przewoźnika nieznany/);
+    assert.doesNotMatch(result,/Dostarczono/);
+  }
+  trackingResult={kind:'ok',label:'Dostarczono',events:[],checkedAt:now.toISOString()};
+  assert.match(text(await InpostTracking({number:'tracking'})),/Status przewoźnika:\s+Dostarczono/);
+  console.log('PASS booking UX: receipt gating, settlement action labels, carrier tracking, reciprocal waiting states and booking progress.');
+})().catch(error=>{console.error(error);process.exitCode=1;});
