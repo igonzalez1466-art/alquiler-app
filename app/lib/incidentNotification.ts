@@ -1,7 +1,7 @@
 import type { Incident, Prisma } from "@prisma/client";
 import { prisma } from "@/app/lib/prisma";
 import { sendMail } from "@/app/lib/mailer";
-import { canActOnIncident, incidentReasons } from "@/app/lib/incidentPolicy";
+import { canActOnIncident, incidentReasons, missingDelivery } from "@/app/lib/incidentPolicy";
 
 type Event = "cancellation_requested" | "opened" | "proposed" | "rejected" | "accepted" | "evidence" | "photos" | "escalated" | "retry" | "resolved";
 const titles: Record<Event, string> = {
@@ -26,7 +26,7 @@ export async function queueIncidentEmail(tx: Prisma.TransactionClient, incident:
     if (!recipient.email) { console.error("[INCIDENT EMAIL] Missing recipient address", incident.id, recipient.id); continue; }
     const title = titles[event];
     const fullCancellation = event === "resolved" && incident.stage === "DELIVERY" && (b.rentAmountCents ?? 0) > 0 && incident.refundCents === b.rentAmountCents;
-    const returnInstructions = fullCancellation ? recipient.id === b.renterId
+    const returnInstructions = fullCancellation && !missingDelivery(incident) ? recipient.id === b.renterId
       ? "Jeśli masz już przedmiot, jak najszybciej uzgodnij jego zwrot z właścicielem. Na stronie rezerwacji, w sekcji Zwrot, wpisz sposób przekazania lub przewoźnika i numer śledzenia, a następnie oznacz przedmiot jako wysłany / przekazany."
       : "Jeśli najemca otrzymał przedmiot, uzgodnij z nim jak najszybszy zwrot. Po otrzymaniu przedmiotu potwierdź odbiór na stronie rezerwacji." : "";
     const next = incident.status === "RESOLVED" ? "Sprawa została zakończona. Rozwiązanie zaakceptowały obie strony."

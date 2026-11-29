@@ -1,6 +1,7 @@
 import { assignDefaultDeliveryPoint } from "@/app/lib/defaultDeliveryPoint";
 import { canRecordDisputedDispatch } from "@/app/lib/incidentPolicy";
 import { canReturnCancelledIncidentBooking } from "@/app/lib/cancelledIncidentReturn";
+import { formatCalendarDate, rentalCalendarDate } from "@/app/lib/rentalCalendarDate";
 import RenterCancellationPanel from "./_components/RenterCancellationPanel";
 import { canRecordDispatchAt, canRenterCancelBooking, renterCancellationDeadline, readRenterCancellation } from "@/app/lib/renterCancellationPolicy";
 import { isPaymentDeadlineExpired } from "@/app/lib/paymentDeadline";
@@ -414,7 +415,10 @@ export default async function BookingPage({
     booking.returnConfirmationStatus === "AUTO_CONFIRMED";
 
   const renterCanConfirmDelivery = isRenter && canReceive(booking, "DELIVERY");
-  const ownerCanConfirmReturn = isOwner && (canReceive(booking, "RETURN") || cancelledIncidentReturn && ["SHIPPED", "DELIVERED"].includes(booking.returnStatus) && ["NOT_REQUESTED", "AWAITING_CONFIRMATION"].includes(booking.returnConfirmationStatus));
+  const openReturnIncident = booking.incidents.some(incident => incident.stage === "RETURN" && incident.status !== "RESOLVED");
+  const ownerCanConfirmReturn = isOwner && !openReturnIncident && (canReceive(booking, "RETURN") || cancelledIncidentReturn && ["SHIPPED", "DELIVERED"].includes(booking.returnStatus) && ["NOT_REQUESTED", "AWAITING_CONFIRMATION"].includes(booking.returnConfirmationStatus));
+  const deliveryIncident = booking.incidents.find(incident => incident.stage === "DELIVERY");
+  const reportedReceipt = deliveryIncident?.reportedDeliveryDate;
 
   const deliveryCompleted =
     booking.shippingStatus === "DELIVERED" &&
@@ -882,12 +886,13 @@ export default async function BookingPage({
                   </div>
 
                   <div>
-                    Data odbioru zapisana w MojaSzafa: {fmt(booking.deliveredAt)}
+                    {reportedReceipt ? <>Data odbioru podana przez najemcę: {formatCalendarDate(rentalCalendarDate(reportedReceipt))}</> :
+                      <>Data odbioru zapisana w MojaSzafa: {fmt(booking.deliveredAt)}</>}
                   </div>
 
                   <div>
-                    Potwierdzenie odbioru w MojaSzafa:{" "}
-                    {fmt(booking.deliveryConfirmedAt)}
+                    {deliveryIncident?.acceptedAt ? <>Data akceptacji porozumienia: {fmt(deliveryIncident.acceptedAt)}</> :
+                      <>Potwierdzenie odbioru w MojaSzafa: {fmt(booking.deliveryConfirmedAt)}</>}
                   </div>
 
 
@@ -1040,6 +1045,9 @@ export default async function BookingPage({
                   </Suspense> : <p className="text-sm text-amber-800">Numer przesyłki InPost powinien zawierać 24 cyfry. Sprawdź zapisany numer.</p>
                 )}
 
+                {isOwner && openReturnIncident && <p className="text-sm text-amber-900">
+                  Zgłoszenie zwrotu jest już otwarte. Jeśli przedmiot dotarł, uzupełnij informacje w <a href="#incident-return" className="underline">istniejącym zgłoszeniu</a>.
+                </p>}
                 {ownerCanConfirmReturn && (
                   <ReceiptActions hideReport={cancelledIncidentReturn} bookingId={id} stage="RETURN" hasDeposit={depositCents > 0} remainingPhotos={Math.max(0, 3 - evidencePhotos.filter(photo => photo.stage === "RETURN" && photo.uploaderId === userId).length)} />
                 )}

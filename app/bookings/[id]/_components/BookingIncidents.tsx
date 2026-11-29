@@ -1,4 +1,5 @@
-import { deliveryDispatchRecorded, missingDelivery } from "@/app/lib/incidentPolicy";
+import { canRecordReturnReceiptInIncident, deliveryDispatchRecorded, isOpenMissingReturn, missingDelivery } from "@/app/lib/incidentPolicy";
+import { canRecordArrivalAfterCancellation, canReturnCancelledIncidentBooking } from "@/app/lib/cancelledIncidentReturn";
 import { lateDeliverySuggestion } from "@/app/lib/lateDelivery";
 import { rentalCalendarDate } from "@/app/lib/rentalCalendarDate";
 import { prisma } from "@/app/lib/prisma";
@@ -11,6 +12,7 @@ export default async function BookingIncidents({ bookingId, userId }: { bookingI
   const b = await prisma.booking.findUnique({ where: { id: bookingId }, include: { incidents: { include: { evidence: { orderBy: { createdAt: "asc" } } }, orderBy: { createdAt: "asc" } } } });
   if (!b || ![b.ownerId, b.renterId].includes(userId)) return null;
   const paid = b.paymentStatus === "PAID" && !b.cancelledAt && b.status !== "CANCELLED";
+  const returnAfterCancellation = canReturnCancelledIncidentBooking(b);
   const received = !!b.deliveryConfirmedAt || ["CONFIRMED", "AUTO_CONFIRMED"].includes(b.deliveryConfirmationStatus);
   const showDeliveryPhotos = (b.deliveryIssue !== null || b.incidents.some(i => i.stage === "DELIVERY")) && !b.incidents.some(missingDelivery);
   const photos = showDeliveryPhotos
@@ -24,5 +26,15 @@ export default async function BookingIncidents({ bookingId, userId }: { bookingI
     finance={{ platformFeeCents: b.platformFeeCents, ownerPayoutCents: b.ownerPayoutCents, settlementCompleted: !!b.settlementCompletedAt }}
     canOpenDelivery={paid && b.renterId === userId && !received && !b.rentSettlement && !b.ownerTransferId && b.deliveryIssue === null && !b.incidents.some(i => i.stage === "DELIVERY")}
     canOpenReturn={paid && b.ownerId === userId && received && b.returnIssue === null && !b.incidents.some(i => i.stage === "RETURN")}
-    cases={b.incidents.map(i => ({ ...i, reportedDeliveryDate: i.reportedDeliveryDate ? rentalCalendarDate(i.reportedDeliveryDate) : null, lateDelivery: i.reason === "LATE_DELIVERY" && i.reportedDeliveryDate ? lateDeliverySuggestion(b.startDate, b.endDate, rentalCalendarDate(i.reportedDeliveryDate), b.rentAmountCents ?? b.amountCents ?? 0) : null, createdAt: i.createdAt.toISOString(), resolvedAt: i.resolvedAt?.toISOString() ?? null, evidence: i.evidence.map(e => ({ ...e, createdAt: e.createdAt.toISOString() })) }))} />;
+    cases={b.incidents.map(i => ({
+      ...i,
+      reportedDeliveryDate: i.reportedDeliveryDate ? rentalCalendarDate(i.reportedDeliveryDate) : null,
+      awaitingArrivalAfterCancellation: canRecordArrivalAfterCancellation(b, i),
+      returnAfterCancellation: i.stage === "DELIVERY" && returnAfterCancellation,
+      canRecordReturnReceipt: canRecordReturnReceiptInIncident(b, i),
+      recordedReturnReceiptAt: isOpenMissingReturn(i) ? b.returnDeliveredAt?.toISOString() : undefined,
+      lateDelivery: i.reason === "LATE_DELIVERY" && i.reportedDeliveryDate ? lateDeliverySuggestion(b.startDate, b.endDate, rentalCalendarDate(i.reportedDeliveryDate), b.rentAmountCents ?? b.amountCents ?? 0) : null,
+      createdAt: i.createdAt.toISOString(), resolvedAt: i.resolvedAt?.toISOString() ?? null,
+      evidence: i.evidence.map(e => ({ ...e, createdAt: e.createdAt.toISOString() })),
+    }))} />;
 }

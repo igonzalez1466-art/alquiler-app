@@ -82,6 +82,37 @@ const addPhotos = load('app/bookings/[id]/_actions/addBookingEvidencePhotosActio
 let checks = 0;
 async function test(name, fn) { reset(); await fn(); checks++; console.log('PASS', name); }
 (async () => {
+  await test('INC-25 records late arrival once without reopening settlement', async () => {
+    Object.assign(b, { status: 'CANCELLED', paymentStatus: 'REFUNDED', settlementCompletedAt: new Date('2020-01-03T12:00Z'), rentRefundedCents: 18000 });
+    inc = { id: 'i', bookingId: 'b', stage: 'DELIVERY', status: 'RESOLVED', reason: 'NOT_RECEIVED', acceptedAt: new Date('2020-01-03'), refundCents: 18000, reportedDeliveryDate: null };
+    const execute = reportedDeliveryDate => actions.incidentAction(form({ operation: 'record_arrival_after_cancellation', reportedDeliveryDate }));
+    user = 'owner';
+    await assert.rejects(execute('2020-01-04'));
+    user = 'renter';
+    await assert.rejects(execute('2020-01-02'));
+    const before = structuredClone(b);
+    await execute('2020-01-04');
+    await assert.rejects(execute('2020-01-05'));
+    assert.equal(inc.reportedDeliveryDate.toISOString(), '2020-01-04T00:00:00.000Z');
+    assert.equal(inc.status, 'RESOLVED');
+    assert.deepEqual(b, before);
+    assert.equal(stripeCalls + operations.size + notificationEvents.length, 0);
+  });
+  await test('INC-35 records owner receipt once in the existing open incident', async () => {
+    inc = { id: 'i', bookingId: 'b', stage: 'RETURN', status: 'AWAITING_RENTER', reason: 'RETURN_NOT_RECEIVED', acceptedAt: null, refundCents: null };
+    Object.assign(b, { returnStatus: 'SHIPPED', returnConfirmationStatus: 'DISPUTED', returnDeliveredAt: null });
+    const execute = () => actions.incidentAction(form({ operation: 'record_return_receipt' }));
+    await assert.rejects(execute());
+    user = 'owner';
+    await assert.rejects(actions.openIncidentAction(form({ stage: 'RETURN', reason: 'RETURN_NOT_RECEIVED', description: 'Przesyłka nie dotarła' })), /już istnieje/);
+    const before = structuredClone({ b, inc });
+    const results = await Promise.allSettled([execute(), execute()]);
+    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+    assert(b.returnDeliveredAt instanceof Date);
+    assert.deepEqual({ ...b, returnDeliveredAt: null }, before.b);
+    assert.deepEqual(inc, before.inc);
+    assert.equal(stripeCalls + operations.size + notificationEvents.length, 0);
+  });
   await test('commission reduced proportionally with cent conservation', () => {
     for (const refund of [0, 1, 4000, 17999, 18000]) { const a = policy.rentalAmounts(18000, 2700, 15300, refund); assert.equal(a.refund + a.fee + a.payout, 18000); assert(a.payout >= 0); }
     assert.throws(() => policy.rentalAmounts(18000, 2700, 15300, 18001));

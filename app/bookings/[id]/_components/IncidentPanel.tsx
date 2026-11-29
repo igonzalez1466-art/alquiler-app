@@ -14,9 +14,10 @@ import { prepareBookingPhoto } from "@/app/lib/prepareBookingPhoto";
 import { canReportMissingDelivery, missingDeliveryReportDay, canRequestMissingDeliveryCancellation, missingDelivery, incidentReasons, reasonsForStage, incidentRequiresPhotos, incidentAllowsPhotos, REQUIRED_INCIDENT_PHOTOS_MESSAGE, canActOnIncident, INCIDENT_WAIT_MESSAGE } from "@/app/lib/incidentPolicy";
 
 type Case = { reportedDeliveryDate?: string | null; lateDelivery?: { delayDays: number; totalDays: number; refundCents: number } | null; id: string; stage: "DELIVERY" | "RETURN"; reason: keyof typeof incidentReasons; status: string; description: string; resolution: string | null; refundCents: number | null; proposedById: string | null; createdAt: string; resolvedAt: string | null; acceptedAt?: string | Date | null; evidence: { id: string; text: string; createdAt: string }[] };
+type ReceiptCase = Case & { awaitingArrivalAfterCancellation?: boolean; returnAfterCancellation?: boolean; canRecordReturnReceipt?: boolean; recordedReturnReceiptAt?: string };
 const statusLabels: Record<string, string> = { OPEN: "Otwarte", AWAITING_OWNER: "Czeka na właściciela", AWAITING_RENTER: "Czeka na najemcę", AGREEMENT_REACHED: "Uzgodnione — rozliczenie w toku", ESCALATED: "Wymaga wyjaśnienia", RESOLVED: "Zakończone" };
 export default function IncidentPanel({ rentalStartDate, bookingId, userId, isOwner, rentCents, canOpenDelivery, canOpenReturn, cases, deliveryPhotos, finance, deliveryDispatched = false }: {
-  rentalStartDate: string; deliveryDispatched?: boolean; bookingId: string; userId: string; isOwner: boolean; rentCents: number; canOpenDelivery: boolean; canOpenReturn: boolean; cases: Case[]; deliveryPhotos?: ReactNode; finance?: { platformFeeCents: number | null; ownerPayoutCents: number | null; settlementCompleted: boolean };
+  rentalStartDate: string; deliveryDispatched?: boolean; bookingId: string; userId: string; isOwner: boolean; rentCents: number; canOpenDelivery: boolean; canOpenReturn: boolean; cases: ReceiptCase[]; deliveryPhotos?: ReactNode; finance?: { platformFeeCents: number | null; ownerPayoutCents: number | null; settlementCompleted: boolean };
 }) {
   const router = useRouter();
   const [reportVisible, setReportVisible] = useState(false);
@@ -94,6 +95,23 @@ export default function IncidentPanel({ rentalStartDate, bookingId, userId, isOw
       {c.resolution && !(c.acceptedAt && ["RESOLVED", "AGREEMENT_REACHED"].includes(c.status)) && <p className="whitespace-pre-wrap rounded-2xl border border-violet-200 bg-violet-50 p-5 text-sm leading-7"><strong>{["RESOLVED", "AGREEMENT_REACHED"].includes(c.status) ? "Uzgodnione rozwiązanie: " : "Ostatnia propozycja: "}</strong> {c.resolution}{c.stage === "DELIVERY" && <> · Zwrot: {formatIncidentMoney(c.refundCents ?? 0)}</>}</p>}
       <IncidentFinancialAgreement stage={c.stage} status={c.status} acceptedAt={c.acceptedAt} resolution={c.resolution} rentCents={rentCents} refundCents={c.refundCents} finance={finance} />
       <p className="whitespace-pre-wrap text-sm text-slate-600">{c.description}</p>
+      {c.awaitingArrivalAfterCancellation && <div className="space-y-3 rounded-xl border p-4 text-sm">
+        <p>{isOwner ? "Najemca może zapisać odbiór, jeśli przedmiot dotrze po anulowaniu rezerwacji." : "Jeśli przedmiot dotarł po anulowaniu rezerwacji, zapisz rzeczywistą datę odbioru. Rozliczenie pozostanie bez zmian."}</p>
+        {!isOwner && <form action={d => run(d)} className="space-y-3">
+          <input type="hidden" name="incidentId" value={c.id} />
+          <input type="hidden" name="operation" value="record_arrival_after_cancellation" />
+          <label className="block">Data odbioru po anulowaniu <input required type="date" name="reportedDeliveryDate" max={warsawCalendarDate(new Date())} className="mt-1 block rounded-lg border bg-white p-2" /></label>
+          <ClaimActionButton disabled={pending} className={button}>Zapisz odbiór po anulowaniu</ClaimActionButton>
+        </form>}
+      </div>}
+      {c.returnAfterCancellation && <a href={`/bookings/${encodeURIComponent(bookingId)}#return-section`} className={button}>Przejdź do zwrotu przedmiotu</a>}
+      {c.canRecordReturnReceipt && isOwner && <form action={d => run(d)} className="space-y-3 rounded-xl border p-4 text-sm">
+        <input type="hidden" name="incidentId" value={c.id} />
+        <input type="hidden" name="operation" value="record_return_receipt" />
+        <p>Jeśli przedmiot dotarł, zapisz odbiór tutaj. Zgłoszenie pozostanie otwarte do uzgodnienia rozwiązania, a rozliczenie pozostanie bez zmian.</p>
+        <ClaimActionButton disabled={pending} className={button}>Zapisz odbiór zwrotu w zgłoszeniu</ClaimActionButton>
+      </form>}
+      {c.recordedReturnReceiptAt && <p className="text-sm">Odbiór zwrotu zapisano: {new Date(c.recordedReturnReceiptAt).toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" })}. Zgłoszenie jest nadal otwarte.</p>}
       {c.reportedDeliveryDate && <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm"><p><strong>Data odbioru podana przez najemcę:</strong> {formatCalendarDate(c.reportedDeliveryDate)}</p>{c.lateDelivery && !(c.acceptedAt && ["RESOLVED", "AGREEMENT_REACHED"].includes(c.status)) && <><p><strong>Sugerowany zwrot za opóźnienie: {formatIncidentMoney(c.lateDelivery.refundCents)}</strong></p><p>Opóźnienie: {c.lateDelivery.delayDays} {c.lateDelivery.delayDays === 1 ? "dzień" : "dni"}. Kwota najmu × dni opóźnienia / dni rezerwacji ({c.lateDelivery.totalDays}), maksymalnie 100%.</p><p>To sugestia do uzgodnienia. Zwrot wymaga akceptacji obu stron.</p></>}</div>}
       {missing && unresolved && <div className="space-y-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
         <p>Przedmiot nie został odebrany. Wypłata pozostaje wstrzymana. Można poczekać na dostawę lub uzgodnić anulowanie i zwrot 100% najmu.</p>

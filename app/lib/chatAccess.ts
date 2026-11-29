@@ -1,6 +1,5 @@
 import type { Prisma } from "@prisma/client";
 import { canReturnCancelledIncidentBooking } from "@/app/lib/cancelledIncidentReturn";
-import { missingDelivery } from "@/app/lib/incidentPolicy";
 import { getApprovalDeadline } from "@/app/lib/approvalExpiry";
 import { isPaymentDeadlineExpired } from "@/app/lib/paymentDeadline";
 
@@ -17,11 +16,7 @@ export function isBookingChatClosed(booking: ChatBooking, now = new Date()) {
   if (isPaymentDeadlineExpired(booking, now)) return true;
   const returned = ["CONFIRMED", "AUTO_CONFIRMED"].includes(booking.returnConfirmationStatus);
   if (booking.status === "CANCELLED") {
-    const awaitingReturn = canReturnCancelledIncidentBooking(booking) && (
-      ["SHIPPED", "DELIVERED"].includes(booking.returnStatus) ||
-      booking.incidents.some(incident => incident.stage === "DELIVERY" && !missingDelivery(incident))
-    );
-    return returned || !awaitingReturn;
+    return returned || !canReturnCancelledIncidentBooking(booking);
   }
   const settled = !!booking.settlementCompletedAt || ["REFUNDED", "PARTIALLY_REFUNDED", "RETAINED"].includes(booking.depositStatus);
   return returned && settled && !booking.incidents.some(incident => incident.status !== "RESOLVED");

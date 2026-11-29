@@ -10,7 +10,7 @@ const select = {
   shippingStatus: true, deliveryConfirmationStatus: true, returnStatus: true, returnConfirmationStatus: true, returnConfirmedAt: true,
   depositStatus: true, depositCents: true, depositClaim: true, settlementDecision: true, settlementCompletedAt: true, deliveryIssue: true, returnIssue: true, settlementLegacyReview: true, depositDecisionAt: true,
   carrier: true, trackingNumber: true, returnCarrier: true, returnTrackingNumber: true,
-  incidents: { select: { stage: true, status: true, reason: true, acceptedAt: true, refundCents: true }, orderBy: { createdAt: "desc" } }, listing: { select: { title: true } },
+  incidents: { select: { stage: true, status: true, reason: true, acceptedAt: true, refundCents: true, reportedDeliveryDate: true }, orderBy: { createdAt: "desc" } }, listing: { select: { title: true } },
 } satisfies Prisma.BookingSelect;
 export async function GET(request: Request) {
   try {

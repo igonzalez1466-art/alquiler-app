@@ -37,7 +37,7 @@ export default function IncidentFinancialAgreement({ stage, status, acceptedAt, 
       <h4 className="text-lg font-semibold text-emerald-950">Uzgodnienie finansowe</h4>
       <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-emerald-800">Zaakceptowane przez obie strony</span>
     </div>
-    <p className="text-sm text-emerald-900">Zaakceptowano: {new Date(acceptedAt).toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" })}</p>
+    <p className="text-sm text-emerald-900">Data akceptacji porozumienia: {new Date(acceptedAt).toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" })}</p>
     <dl className="divide-y divide-emerald-200 rounded-xl bg-white px-4">
       {rows.map(([label, value]) => <div key={label} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 text-sm"><dt className="text-slate-600">{label}</dt><dd className="font-semibold tabular-nums text-slate-950">{formatIncidentMoney(value)}</dd></div>)}
     </dl>

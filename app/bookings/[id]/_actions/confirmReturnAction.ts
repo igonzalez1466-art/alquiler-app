@@ -17,7 +17,10 @@ export async function confirmReturnAction(formData: FormData) {
   if (!bookingId) throw new Error("Brak bookingId");
   const now = new Date();
   const updated = await prisma.booking.updateMany({
-    where: { OR: [receiptWhere(bookingId, userId, "RETURN"), { ...cancelledIncidentReturnWhere(), id: bookingId, ownerId: userId, returnStatus: { in: ["SHIPPED", "DELIVERED"] }, returnConfirmationStatus: { in: ["NOT_REQUESTED", "AWAITING_CONFIRMATION"] } }] },
+    where: {
+      incidents: { none: { stage: "RETURN", status: { not: "RESOLVED" } } },
+      OR: [receiptWhere(bookingId, userId, "RETURN"), { ...cancelledIncidentReturnWhere(), id: bookingId, ownerId: userId, returnStatus: { in: ["SHIPPED", "DELIVERED"] }, returnConfirmationStatus: { in: ["NOT_REQUESTED", "AWAITING_CONFIRMATION"] } }],
+    },
     data: {
       returnStatus: "DELIVERED",
       returnDeliveredAt: now,

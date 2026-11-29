@@ -64,6 +64,19 @@ export function missingDelivery(incident: { stage?: string; reason?: string; rep
   return incident.stage === "DELIVERY" && ["NOT_SHIPPED", "NOT_RECEIVED"].includes(incident.reason ?? "") && !incident.reportedDeliveryDate;
 }
 
+export function isOpenMissingReturn(incident: { stage: string; reason: string; status: string }) {
+  return incident.stage === "RETURN" && incident.status !== "RESOLVED" &&
+    ["RETURN_NOT_RECEIVED", "NOT_RETURNED"].includes(incident.reason);
+}
+
+export function canRecordReturnReceiptInIncident(
+  booking: { status: string; paymentStatus: string; returnDeliveredAt: Date | null; returnConfirmationStatus: string },
+  incident: Parameters<typeof isOpenMissingReturn>[0],
+) {
+  return isOpenMissingReturn(incident) && booking.status !== "CANCELLED" && booking.paymentStatus === "PAID" &&
+    !booking.returnDeliveredAt && !["CONFIRMED", "AUTO_CONFIRMED"].includes(booking.returnConfirmationStatus);
+}
+
 // Eligibility starts on the following calendar day in Poland, including DST changes.
 export function canRequestMissingDeliveryCancellation(startDate: Date, now = new Date()): boolean {
   return warsawCalendarDate(now) > rentalCalendarDate(startDate);

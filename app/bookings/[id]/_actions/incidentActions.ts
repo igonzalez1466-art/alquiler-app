@@ -1,16 +1,17 @@
 "use server";
 
 import { validateReceiptDate, validateLateDeliveryDate } from "@/app/lib/lateDelivery";
-import { rentalCalendarDate, formatCalendarDate } from "@/app/lib/rentalCalendarDate";
+import { rentalCalendarDate, formatCalendarDate, warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
 import { formatIncidentMoney } from "@/app/lib/incidentFormatting";
 import { getServerSession } from "next-auth";
 import { revalidatePath } from "next/cache";
 import { authConfig } from "@/auth.config";
 import { prisma } from "@/app/lib/prisma";
-import { canReportMissingDelivery, canRequestMissingDeliveryCancellation, missingDelivery, deliveryDispatchRecorded, reasonsForStage, validateIncidentReason, incidentRequiresPhotos, incidentAllowsPhotos, REQUIRED_INCIDENT_PHOTOS_MESSAGE, canActOnIncident, INCIDENT_WAIT_MESSAGE, INCIDENT_PHOTOS_LOCKED_MESSAGE } from "@/app/lib/incidentPolicy";
+import { canReportMissingDelivery, canRequestMissingDeliveryCancellation, canRecordReturnReceiptInIncident, missingDelivery, deliveryDispatchRecorded, reasonsForStage, validateIncidentReason, incidentRequiresPhotos, incidentAllowsPhotos, REQUIRED_INCIDENT_PHOTOS_MESSAGE, canActOnIncident, INCIDENT_WAIT_MESSAGE, INCIDENT_PHOTOS_LOCKED_MESSAGE } from "@/app/lib/incidentPolicy";
 import { prepareBookingEvidencePhotoFiles } from "@/app/lib/bookingEvidencePhotoFiles";
 import { queueIncidentEmail, sendPendingIncidentEmails } from "@/app/lib/incidentNotification";
 import { trySettleRentOnlyBooking } from "@/app/lib/rentOnlySettlement";
+import { canRecordArrivalAfterCancellation } from "@/app/lib/cancelledIncidentReturn";
 
 async function user() {
   const id = (await getServerSession(authConfig))?.user?.id;
@@ -48,6 +49,9 @@ export async function openIncidentAction(data: FormData) {
       throw new Error("Odbiór został już potwierdzony. Najem nie jest już gwarancją.");
     }
     if (stage === "RETURN" && !["CONFIRMED", "AUTO_CONFIRMED"].includes(b.deliveryConfirmationStatus)) throw new Error("Najpierw potwierdź dostawę.");
+    if (await tx.incident.findUnique({ where: { bookingId_stage: { bookingId, stage } }, select: { id: true } })) {
+      throw new Error("Zgłoszenie dla tego etapu już istnieje. Otwórz je, aby dodać informacje.");
+    }
     if (stage === "DELIVERY" && ["NOT_SHIPPED", "NOT_RECEIVED"].includes(reason) && !canReportMissingDelivery(b.startDate)) throw new Error("Brak wysyłki lub odbioru możesz zgłosić od dnia przed rozpoczęciem najmu (czas polski).");
     if (reason === "NOT_SHIPPED" && deliveryDispatchRecorded(b)) throw new Error("Przedmiot oznaczono jako wysłany / przekazany. Wybierz: Nie otrzymałem przedmiotu.");
     if (reason === "NOT_RECEIVED" && !deliveryDispatchRecorded(b)) throw new Error("Nie zapisano wysyłki / przekazania. Wybierz: Przedmiot nie został wysłany / przekazany.");
@@ -85,11 +89,32 @@ export async function incidentAction(data: FormData) {
   const bookingId = String(data.get("bookingId") ?? "");
   const incidentId = String(data.get("incidentId") ?? "");
   const operation = String(data.get("operation"));
-  const alreadySettled = await prisma.$transaction(async tx => {
+  const skipSettlement = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Booking" WHERE id = ${bookingId} FOR UPDATE`;
     const b = await tx.booking.findUniqueOrThrow({ where: { id: bookingId } });
     const inc = await tx.incident.findUniqueOrThrow({ where: { id: incidentId } });
     if (inc.bookingId !== bookingId || ![b.ownerId, b.renterId].includes(userId)) throw new Error("Brak dostępu.");
+    if (operation === "record_arrival_after_cancellation") {
+      if (userId !== b.renterId || !canRecordArrivalAfterCancellation(b, inc) || !b.settlementCompletedAt) {
+        throw new Error("Nie można zapisać odbioru po anulowaniu tej rezerwacji.");
+      }
+      const value = String(data.get("reportedDeliveryDate") ?? "");
+      const date = validateReceiptDate(value);
+      if (value < warsawCalendarDate(b.settlementCompletedAt)) throw new Error("Podaj datę odbioru od dnia anulowania rezerwacji.");
+      await tx.incident.update({ where: { id: incidentId }, data: { reportedDeliveryDate: date } });
+      await tx.incidentEvidence.create({ data: { incidentId, uploaderId: userId,
+        text: `Najemca odnotował odbiór po anulowaniu: ${formatCalendarDate(value)}. Rozliczenie pozostaje bez zmian.` } });
+      return true;
+    }
+    if (operation === "record_return_receipt") {
+      if (userId !== b.ownerId || !canRecordReturnReceiptInIncident(b, inc)) {
+        throw new Error("Nie można zapisać odbioru zwrotu w tym zgłoszeniu.");
+      }
+      await tx.booking.update({ where: { id: bookingId }, data: { returnDeliveredAt: new Date() } });
+      await tx.incidentEvidence.create({ data: { incidentId, uploaderId: userId,
+        text: "Właściciel odnotował odbiór przedmiotu. Zgłoszenie pozostaje otwarte, a rozliczenie bez zmian." } });
+      return true;
+    }
     if (operation === "retry" && inc.stage === "DELIVERY" && inc.status === "RESOLVED" && inc.acceptedAt && b.settlementCompletedAt) return true;
     const missing = missingDelivery(inc);
     const unresolved = !inc.acceptedAt && !["RESOLVED", "AGREEMENT_REACHED"].includes(inc.status);
@@ -186,7 +211,7 @@ export async function incidentAction(data: FormData) {
     const evidence = await tx.incidentEvidence.create({ data: { incidentId, uploaderId: userId, text: "Ponowiono sprawdzenie rozliczenia." } });
     await queueIncidentEmail(tx, inc, "retry", userId, `retry:${evidence.id}`);
   });
-  if (alreadySettled) {
+  if (skipSettlement) {
     refresh(bookingId);
     return;
   }

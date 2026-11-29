@@ -4,7 +4,7 @@ import { canActOnIncident, incidentReasons } from "@/app/lib/incidentPolicy";
 import { canReturnCancelledIncidentBooking } from "@/app/lib/cancelledIncidentReturn";
 
 export type HelpBooking = Omit<TaskBooking, "incidents"> & Pick<Booking, "carrier" | "trackingNumber" | "returnCarrier" | "returnTrackingNumber"> & {
-  incidents: { stage: "DELIVERY" | "RETURN"; status: string; reason: keyof typeof incidentReasons; acceptedAt: Date | null; refundCents: number | null }[];
+  incidents: { stage: "DELIVERY" | "RETURN"; status: string; reason: keyof typeof incidentReasons; acceptedAt: Date | null; refundCents: number | null; reportedDeliveryDate?: Date | null }[];
 };
 export type HelpBookingSummary = {
   id: string; number: number | null; title: string; role: string; startDate: string; endDate: string;

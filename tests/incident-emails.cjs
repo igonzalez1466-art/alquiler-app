@@ -34,7 +34,12 @@ let checks=0;async function test(name,fn){rows=new Map();mails=[];failTo=null;se
     assert.match(mails[0].subject,/Prośba o anulowanie/); assert.match(mails[0].text,/180,00/); assert.match(mails[0].text,/czeka na akceptację właściciela/);
     assert(mails[0].html.includes("account/incidents/b")); assert.match(mails[0].text,/uszkodzony przedmiot/);
   });
-  await test('full cancellation final email gives renter return instructions and booking link',async()=>{
+  await test('INC-25 full cancellation with no reported arrival omits return instructions',async()=>{
+    await queue(tx,{...incident,reason:'NOT_RECEIVED',reportedDeliveryDate:null,status:'RESOLVED',acceptedAt:new Date(),resolution:'Anulowanie',refundCents:18000},'resolved',null,'resolved:missing'); await send();
+    assert.equal(mails.length,2);
+    assert(mails.every(mail=>!mail.text.includes('jak najszybciej uzgodnij jego zwrot')&&!mail.html.includes('#return-section')));
+  });
+  await test('full cancellation final email gives renter return instructions when receipt is known',async()=>{
     await queue(tx,{...incident,status:'RESOLVED',acceptedAt:new Date(),resolution:'Anulowanie',refundCents:18000},'resolved',null,'resolved:full'); await send();
     assert.equal(mails.length,2); const renter=mails.find(m=>m.to==='renter@example.test'),owner=mails.find(m=>m.to==='owner@example.test');
     assert(renter.text.includes('jak najszybciej uzgodnij jego zwrot')); assert(renter.text.includes('numer śledzenia')); assert(renter.html.includes('https://staging.example.test/bookings/b#return-section'));

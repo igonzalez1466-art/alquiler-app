@@ -56,7 +56,7 @@ export async function updateReturnAction(formData: FormData) {
       paymentStatus: true,
       depositCents: true,
       settlementCompletedAt: true,
-      incidents: { select: { stage: true, status: true, acceptedAt: true, refundCents: true } },
+      incidents: { select: { stage: true, status: true, acceptedAt: true, refundCents: true, reason: true, reportedDeliveryDate: true } },
       renterId: true,
       startDate: true,
       endDate: true,

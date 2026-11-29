@@ -2,8 +2,8 @@ const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('nod
 const root=path.resolve(__dirname,'..'),cache={};let b,user,updates,mails;
 function matches(record,where){return Object.entries(where).every(([key,value])=>{
  if(key==='OR')return value.some(q=>matches(record,q)); if(key==='AND')return value.every(q=>matches(record,q));
- if(key==='incidents')return record.incidents.some(i=>matches(i,value.some));
- if(value&&typeof value==='object'&&!(value instanceof Date))return 'in'in value?value.in.includes(record[key]):'not'in value?record[key]!=value.not:'gt'in value?record[key]>value.gt:false;
+ if(key==='incidents')return value.none ? !record.incidents.some(i=>matches(i,value.none)) : record.incidents.some(i=>matches(i,value.some));
+ if(value&&typeof value==='object'&&!(value instanceof Date))return 'in'in value?value.in.includes(record[key]):'notIn'in value?!value.notIn.includes(record[key]):'not'in value?record[key]!=value.not:'gt'in value?record[key]>value.gt:false;
  return record[key]===value;
 });}
 const prisma={booking:{findUnique:async()=>structuredClone(b),updateMany:async({where,data})=>{if(!matches(b,where))return{count:0};updates.push(data);Object.assign(b,data);return{count:1};}},bookingEvidencePhoto:{findMany:async()=>[]}};
@@ -33,6 +33,15 @@ function form(){const f=new FormData();f.set('bookingId','b');f.set('returnStatu
  const nodes=node=>Array.isArray(node)?node.flatMap(nodes):node&&typeof node==='object'?[node,...nodes(node.props?.children)]:[];
  reset();let tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
  assert(tree.some(n=>n.type==='ReturnForm'));assert(tree.some(n=>n.type==='ReturnSection'&&n.props.defaultOpen));assert(!tree.some(n=>n.props?.id==='delivery-section'));
+ b.incidents[0].reason='NOT_RECEIVED';b.incidents[0].reportedDeliveryDate=null;
+ assert(!matches(b,policy.cancelledIncidentReturnWhere()));
+ await assert.rejects(ship(form()));assert.equal(updates.length,0);
+ tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
+ assert(!tree.some(n=>n.type==='ReturnForm'||n.type==='ReturnSection'));
+ b.incidents[0].reportedDeliveryDate=new Date('2026-11-28T00:00:00Z');
+ assert(matches(b,policy.cancelledIncidentReturnWhere()));
+ tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
+ assert(tree.some(n=>n.type==='ReturnForm'));
  user='owner';b.returnStatus='SHIPPED';b.returnConfirmationStatus='AWAITING_CONFIRMATION';tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
  assert(tree.some(n=>n.type==='ReceiptActions'&&n.props.stage==='RETURN'));assert(!tree.some(n=>n.type==='ReturnForm'));
  reset();b.incidents=[];b.rentAmountCents=6000;b.platformFeeCents=900;b.ownerPayoutCents=5100;
@@ -57,10 +66,20 @@ function form(){const f=new FormData();f.set('bookingId','b');f.set('returnStatu
  user='owner';tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
  assert(!tree.some(n=>n.type==='RentOnlySettlementButton'));
  b.incidents[0].status='RESOLVED';b.returnConfirmationStatus='CONFIRMED';b.settlementCompletedAt=new Date();
+ b.incidents[0].reportedDeliveryDate=new Date('2026-11-20T00:00:00Z');
+ b.incidents[0].acceptedAt=b.deliveryConfirmedAt=new Date('2026-11-27T11:19:04Z');
  tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
+ assert(tree.some(n=>String(n.props?.children).includes('Data odbioru podana przez najemcę: ,20.11.2026')));
+ assert(tree.some(n=>String(n.props?.children).includes('Data akceptacji porozumienia: ,27.11.2026')));
  assert(tree.some(n=>n.props?.children==='Zakończona'));
  b.incidents[0].status='AWAITING_OWNER';
  tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
  assert(!tree.some(n=>n.props?.children==='Zakończona'));
+ b.incidents=[{stage:'RETURN',status:'AWAITING_RENTER',reason:'RETURN_NOT_RECEIVED'}];
+ b.returnStatus='SHIPPED';b.returnConfirmationStatus='AWAITING_CONFIRMATION';
+ tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
+ assert(!tree.some(n=>n.type==='ReceiptActions'&&n.props.stage==='RETURN'));
+ assert(tree.some(n=>n.props?.href==='#incident-return'));
+ await assert.rejects(receive(form()));
  console.log('Cancelled incident return checks passed: accepted-refunded gate, roles, record shipment, confirm receipt, no financial changes.');
 })().catch(e=>{console.error(e);process.exitCode=1});
