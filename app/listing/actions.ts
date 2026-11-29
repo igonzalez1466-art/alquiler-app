@@ -104,9 +104,10 @@ export async function toggleListingAvailable(formData: FormData): Promise<void> 
   if (!listing.available && !await getRequiredIdentity(uid)) redirect(accountIdentityUrl(`/listing/${listingId}`));
   if (listing.isDraft && listing._count.images < 3) throw new Error("Dodaj co najmniej 3 zdjęcia przed publikacją.");
 
-  await prisma.listing.update({
+  const updated = await prisma.listing.update({
     where: { id: listingId },
     data: { available: !listing.available, isDraft: false },
+    select: { available: true },
   });
 
   // Revalidar páginas afectadas
@@ -114,5 +115,5 @@ export async function toggleListingAvailable(formData: FormData): Promise<void> 
   revalidatePath(`/listing/${listingId}`);
 
   if (formData.get("returnTo") === "my") redirect("/listing?tab=my");
-  redirect(`/listing/${listingId}`);
+  redirect(`/listing/${listingId}?availability=${updated.available ? "active" : "inactive"}`);
 }

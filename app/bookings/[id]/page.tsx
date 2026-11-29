@@ -24,6 +24,7 @@ import { openChatFromBookingAction } from "./actions";
 
 import ShippingForm from "./_components/ShippingForm";
 import BookingProgress from "./_components/BookingProgress";
+import { isBookingDisplayComplete } from "@/app/lib/bookingDisplayStatus";
 import BookingNextAction from "./_components/BookingNextAction";
 import BookingActionFeedback from "./_components/BookingActionFeedback";
 import BookingEvidencePhotos from "./_components/BookingEvidencePhotos";
@@ -100,6 +101,7 @@ const statusLabel: Record<string, string> = {
   CONFIRMED: "Potwierdzona",
   AWAITING_PAYMENT: "Oczekuje na płatność",
   PAID: "Opłacona",
+  COMPLETED: "Zakończona",
   CANCELLED: "Anulowana",
 };
 
@@ -108,6 +110,7 @@ const statusClass: Record<string, string> = {
   CONFIRMED: "bg-sky-100 text-sky-800 border-sky-200",
   AWAITING_PAYMENT: "bg-blue-100 text-blue-800 border-blue-200",
   PAID: "bg-emerald-100 text-emerald-800 border-emerald-200",
+  COMPLETED: "bg-emerald-100 text-emerald-800 border-emerald-200",
   CANCELLED: "bg-rose-100 text-rose-700 border-rose-200",
 };
 
@@ -447,6 +450,7 @@ export default async function BookingPage({
 
   const renterCancellation = readRenterCancellation(booking.renterCancellation);
   const rentRefund = rentRefundSummary(booking);
+  const displayStatus = isBookingDisplayComplete(booking) ? "COMPLETED" : booking.status;
   const platformFeeRate =
     booking.platformFeeRate ?? 1500;
 
@@ -564,8 +568,8 @@ export default async function BookingPage({
           <div className="flex flex-col items-end gap-2">
             {booking.owner && <div className="text-xs text-slate-600">Właściciel: {booking.owner.name ?? "Użytkownik"} <IdentityBadge user={booking.owner} /></div>}
             {badge(
-              paymentExpired ? "Termin płatności upłynął" : statusLabel[booking.status] ?? booking.status,
-              paymentExpired ? "bg-rose-100 text-rose-700 border-rose-200" : statusClass[booking.status] ??
+              paymentExpired ? "Termin płatności upłynął" : statusLabel[displayStatus] ?? displayStatus,
+              paymentExpired ? "bg-rose-100 text-rose-700 border-rose-200" : statusClass[displayStatus] ??
                 "bg-gray-100 text-gray-800 border-gray-200"
             )}
 

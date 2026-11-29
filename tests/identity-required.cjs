@@ -42,6 +42,7 @@ function load(file){if(cache[file])return cache[file];const exports={};const cod
 }
 function findAction(node){if(!node||typeof node!=='object')return null;if(typeof node.props?.action==='function')return node.props.action;for(const n of [node.props?.children].flat(Infinity)){const result=findAction(n);if(result)return result;}return null;}
 function findProps(node,key){if(!node||typeof node!=='object')return null;if(node.props&&key in node.props)return node.props[key];for(const n of [node.props?.children].flat(Infinity)){const found=findProps(n,key);if(found)return found;}return null;}
+function hasText(node,value){return node===value||(Array.isArray(node)?node.some(child=>hasText(child,value)):!!node&&typeof node==='object'&&hasText(node.props?.children,value));}
 async function redirected(task,target){await assert.rejects(task,error=>error.redirect===target);}
 function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.entries({intent,title:'Test',description:'Opis',pricePerDay:'10',minimumRentalDays:'3',city:'Kraków',lat:'50',lng:'20',gender:'WOMAN',garmentType:'VESTIDO',size:'M',color:'CZARNY',material:'BAWELNA',estado:'NUEVO',metodoEnvio:'RECOGIDA_LOCAL'}))f.set(k,v);for(let i=0;i<3;i++)f.append('photos',new File(['photo'],'photo.jpg',{type:'image/jpeg'}));return f;}
 (async()=>{
@@ -60,8 +61,12 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  const api=load('app/api/listings/route.ts');const response=await api.POST(new Request('https://app/api/listings',{method:'POST',body:JSON.stringify({title:'Test',pricePerDay:10,isDraft:false})}));assert.equal(response.status,403);assert.equal((await response.json()).code,'IDENTITY_REQUIRED');assert.equal(created,1);
  const actions=load('app/listing/actions.ts');const toggle=new FormData();toggle.set('listingId','item');listings.item.available=false;
  await redirected(()=>actions.toggleListingAvailable(toggle),gate.accountIdentityUrl('/listing/item'));assert.equal(listings.item.available,false);
- users.owner=verified();listings.item.isDraft=true;await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item');assert.equal(listings.item.isDraft,false);assert.equal(listings.item.available,true);
- users.owner.identityStatus='unverified';listings.item.available=true;await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item');assert.equal(listings.item.available,false); // deactivation always allowed
+ users.owner=verified();listings.item.isDraft=true;await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=active');assert.equal(listings.item.isDraft,false);assert.equal(listings.item.available,true);
+ users.owner.identityStatus='unverified';listings.item.available=true;await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=inactive');assert.equal(listings.item.available,false); // deactivation always allowed
+ const ownerDetail=load('app/listing/[id]/page.tsx').default;
+ const detail=availability=>ownerDetail({params:Promise.resolve({id:'item'}),searchParams:Promise.resolve({availability})});
+ assert.ok(hasText(await detail('inactive'),'Ogłoszenie zostało dezaktywowane.'));
+ assert.ok(!hasText(await detail('active'),'Ogłoszenie zostało aktywowane.'));
  listings.item.available=true;listings.item.isDraft=true;current='renter';
  const search=load('app/listing/page.tsx').default;
  for(const tab of ['all','invalid','my']){const ui=await search({searchParams:Promise.resolve({tab})});assert.equal(findProps(ui,'listings').length,0);assert.equal(findProps(ui,'markers').length,0);}

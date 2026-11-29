@@ -1,4 +1,5 @@
 import { canActOnIncident } from "@/app/lib/incidentPolicy";
+import { isBookingDisplayComplete } from "@/app/lib/bookingDisplayStatus";
 import Link from "next/link";
 import { bookingTask, type TaskBooking } from "@/app/lib/pendingBookingTasks";
 import { readDepositClaim } from "@/app/lib/depositClaim";
@@ -40,7 +41,7 @@ function waitingMessage(booking: TaskBooking, userId: string, cancelledByRenter:
   }
   const active = booking.incidents?.find(i => i.status !== "RESOLVED");
   if (active) return active.status === "AGREEMENT_REACHED" ? "Rozwiązanie zostało zaakceptowane. Czekamy na zakończenie rozliczenia." : `Czekamy na odpowiedź ${canActOnIncident(active, true) ? "właściciela" : "najemcy"} w zgłoszeniu dotyczącym ${active.stage === "DELIVERY" ? "dostawy" : "zwrotu"}.`;
-  if (booking.settlementCompletedAt && ["CONFIRMED", "AUTO_CONFIRMED"].includes(booking.returnConfirmationStatus)) return "Zwrot i rozliczenie rezerwacji zostały zakończone.";
+  if (isBookingDisplayComplete(booking)) return "Zwrot i rozliczenie rezerwacji zostały zakończone.";
   if (claim?.status === "PENDING") return owner ? "Czekamy na odpowiedź najemcy na propozycję potrącenia z kaucji." : "Sprawdź propozycję potrącenia w incydencie.";
   if (claim?.status === "DISPUTED") return "Spór o kaucję oczekuje na decyzję obsługi serwisu.";
   if (claim?.status === "APPROVED" && !booking.settlementCompletedAt) return "Rozliczenie kaucji zostało zatwierdzone. Oczekujemy na jego wykonanie.";
@@ -73,9 +74,7 @@ export default function BookingNextAction({ booking, userId, ownerPhoneVerified,
     : kind === "approve" && !ownerPhoneVerified ? { href: `/account?returnTo=${encodeURIComponent(`/bookings/${booking.id}`)}#telefon`, label: "Zweryfikuj numer telefonu" }
     : kind === "pay" ? { href: `/bookings/${encodeURIComponent(booking.id)}/pay`, label: "Przejdź do płatności" }
     : destination[kind] : null;
-  const returned = ["CONFIRMED", "AUTO_CONFIRMED"].includes(booking.returnConfirmationStatus);
-  const finished = booking.status === "CANCELLED" || (returned && !!booking.settlementCompletedAt && !booking.incidents?.some(i => i.status !== "RESOLVED")) ||
-    (returned && (booking.depositCents ?? 0) > 0 && ["REFUNDED", "PARTIALLY_REFUNDED", "RETAINED"].includes(booking.depositStatus));
+  const finished = booking.status === "CANCELLED" || isBookingDisplayComplete(booking);
   return <section className={`rounded-2xl border p-5 sm:p-6 space-y-3 ${task ? "border-violet-300 bg-violet-50" : "border-slate-200 bg-slate-50"}`} aria-labelledby="booking-next-action">
     <p className="text-xs font-semibold uppercase tracking-wide text-gray-600">{finished ? "Stan rezerwacji" : task ? "Co teraz zrobić?" : "Na co czekamy?"}</p>
     <h2 id="booking-next-action" className="text-xl font-semibold">{task ? task.title : finished ? booking.status === "CANCELLED" ? "Rezerwacja anulowana" : "Rezerwacja zakończona" : "Teraz czekamy"}</h2>

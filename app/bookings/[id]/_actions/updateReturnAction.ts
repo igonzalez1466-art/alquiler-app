@@ -173,6 +173,9 @@ export async function updateReturnAction(formData: FormData) {
     throw new Error("Stan rezerwacji uległ zmianie. Odśwież stronę.");
   }
 
+  revalidatePath(`/bookings/${bookingId}`);
+  revalidatePath("/bookings");
+
   if (shouldRequestReturnConfirmation) {
     const ownerEmail = booking.owner?.email;
 
@@ -266,10 +269,10 @@ export async function updateReturnAction(formData: FormData) {
 
 </div>
         `,
+      }).catch(error => {
+        console.error("[RETURN] Could not notify owner of the saved return", { bookingId, error });
       });
     }
   }
 
-  revalidatePath(`/bookings/${bookingId}`);
-  revalidatePath(`/bookings`);
 }

@@ -10,7 +10,7 @@ function load(file){const exports={};function req(id){
  if(id==='@/app/lib/inpostTracking')return {fetchInpostTracking:async()=>trackingResult};
  if(id==='@/app/lib/prisma')return {prisma:new Proxy({}, {get(){throw Error('Unexpected database access');}})};
  if(id.startsWith('@/'))return load(id.slice(2)+'.ts');if(id.startsWith('./'))return load(path.join(path.dirname(file),id+'.ts'));throw Error(id);
-}vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,{exports,require:req,Date,Intl,encodeURIComponent});return exports;}
+}vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,{exports,require:req,Date,Intl,encodeURIComponent,URLSearchParams});return exports;}
 function nodes(n,type){if(!n||typeof n!=='object')return [];return [...(n.type===type?[n]:[]),...[n.props?.children].flat(Infinity).flatMap(c=>nodes(c,type))];}
 function text(n){if(n==null||n===false)return '';if(typeof n!=='object')return String(n);return [n.props?.children].flat(Infinity).map(text).join(' ');}
 const Next=load('app/bookings/[id]/_components/BookingNextAction.tsx').default;
@@ -18,8 +18,23 @@ const Progress=load('app/bookings/[id]/_components/BookingProgress.tsx').default
 const Return=load('app/bookings/[id]/_components/ReturnSection.tsx').default;
 const InpostTracking=load('app/bookings/[id]/_components/InpostTracking.tsx').default;
 const {canReceive}=load('app/lib/logistics.ts');
+const {paymentReturnState,paymentReturnUrl,isBookingDisplayComplete}=load('app/lib/bookingDisplayStatus.ts');
 const now=new Date();const b={id:'b',ownerId:'owner',renterId:'renter',status:'CONFIRMED',paymentStatus:'PAID',createdAt:now,startDate:now,endDate:new Date(+now+86400000),paymentDueAt:null,cancelledAt:null,shippingStatus:'DELIVERED',deliveryConfirmationStatus:'CONFIRMED',returnStatus:'PENDING',returnConfirmationStatus:'NOT_REQUESTED',returnConfirmedAt:null,depositStatus:'NONE',depositCents:0,depositClaim:null,settlementDecision:null,settlementCompletedAt:now,deliveryIssue:null,returnIssue:null,settlementLegacyReview:false,depositDecisionAt:null,listing:{title:'Test'},incidents:[]};
 const next=(booking,userId='renter')=>Next({booking,userId,ownerPhoneVerified:true});
+assert.equal(paymentReturnUrl('target & id'),'/bookings?section=renter&payment=target+%26+id');
+const waitingForPayment={...b,status:'AWAITING_PAYMENT',paymentStatus:'PENDING'};
+assert.equal(paymentReturnState(waitingForPayment,'b'),'pending');
+assert.equal(paymentReturnState({...waitingForPayment,paymentStatus:'AUTHORIZED'},'b'),'pending');
+assert.equal(paymentReturnState(b,'b'),'paid');
+assert.equal(paymentReturnState(waitingForPayment,'other'),null);
+assert.equal(paymentReturnState({...waitingForPayment,status:'CANCELLED'},'b'),null);
+assert.equal(paymentReturnState({...waitingForPayment,paymentStatus:'FAILED'},'b'),null);
+assert.equal(isBookingDisplayComplete(b),false);
+const completed={...b,returnConfirmationStatus:'CONFIRMED'};
+assert.equal(isBookingDisplayComplete(completed),true);
+assert.equal(isBookingDisplayComplete({...completed,incidents:[{stage:'RETURN',status:'AWAITING_RENTER'}]}),false);
+assert.equal(isBookingDisplayComplete({...completed,settlementCompletedAt:null}),false);
+assert.equal(isBookingDisplayComplete({...completed,status:'CANCELLED'}),false);
 const receiptPending={...b,shippingStatus:'SHIPPED',deliveryConfirmationStatus:'AWAITING_CONFIRMATION',settlementCompletedAt:null};
 assert.equal(canReceive(receiptPending,'DELIVERY'),true);
 for(const status of ['AWAITING_OWNER','AWAITING_RENTER','AGREEMENT_REACHED','ESCALATED']){

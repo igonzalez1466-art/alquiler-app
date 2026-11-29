@@ -1,3 +1,5 @@
+import { isBookingDisplayComplete } from "@/app/lib/bookingDisplayStatus";
+
 type ProgressBooking = {
   status: string; paymentStatus: string; shippingStatus: string; deliveryConfirmationStatus: string;
   returnStatus: string; returnConfirmationStatus: string; depositStatus: string; depositCents: number | null;
@@ -8,13 +10,12 @@ export default function BookingProgress({ booking }: { booking: ProgressBooking 
   const received = ["CONFIRMED", "AUTO_CONFIRMED"].includes(booking.deliveryConfirmationStatus);
   const returned = ["CONFIRMED", "AUTO_CONFIRMED"].includes(booking.returnConfirmationStatus);
   const active = booking.incidents?.filter(i => i.status !== "RESOLVED") ?? [];
-  const settled = !!booking.settlementCompletedAt || ["REFUNDED", "PARTIALLY_REFUNDED", "RETAINED"].includes(booking.depositStatus);
   const steps = [
     { label: "Rezerwacja", done: paid || ["AWAITING_PAYMENT", "CONFIRMED", "PAID"].includes(booking.status) },
     { label: "Płatność", done: paid },
     { label: "Dostawa", done: received, problem: active.some(i => i.stage === "DELIVERY") || booking.deliveryConfirmationStatus === "DISPUTED" },
     { label: "Zwrot przedmiotu", done: returned, problem: active.some(i => i.stage === "RETURN") || booking.returnConfirmationStatus === "DISPUTED" },
-    { label: "Zakończono", done: returned && settled && active.length === 0 },
+    { label: "Zakończono", done: isBookingDisplayComplete(booking) },
   ];
   const current = steps.findIndex(step => step.problem || !step.done);
   return <section className="surface-card p-4 sm:p-5" aria-label="Przebieg rezerwacji">

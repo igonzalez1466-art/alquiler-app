@@ -43,7 +43,7 @@ export default function PayBookingPage({
 
         const json = await res.json();
         setData(json);
-      } catch (err: any) {
+      } catch (err) {
         setError(userMessage(err, "Nie udało się przygotować płatności. Spróbuj ponownie."));
       } finally {
         setLoading(false);
@@ -80,7 +80,7 @@ export default function PayBookingPage({
         </p>
       </div>
 
-      <PayForm clientSecret={data.clientSecret} hasDeposit={data.depositAmountCents > 0} />
+      <PayForm bookingId={bookingId} clientSecret={data.clientSecret} hasDeposit={data.depositAmountCents > 0} />
     </div>
   );
 }

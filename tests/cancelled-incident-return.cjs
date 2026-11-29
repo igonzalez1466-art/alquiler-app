@@ -56,5 +56,11 @@ function form(){const f=new FormData();f.set('bookingId','b');f.set('returnStatu
  b.incidents[0].status='AGREEMENT_REACHED';b.deliveryConfirmationStatus='CONFIRMED';b.shippingStatus='DELIVERED';
  user='owner';tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
  assert(!tree.some(n=>n.type==='RentOnlySettlementButton'));
+ b.incidents[0].status='RESOLVED';b.returnConfirmationStatus='CONFIRMED';b.settlementCompletedAt=new Date();
+ tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
+ assert(tree.some(n=>n.props?.children==='Zakończona'));
+ b.incidents[0].status='AWAITING_OWNER';
+ tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
+ assert(!tree.some(n=>n.props?.children==='Zakończona'));
  console.log('Cancelled incident return checks passed: accepted-refunded gate, roles, record shipment, confirm receipt, no financial changes.');
 })().catch(e=>{console.error(e);process.exitCode=1});

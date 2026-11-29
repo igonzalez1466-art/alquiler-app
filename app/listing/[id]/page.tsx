@@ -14,13 +14,14 @@ import { notFound } from "next/navigation";
 import BookingForm from "./_components/BookingForm";
 import { startChatAction } from "./actions";
 import { toggleListingAvailable } from "@/app/listing/actions";
+import SubmitButton from "@/app/components/ClaimActionButton";
 import type { Estado, MetodoEnvio } from "@prisma/client";
 
 /* ===================== TYPES ===================== */
 
 type PageProps = {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ blad?: string }>;
+  searchParams?: Promise<{ blad?: string; availability?: string }>;
 };
 
 /* ===================== LABELS ===================== */
@@ -329,6 +330,11 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
             <section className="surface-card p-5 sm:p-7 space-y-3">
               <h2 className="text-lg font-semibold">Panel właściciela</h2>
 
+              {!listing.isDraft && sp.availability === (listing.available ? "active" : "inactive") && (
+                <p role="status" className="text-sm text-emerald-800">
+                  {listing.available ? "Ogłoszenie zostało aktywowane." : "Ogłoszenie zostało dezaktywowane."}
+                </p>
+              )}
               <div className="text-sm text-gray-700">
                 Status ogłoszenia:{" "}
                 <strong>{listing.isDraft ? "Szkic — prywatny" : listing.available ? "Aktywne" : "Nieaktywne"}</strong>
@@ -336,7 +342,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
 
               <form action={toggleListingAvailable}>
                 <input type="hidden" name="listingId" value={listing.id} />
-                <button
+                <SubmitButton
                   type="submit"
                   className={`px-4 py-2 rounded-lg text-white transition ${
                     listing.available
@@ -345,7 +351,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
                   }`}
                 >
                   {listing.isDraft ? "Opublikuj" : listing.available ? "Dezaktywuj" : "Aktywuj"} ogłoszenie
-                </button>
+                </SubmitButton>
               </form>
             </section>
           )}

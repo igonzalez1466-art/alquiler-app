@@ -6,6 +6,8 @@ import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import BookingIncidentBadge from "./_components/BookingIncidentBadge";
 import BookingDetailsLink from "./_components/BookingDetailsLink";
+import PaymentConfirmationPending from "./_components/PaymentConfirmationPending";
+import { isBookingDisplayComplete, paymentReturnState } from "@/app/lib/bookingDisplayStatus";
 
 /* ============ Helpers ============ */
 function formatRange(a: Date, b: Date) {
@@ -53,16 +55,16 @@ function pluralPLBooking(n: number) {
   return "rezerwacji";
 }
 
-function StatusBadge({ status, expired }: { status: string; expired: boolean }) {
+function StatusBadge({ status, expired, complete = false }: { status: string; expired: boolean; complete?: boolean }) {
   const key = status as BookingStatus;
 
-  const cls = expired
+  const cls = complete ? statusClass.CONFIRMED : expired
     ? "bg-rose-100 text-rose-700 border-rose-200"
     : key in statusClass
       ? statusClass[key]
       : "bg-gray-100 text-gray-800 border-gray-200";
 
-  const label = expired ? "Termin płatności upłynął" : key in statusLabel ? statusLabel[key] : status;
+  const label = complete ? "Zakończona" : expired ? "Termin płatności upłynął" : key in statusLabel ? statusLabel[key] : status;
 
   return (
     <span className={cx("text-xs px-2 py-1 rounded border", cls)}>{label}</span>
@@ -72,6 +74,7 @@ function StatusBadge({ status, expired }: { status: string; expired: boolean }) 
 type SP = {
   section?: "renter" | "owner";
   review?: string;
+  payment?: string;
   mStatus?: "all" | BookingStatus;
   mFrom?: string;
   mTo?: string;
@@ -465,6 +468,7 @@ if (oSort === "num_asc") ownerOrderBy = { bookingNumber: "asc" };
             ) : (
               <ul className="space-y-3">
                 {asRenter.map((b) => {
+                 const payment = paymentReturnState(b, p.payment);
                  const iCanReview =
   isReadyForReview(b, now) &&
   !b.reviews.some(
@@ -512,7 +516,9 @@ if (oSort === "num_asc") ownerOrderBy = { bookingNumber: "asc" };
                         </div>
 
                         <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:justify-end">
-                      <StatusBadge status={b.status} expired={isPaymentDeadlineExpired(b, now)} />
+                      {payment === "pending" ? <PaymentConfirmationPending key={b.id} /> :
+                        <StatusBadge status={b.status} expired={isPaymentDeadlineExpired(b, now)} complete={isBookingDisplayComplete(b)} />}
+                      {payment === "paid" && <span role="status" className="text-xs text-emerald-800">Płatność potwierdzona</span>}
                       <BookingIncidentBadge booking={b} userId={userId} />
                       <BookingDetailsLink bookingId={b.id} />
                     </div>
@@ -736,7 +742,7 @@ if (oSort === "num_asc") ownerOrderBy = { bookingNumber: "asc" };
                         </div>
 
                     <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:justify-end">
-                       <StatusBadge status={b.status} expired={isPaymentDeadlineExpired(b, now)} />
+                       <StatusBadge status={b.status} expired={isPaymentDeadlineExpired(b, now)} complete={isBookingDisplayComplete(b)} />
                       <BookingIncidentBadge booking={b} userId={userId} />
                       <BookingDetailsLink bookingId={b.id} />
                       </div>

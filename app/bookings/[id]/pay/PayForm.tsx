@@ -1,5 +1,6 @@
 "use client";
 import { userMessage } from "@/app/lib/userMessage";
+import { paymentReturnUrl } from "@/app/lib/bookingDisplayStatus";
 
 import { useState } from "react";
 import { loadStripe } from "@stripe/stripe-js";
@@ -14,7 +15,7 @@ const stripePromise = loadStripe(
   process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY!
 );
 
-function InnerPayForm({ hasDeposit }: { hasDeposit: boolean }) {
+function InnerPayForm({ bookingId, hasDeposit }: { bookingId: string; hasDeposit: boolean }) {
   const stripe = useStripe();
   const elements = useElements();
 
@@ -27,24 +28,14 @@ function InnerPayForm({ hasDeposit }: { hasDeposit: boolean }) {
     setProcessing(true);
     setError(null);
 
-    const result = await stripe.confirmPayment({
-      elements,
-      redirect: "if_required",
-      confirmParams: {
-        // Opcional si quieres soportar redirect methods mejor
-        // return_url: `${window.location.origin}/bookings`
-      },
-    });
-
-    setProcessing(false);
-
-    if (result.error) {
-      setError(userMessage(result.error.message, "Nie udało się dokonać płatności. Sprawdź dane płatności i spróbuj ponownie."));
-      return;
+    try {
+      const result = await stripe.confirmPayment({ elements, redirect: "if_required" });
+      if (result.error) throw new Error(result.error.message);
+      window.location.assign(paymentReturnUrl(bookingId));
+    } catch (cause) {
+      setProcessing(false);
+      setError(userMessage(cause, "Nie udało się dokonać płatności. Sprawdź dane płatności i spróbuj ponownie."));
     }
-
-    // Si no hubo error, el PI quedó confirmado o en proceso
-    window.location.href = "/bookings";
   }
 
   return (
@@ -70,10 +61,10 @@ function InnerPayForm({ hasDeposit }: { hasDeposit: boolean }) {
   );
 }
 
-export default function PayForm({ clientSecret, hasDeposit }: { clientSecret: string; hasDeposit: boolean }) {
+export default function PayForm({ bookingId, clientSecret, hasDeposit }: { bookingId: string; clientSecret: string; hasDeposit: boolean }) {
   return (
     <Elements stripe={stripePromise} options={{ clientSecret, locale: "pl" }}>
-      <InnerPayForm hasDeposit={hasDeposit} />
+      <InnerPayForm bookingId={bookingId} hasDeposit={hasDeposit} />
     </Elements>
   );
 }
