@@ -91,6 +91,30 @@ async function test(name, fn) { reset(); await fn(); checks++; console.log('PASS
   await test('return dispute never blocks earned rental payout', async () => { b.returnIssue = { reason: 'DAMAGED' }; b.returnConfirmationStatus = 'DISPUTED'; await settle('b'); assert.equal(transfers, 1); });
   await test('unconfirmed receipt blocks payout', async () => { b.deliveryConfirmedAt = null; b.deliveryConfirmationStatus = 'AWAITING_CONFIRMATION'; await assert.rejects(settle('b')); assert.equal(stripeCalls, 0); });
   await test('unresolved delivery incident blocks payout', async () => { inc = { id: 'i', status: 'ESCALATED' }; await assert.rejects(settle('b')); assert.equal(stripeCalls, 0); });
+  await test('frozen decision cannot bypass an open delivery case or disagree with its accepted terms', async () => {
+    const saved = { refund: 4000, payout: 11900, fee: 2100, paymentIntent: 'pi', destination: 'acct', incidentId: 'i' };
+    b.rentSettlement = saved;
+    for (const incident of [
+      { id: 'i', status: 'ESCALATED', acceptedAt: null, refundCents: 4000 },
+      { id: 'i', status: 'AGREEMENT_REACHED', acceptedAt: null, refundCents: 4000 },
+      { id: 'i', status: 'AGREEMENT_REACHED', acceptedAt: new Date(), refundCents: 3000 },
+      { id: 'other', status: 'AGREEMENT_REACHED', acceptedAt: new Date(), refundCents: 4000 },
+      null,
+    ]) {
+      inc = incident;
+      await assert.rejects(settle('b'));
+      assert.equal(stripeCalls, 0);
+      assert.deepEqual(b.rentSettlement, saved);
+    }
+    inc = { id: 'i', status: 'AGREEMENT_REACHED', acceptedAt: new Date(), refundCents: 4000 };
+    assert.equal(await settle('b'), true);
+    assert.equal(refunds, 1);
+    assert.equal(transfers, 1);
+    assert.equal(b.ownerTransferCents, 11900);
+    assert.equal(await settle('b'), false);
+    assert.equal(refunds, 1);
+    assert.equal(transfers, 1);
+  });
   await test('full refund transfers nothing to owner', async () => { inc = { id: 'i', status: 'AGREEMENT_REACHED', acceptedAt: new Date(), refundCents: 18000 }; await settle('b'); assert.equal(refunds, 1); assert.equal(transfers, 0); assert.equal(b.paymentStatus, 'REFUNDED'); assert.equal(inc.status, 'RESOLVED'); });
   await test('partial agreement confirms receipt even while the refund is pending', async () => {
     b.deliveryConfirmedAt = null; b.deliveryConfirmationStatus = 'NOT_REQUESTED';

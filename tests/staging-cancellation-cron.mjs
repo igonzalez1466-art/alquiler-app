@@ -20,6 +20,71 @@ const staging = {
   STRIPE_SECRET_KEY: 'sk_test_example',
 };
 
+async function runSettlement(overrides = {}, bearer = 'Bearer test-cron-secret') {
+  const calls = [];
+  const schedule = schedules['settle-rent'];
+  const { GET } = load('app' + schedule.path + '/route.ts', { ...staging, ...overrides }, {
+    'node:crypto': { createHash },
+    'next/server': { NextResponse },
+    '@prisma/client': { Prisma: { DbNull: Symbol(), JsonNull: Symbol() } },
+    '@/app/lib/prisma': { prisma: { booking: {
+      async findMany({ where }) {
+        const queue = where.status === 'CANCELLED' ? 'cancellations' : 'rent';
+        calls.push(queue);
+        return [{ id: queue }];
+      },
+      async update() { calls.push('attempt'); },
+    } } },
+    '@/app/lib/rentOnlySettlement': { async settleRentOnlyBooking() { calls.push('settle'); return true; } },
+    '@/app/lib/renterCancellation': { async processRenterCancellation() { calls.push('refund-retry'); return 'SUCCEEDED'; } },
+    '@/app/lib/incidentNotification': { async sendPendingIncidentEmails() { calls.push('email'); } },
+  });
+  const request = new Request('https://stagingmojaszafa.eu' + schedule.path, {
+    method: schedule.requestMethod, headers: bearer === null ? {} : { authorization: bearer },
+  });
+  return { response: await GET(request), calls };
+}
+
+test('settle-rent authenticates before accessing any work queue', async () => {
+  for (const [overrides, bearer] of [[{}, null], [{}, 'Bearer wrong'], [{ CRON_SECRET: undefined }, undefined]]) {
+    const { response, calls } = await runSettlement(overrides, bearer);
+    assert.equal(response.status, 401);
+    assert.deepEqual(calls, []);
+  }
+});
+
+test('settle-rent rejects an unverified Preview before database, Stripe or email work', async () => {
+  for (const overrides of [
+    { VERCEL_GIT_COMMIT_REF: 'feature', APP_URL: 'https://preview.invalid' },
+    { VERCEL_GIT_COMMIT_REF: undefined },
+    { VERCEL_ENV: undefined },
+    { VERCEL_ENV: undefined, VERCEL_GIT_COMMIT_REF: undefined, APP_URL: undefined },
+    { APP_URL: 'https://stagingmojaszafa.eu.example.invalid' },
+    { DATABASE_URL: 'postgresql://prod:dummy@db.invalid/prod' },
+    { DATABASE_URL: undefined },
+    { STAGING_CRON_DATABASE_URL_SHA256: undefined },
+    { STRIPE_SECRET_KEY: undefined },
+    { STRIPE_SECRET_KEY: 'sk_live_example' },
+    { STRIPE_SECRET_KEY: 'rk_live_example' },
+  ]) {
+    const { response, calls } = await runSettlement(overrides);
+    assert.equal(response.status, 503);
+    assert.deepEqual(calls, []);
+  }
+});
+
+test('settle-rent allows all existing work queues in verified staging and preserves the production contract', async () => {
+  assert.equal(schedules['settle-rent'].requestMethod, 'GET');
+  for (const overrides of [{}, { STRIPE_SECRET_KEY: 'rk_test_example' }, {
+    VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_REF: 'main', APP_URL: 'https://production.invalid',
+    STAGING_CRON_DATABASE_URL_SHA256: undefined, STRIPE_SECRET_KEY: 'sk_live_example',
+  }]) {
+    const { response, calls } = await runSettlement(overrides);
+    assert.equal(response.status, 200);
+    assert.deepEqual(calls, ['rent', 'attempt', 'settle', 'cancellations', 'refund-retry', 'email']);
+  }
+});
+
 function load(file, env, modules) {
   const source = readFileSync(new URL(file, root), 'utf8');
   const { outputText } = ts.transpileModule(source, {
