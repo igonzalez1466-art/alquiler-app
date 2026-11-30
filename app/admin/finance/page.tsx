@@ -6,9 +6,11 @@ import { notFound, redirect } from "next/navigation";
 import { financeTab, financeCursor, currencyAmount, stripeFinanceRows } from "@/app/lib/stripeFinance";
 import { isIsolatedStaging } from "@/app/lib/stagingCancellationCron";
 import { readStripeTreasury, treasuryBookingSelect, treasurySummary } from "@/app/lib/stripeTreasury";
+import AdminBankPayouts from "./AdminBankPayouts";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-type Params = { tab?: string; days?: string; after?: string };
+type Params = { tab?: string; days?: string; after?: string; scope?: string; status?: string; page?: string; payout?: string };
+const financeTabs = [["payments", "Płatności"], ["refunds", "Zwroty"], ["transfers", "Transfery"], ["balance", "Ruchy salda i opłaty"]] as const;
 export default async function StripeFinancePage({ searchParams }: { searchParams: Promise<Params> }) {
   const session = await getSession();
   if (!session?.user?.id) redirect("/login?callbackUrl=/admin/finance");
@@ -20,10 +22,21 @@ export default async function StripeFinancePage({ searchParams }: { searchParams
   if (user?.role !== "ADMIN") notFound();
   const p = await searchParams, tab = financeTab(p.tab), days = p.days === "all" ? null : p.days === "7" ? 7 : p.days === "90" ? 90 : 30;
   const cursor = financeCursor(p.after, tab);
-  const href = (nextTab = tab, after?: string) => "/admin/finance?" + new URLSearchParams({ tab: nextTab, days: days === null ? "all" : String(days), ...(after ? { after } : {}) });
+  const payoutTab = staging && p.tab === "payouts";
+  const href = (nextTab: string = tab, after?: string) => "/admin/finance?" + new URLSearchParams({ tab: nextTab, days: days === null ? "all" : String(days), ...(after ? { after } : {}) });
+  const activeTab = payoutTab ? "payouts" : tab;
+  const tabs = staging ? [...financeTabs, ["payouts", "Wypłaty bankowe"]] : financeTabs;
+  const navigation = <nav className="flex flex-wrap gap-2" aria-label="Rodzaj operacji">{tabs.map(([value, label]) =>
+    <Link prefetch={false} key={value} href={href(value)} aria-current={activeTab === value ? "page" : undefined}
+      className={`rounded border px-3 py-2 ${activeTab === value ? "bg-indigo-600 text-white" : ""}`}>{label}</Link>)}</nav>;
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) return <div className="space-y-3"><h2 className="text-xl font-semibold">Finanse Stripe</h2><p role="alert">Brak konfiguracji Stripe w tym środowisku. Ustaw klucz serwerowy STRIPE_SECRET_KEY w ustawieniach wdrożenia.</p></div>;
   const stripe = new Stripe(key, { apiVersion: "2025-09-30.clover", timeout: 10000, maxNetworkRetries: 1 });
+  if (payoutTab) return <div className="space-y-5">
+    <h2 className="text-xl font-semibold">Finanse Stripe</h2>
+    {navigation}
+    <AdminBankPayouts stripe={stripe} days={days} filters={p} />
+  </div>;
   const [balanceResult, rowsResult, treasuryBookings, treasuryStripe] = await Promise.allSettled([
     stripe.balance.retrieve(), stripeFinanceRows(stripe, tab, days, cursor),
     staging ? prisma.booking.findMany({ select: treasuryBookingSelect }) : null,
@@ -75,7 +88,7 @@ export default async function StripeFinancePage({ searchParams }: { searchParams
       </div>}
       <p className="text-xs text-gray-600">Środki z nierozliczonych rezerwacji nie są prowizją MojaSzafa. Zwroty, transfery i spory mogą dotyczyć tych samych środków. Rezerwa nie sumuje pokrywających się kwot. Saldo oczekujące nie zwiększa nadwyżki. Prowizje podano przed opłatami Stripe.</p>
     </section>}
-    <nav className="flex flex-wrap gap-2" aria-label="Rodzaj operacji">{([['payments','Płatności'],['refunds','Zwroty'],['transfers','Transfery'],['balance','Ruchy salda i opłaty']] as const).map(([value,label]) => <Link prefetch={false} key={value} href={href(value)} aria-current={tab === value ? "page" : undefined} className={`rounded border px-3 py-2 ${tab === value ? "bg-indigo-600 text-white" : ""}`}>{label}</Link>)}</nav>
+    {navigation}
     <form className="flex gap-3 items-end"><input type="hidden" name="tab" value={tab} /><label>Okres<select name="days" defaultValue={days === null ? "all" : String(days)} className="block rounded border p-2"><option value="7">Ostatnie 7 dni</option><option value="30">Ostatnie 30 dni</option><option value="90">Ostatnie 90 dni</option><option value="all">Cała historia</option></select></label><button className="rounded border px-3 py-2">Pokaż</button></form>
     {tab === "balance" && <p className="text-sm">Kwoty ze znakiem pokazują wpływ na saldo platformy. Netto = kwota − opłata Stripe. Status oznacza dostępność środków, a nie status rezerwacji.</p>}
     {!activity ? <p role="alert" className="text-rose-800">Nie udało się pobrać operacji. Odśwież stronę; sprawdź również uprawnienia klucza Stripe. Brak odpowiedzi nie oznacza braku transakcji.</p> : <>

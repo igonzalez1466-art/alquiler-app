@@ -14,7 +14,11 @@ const statuses: Partial<Record<string, string>> = {
   canceled: "Anulowana",
 };
 
-function failureReason(code: string | null) {
+export function payoutStatusLabel(status: string) {
+  return statuses[status] ?? "Status niedostępny";
+}
+
+export function payoutFailureReason(code: string | null) {
   switch (code) {
     case "account_closed": return "Rachunek bankowy jest zamknięty.";
     case "no_account":
@@ -75,8 +79,8 @@ export async function readBankPayouts(stripe: Stripe, account: Stripe.Account) {
       amount: payout.amount,
       created: payout.created,
       arrival: payout.arrival_date,
-      status: statuses[payout.status] ?? "Status niedostępny",
-      failure: payout.status === "failed" ? failureReason(payout.failure_code) : null,
+      status: payoutStatusLabel(payout.status),
+      failure: payout.status === "failed" ? payoutFailureReason(payout.failure_code) : null,
     })) ?? null,
     hasOlder: Boolean(payouts?.has_more || (bankPayouts && bankPayouts.length > 25)),
   };
