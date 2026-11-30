@@ -3,14 +3,16 @@
 import { useState } from "react";
 import { SPORT_OPTIONS } from "@/app/lib/listingAttributes";
 
-export default function ListingAttributesFields({ inputClassName, labelClassName }: {
+export default function ListingAttributesFields({ inputClassName, labelClassName, initial }: {
   inputClassName: string;
   labelClassName: string;
+  initial?: { gender: string | null; sport: string | null; otherSport: string | null; pregnancy: boolean };
 }) {
-  const [gender, setGender] = useState("");
-  const [sportEnabled, setSportEnabled] = useState(false);
-  const [sport, setSport] = useState("");
-  const [otherSport, setOtherSport] = useState("");
+  const [gender, setGender] = useState(initial?.gender ?? "");
+  const [sportEnabled, setSportEnabled] = useState(!!initial?.sport);
+  const [sport, setSport] = useState(initial?.sport ?? "");
+  const [otherSport, setOtherSport] = useState(initial?.otherSport ?? "");
+  const [pregnancy, setPregnancy] = useState(initial?.pregnancy ?? false);
 
   return <>
     <div>
@@ -40,7 +42,7 @@ export default function ListingAttributesFields({ inputClassName, labelClassName
     </div>
 
     {gender === "WOMAN" && <label className="md:col-span-2 inline-flex items-center gap-2 text-sm font-medium text-gray-800">
-      <input type="checkbox" name="pregnancy" value="yes" className="h-4 w-4" />
+      <input type="checkbox" name="pregnancy" value="yes" checked={pregnancy} onChange={event => setPregnancy(event.target.checked)} className="h-4 w-4" />
       Odzież ciążowa
     </label>}
   </>;

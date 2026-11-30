@@ -1,0 +1,209 @@
+import type { Gender, GarmentType, Color, Estado, MetodoEnvio } from "@prisma/client";
+import { isAccessoryCode, isSportCode, validateOtherListingFields } from "@/app/lib/listingAttributes";
+import { MINIMUM_RENTAL_DAYS, isValidMinimumRentalDays } from "@/app/lib/minimumRentalDays";
+import { DEPOSITS_ENABLED } from "@/app/lib/features";
+import { LOCATION_MESSAGE, readListingLocation } from "./locationValidation";
+
+export const CONDITION_OPTIONS = [
+  { value: "NUEVO", label: "Nowy" },
+  { value: "COMO_NUEVO", label: "Jak nowy" },
+  { value: "USADO", label: "Używany" },
+  { value: "MUY_USADO", label: "Bardzo zużyty" },
+] as const satisfies ReadonlyArray<{ value: Estado; label: string }>;
+
+export const DELIVERY_OPTIONS = [
+  { value: "RECOGIDA_LOCAL", label: "Odbiór osobisty" },
+  { value: "ENVIO_CORREOS", label: "Wysyłka" },
+] as const satisfies ReadonlyArray<{ value: MetodoEnvio; label: string }>;
+
+export const COLORS = [
+  { value: "CZARNY", label: "czarny" },
+  { value: "BIALY", label: "biały" },
+  { value: "SZARY", label: "szary" },
+  { value: "BEZOWY", label: "beżowy" },
+  { value: "BRAZOWY", label: "brązowy" },
+  { value: "CZERWONY", label: "czerwony" },
+  { value: "ROZOWY", label: "różowy" },
+  { value: "ZIELONY", label: "zielony" },
+  { value: "NIEBIESKI", label: "niebieski" },
+] as const;
+
+export const MATERIALS = [
+  { value: "BAWELNA", label: "bawełna" },
+  { value: "WELNA", label: "wełna" },
+  { value: "JEDWAB", label: "jedwab" },
+  { value: "LEN", label: "len" },
+  { value: "POLIESTER", label: "poliester" },
+  { value: "WISKOZA", label: "wiskoza" },
+  { value: "SKORA", label: "skóra" },
+  { value: "INNE", label: "inne" },
+] as const;
+
+const ALLOWED_COLORS: ReadonlySet<Color> = new Set([
+  "CZARNY",
+  "BIALY",
+  "SZARY",
+  "BEZOWY",
+  "BRAZOWY",
+  "CZERWONY",
+  "ROZOWY",
+  "ZIELONY",
+  "NIEBIESKI",
+]);
+
+const ALLOWED_MATERIALS = new Set(MATERIALS.map((m) => m.value));
+
+const ALLOWED_GENDERS: ReadonlySet<Gender> = new Set([
+  "WOMAN",
+  "MAN",
+  "UNISEX",
+  "KIDS",
+]);
+
+// ✅ actualizado a tu enum nuevo: +MARYNARKA, -CHAMARRA
+const ALLOWED_GARMENT_TYPES: ReadonlySet<GarmentType> = new Set([
+  "ABRIGO",
+  "CHAQUETA",   // Kurtka (legacy)
+  "MARYNARKA",  // Marynarka / blazer
+  "CAMISA",
+  "BLUSA",
+  "VESTIDO",
+  "PANTALON",
+  "FALDA",
+  "TRAJE",
+  "SUDADERA",
+  "JERSEY",
+  "MONO",
+  "ACCESORIO",
+  "OTRO",
+  "ZAPATO",
+]);
+
+
+export function readListingFields(formData: FormData, fixed?: { title: string; metodoEnvio: MetodoEnvio; fianza: number | null }) {
+  const title = fixed?.title ?? String(formData.get("title") || "").trim();
+  const description = String(formData.get("description") || "").trim();
+
+  const pricePerDayRaw = String(formData.get("pricePerDay") || "").trim();
+  const pricePerDay = Number(pricePerDayRaw);
+  const minimumRentalDays = Number(formData.get("minimumRentalDays") ?? MINIMUM_RENTAL_DAYS);
+  if (!isValidMinimumRentalDays(minimumRentalDays)) return { error: "Minimalny okres wynajmu musi wynosić co najmniej 3 dni (pełna liczba dni).", field: "minimumRentalDays" };
+
+  // ✅ Deposit (kaucja / fianza) opcjonalna
+  const fianzaRaw = DEPOSITS_ENABLED ? String(formData.get("fianza") || "").trim() : "";
+  const fianza = fixed ? fixed.fianza : fianzaRaw === "" ? null : Number(fianzaRaw);
+
+  const location = readListingLocation(formData);
+
+  const marca = String(formData.get("marca") || "").trim();
+
+  const genderRaw = String(formData.get("gender") || "").trim();
+  const sportEnabled = formData.get("isSport") === "yes";
+  const sportRaw = String(formData.get("sport") || "").trim();
+  const pregnancy = formData.get("pregnancy") === "yes";
+  const garmentTypeRaw = String(formData.get("garmentType") || "").trim();
+
+  const size = String(formData.get("size") || "").trim();
+  const colorRaw = String(formData.get("color") || "").trim();
+  const material = String(formData.get("material") || "").trim();
+
+  /* ===== VALIDACIONES ===== */
+
+  if (!title) return { error: "Tytuł jest obowiązkowy", field: "title" };
+
+  if (
+    !Number.isFinite(pricePerDay) ||
+    !Number.isInteger(pricePerDay) ||
+    pricePerDay <= 0 || pricePerDay > Math.floor(2_147_483_647 / 100)
+  ) {
+    return { error: "Cena za dzień musi być pełną kwotą od 1 do 21 474 836 zł.", field: "pricePerDay" };
+  }
+
+  if (fianza !== null) {
+    if (!Number.isFinite(fianza) || !Number.isInteger(fianza) || fianza < 0) {
+      return { error: "Kaucja musi być liczbą całkowitą ≥ 0", field: "fianza" };
+    }
+  }
+
+  if (!location) return { error: LOCATION_MESSAGE, field: "city" };
+  const { city, postalCode, lat, lng } = location;
+
+  // ✅ Color (enum Prisma Color)
+  const color: Color | null = ALLOWED_COLORS.has(colorRaw as Color)
+    ? (colorRaw as Color)
+    : null;
+  if (!color) return { error: "Nieprawidłowy kolor", field: "color" };
+
+  if (
+    !ALLOWED_MATERIALS.has(material as (typeof MATERIALS)[number]["value"])
+  ) {
+    return { error: "Nieprawidłowy materiał", field: "material" };
+  }
+
+  const gender: Gender | null = ALLOWED_GENDERS.has(genderRaw as Gender)
+    ? (genderRaw as Gender)
+    : null;
+
+  const garmentType: GarmentType | null = ALLOWED_GARMENT_TYPES.has(
+    garmentTypeRaw as GarmentType
+  )
+    ? (garmentTypeRaw as GarmentType)
+    : null;
+
+  if (!gender) return { error: "Nieprawidłowa płeć", field: "gender" };
+  if (sportEnabled && !isSportCode(sportRaw)) return { error: "Wybierz dyscyplinę sportu.", field: "sport" };
+  if (pregnancy && gender !== "WOMAN") return { error: "Odzież ciążowa jest dostępna tylko dla kategorii Kobieta.", field: "pregnancy" };
+  if (!garmentType) return { error: "Nieprawidłowy typ ubrania", field: "garmentType" };
+  const accessoryRaw = String(formData.get("accessoryType") || "").trim();
+  if (garmentType === "ACCESORIO" && !isAccessoryCode(accessoryRaw)) return { error: "Wybierz rodzaj akcesorium.", field: "accessoryType" };
+  const accessoryType = garmentType === "ACCESORIO" ? accessoryRaw : null;
+  const sport = sportEnabled ? sportRaw : null;
+  const otherFields = validateOtherListingFields({ garmentType, accessoryType, sport, otherGarmentType: String(formData.get("otherGarmentType") ?? ""), otherAccessoryType: String(formData.get("otherAccessoryType") ?? ""), otherSport: String(formData.get("otherSport") ?? "") });
+  if ("error" in otherFields) return otherFields;
+
+  if (!size) return { error: "Rozmiar jest obowiązkowy", field: "size" };
+  const estado = CONDITION_OPTIONS.find(
+    (option) => option.value === formData.get("estado")
+  )?.value;
+  const metodoEnvio = fixed?.metodoEnvio ?? DELIVERY_OPTIONS.find(
+    (option) => option.value === formData.get("metodoEnvio")
+  )?.value;
+  if (!estado) return { error: "Wybierz aktualny stan przedmiotu.", field: "estado" };
+  if (!metodoEnvio) return { error: "Wybierz preferowaną formę dostawy.", field: "metodoEnvio" };
+  return { values: {
+    title,
+    description: description || null,
+    pricePerDay,
+    minimumRentalDays,
+    fianza,
+    marca: marca || null,
+    city,
+    postalCode: postalCode || null,
+    country: "PL",
+    lat,
+    lng,
+    gender,
+    sport,
+    pregnancy,
+    size,
+    color,
+    garmentType,
+    accessoryType,
+    ...otherFields.values,
+    materials: [material],
+    estado,
+    metodoEnvio,
+  } };
+}
+
+export function readListingPhotos(formData: FormData, keptCount = 0) {
+  const files = formData.getAll("photos")
+    .filter((value): value is File => value instanceof File && value.size > 0);
+  if (files.length + keptCount < 3) {
+    return { error: "Dodaj co najmniej 3 zdjęcia, aby opublikować ogłoszenie.", field: "photos" };
+  }
+  if (files.some((file) => !file.type.startsWith("image/"))) {
+    return { error: "Wybierz wyłącznie pliki ze zdjęciami.", field: "photos" };
+  }
+  return { files };
+}

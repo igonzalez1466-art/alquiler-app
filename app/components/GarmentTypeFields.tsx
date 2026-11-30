@@ -1,11 +1,11 @@
 "use client";
 import { useState } from "react";
 import { ACCESSORY_OPTIONS } from "@/app/lib/listingAttributes";
-export default function GarmentTypeFields({ garmentType = "", accessoryType = "", required = false, className = "", inputClassName = "w-full border rounded-lg px-3 py-2 text-sm" }: { garmentType?: string; accessoryType?: string; required?: boolean; className?: string; inputClassName?: string }) {
+export default function GarmentTypeFields({ garmentType = "", accessoryType = "", initialOtherGarment = "", initialOtherAccessory = "", required = false, className = "", inputClassName = "w-full border rounded-lg px-3 py-2 text-sm" }: { garmentType?: string; accessoryType?: string; initialOtherGarment?: string; initialOtherAccessory?: string; required?: boolean; className?: string; inputClassName?: string }) {
   const [garment, setGarment] = useState(garmentType);
   const [accessory, setAccessory] = useState(accessoryType);
-  const [otherGarment, setOtherGarment] = useState("");
-  const [otherAccessory, setOtherAccessory] = useState("");
+  const [otherGarment, setOtherGarment] = useState(initialOtherGarment);
+  const [otherAccessory, setOtherAccessory] = useState(initialOtherAccessory);
   return <div className={className}><div className="grid grid-cols-1 md:grid-cols-2 gap-3">
     <label className="text-sm"><span className="block text-xs text-gray-600 mb-1">Rodzaj przedmiotu</span>
       <select name="garmentType" required={required} value={garment} onChange={e => { setGarment(e.target.value); setAccessory(""); }} className={inputClassName}>

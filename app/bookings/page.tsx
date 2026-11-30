@@ -287,6 +287,7 @@ if (oSort === "num_asc") ownerOrderBy = { bookingNumber: "asc" };
   endDate: true,
   status: true,
   paymentStatus: true,
+  pricePerDayCents: true,
   paymentDueAt: true,
   paidAt: true,
   returnConfirmationStatus: true,
@@ -502,7 +503,7 @@ if (oSort === "num_asc") ownerOrderBy = { bookingNumber: "asc" };
                             <span className="rounded border bg-gray-50 px-2 py-1">
                               Cena:{" "}
                               <span className="font-semibold">
-                                {b.listing.pricePerDay} zł / dzień
+                                {b.pricePerDayCents != null ? b.pricePerDayCents / 100 : b.listing.pricePerDay} zł / dzień
                               </span>
                             </span>
 
@@ -703,7 +704,7 @@ if (oSort === "num_asc") ownerOrderBy = { bookingNumber: "asc" };
                             <span className="rounded border bg-gray-50 px-2 py-1">
                               Cena:{" "}
                               <span className="font-semibold">
-                                {b.listing.pricePerDay} zł / dzień
+                                {b.pricePerDayCents != null ? b.pricePerDayCents / 100 : b.listing.pricePerDay} zł / dzień
                               </span>
                             </span>
 

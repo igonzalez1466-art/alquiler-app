@@ -58,7 +58,8 @@ async function compressPhoto(file: File, budget: number): Promise<File> {
   }
 }
 
-export default function PhotosField() {
+export default function PhotosField({ existing }: { existing?: { id: string; url: string }[] } = {}) {
+  const editing = existing !== undefined;
   const inputRef = useRef<HTMLInputElement>(null);
   const pickerRef = useRef<HTMLButtonElement>(null);
   const version = useRef(0);
@@ -109,11 +110,15 @@ export default function PhotosField() {
     setCount(files.length); setError(""); setMessage(""); setBusy(false);
     // Invalidity is set synchronously: submitting during compression is blocked.
     input.setCustomValidity(MIN_MESSAGE);
-    if (files.length < MIN_PHOTOS) {
+    if (!editing && files.length < MIN_PHOTOS) {
       const missing = MIN_PHOTOS - files.length;
       setError(files.length === 0
         ? MIN_MESSAGE
         : `Wybrano ${files.length} ${files.length === 1 ? "zdjęcie" : "zdjęcia"}. Dodaj jeszcze ${missing} ${missing === 1 ? "zdjęcie" : "zdjęcia"}.`);
+      return;
+    }
+    if (!files.length) {
+      input.setCustomValidity("");
       return;
     }
     input.setCustomValidity(BUSY_MESSAGE);
@@ -136,7 +141,7 @@ export default function PhotosField() {
         throw new Error("Nie udało się przygotować plików do wysłania. Spróbuj w innej przeglądarce.");
       }
       input.setCustomValidity("");
-      setMessage(`Gotowe: ${prepared.length} zdjęć, ${(total / 1_000_000).toLocaleString("pl-PL", { maximumFractionDigits: 2 })} MB. Możesz opublikować ogłoszenie.`);
+      setMessage(`Gotowe: ${prepared.length} zdjęć, ${(total / 1_000_000).toLocaleString("pl-PL", { maximumFractionDigits: 2 })} MB.`);
     } catch (cause) {
       if (currentVersion !== version.current) return;
       const text = userMessage(cause, "Nie udało się przygotować zdjęć. Wybierz je ponownie.");
@@ -170,11 +175,23 @@ export default function PhotosField() {
 
   return (
     <div className="flex-1" aria-busy={busy}>
+      {existing && existing.length > 0 && <fieldset className="mb-4">
+        <legend className="mb-2 text-sm font-medium">Zapisane zdjęcia</legend>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {existing.map((photo, index) => <label key={photo.id} className="space-y-2 rounded-lg border p-2 text-sm">
+            <div className="relative aspect-[4/3] overflow-hidden rounded">
+              <NextImage src={photo.url} alt={`Zdjęcie ${index + 1}`} fill unoptimized className="object-cover" />
+            </div>
+            <input type="hidden" name="existingPhoto" value={photo.id} />
+            <input type="checkbox" name="keepPhoto" value={photo.id} defaultChecked /> Zachowaj zdjęcie {index + 1}
+          </label>)}
+        </div>
+      </fieldset>}
       <label htmlFor="photos" className="sr-only">Dodaj co najmniej 3 zdjęcia</label>
       <input
         ref={inputRef}
         id="photos" type="file" name="photos" tabIndex={-1}
-        accept="image/jpeg,image/png,image/webp" multiple required disabled={busy}
+        accept="image/jpeg,image/png,image/webp" multiple required={!editing}
         aria-describedby="photos-hint photos-status photos-error"
         aria-invalid={!!error}
         onInvalid={(event) => {
@@ -196,7 +213,7 @@ export default function PhotosField() {
         <span className="text-xs text-slate-600">Dodaj co najmniej 3 wyraźne zdjęcia. JPG, PNG lub WebP.</span>
       </button>
       <p id="photos-hint" className="mt-2 text-xs text-gray-500">
-        Wybrane zdjęcia: {count} z wymaganych minimum 3. Możesz dodawać zdjęcia w kilku krokach. Zdjęcia JPG, PNG i WebP zostaną automatycznie zmniejszone.
+        {editing ? "Zachowaj lub dodaj łącznie co najmniej 3 zdjęcia. " : `Wybrane zdjęcia: ${count} z wymaganych minimum 3. `}Możesz dodawać zdjęcia w kilku krokach. Zdjęcia JPG, PNG i WebP zostaną automatycznie zmniejszone.
       </p>
       {previews.length > 0 && (
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="Podgląd wybranych zdjęć">

@@ -3,9 +3,9 @@ import { useState } from "react";
 import { MINIMUM_RENTAL_DAYS, MAXIMUM_RENTAL_DAYS } from "@/app/lib/minimumRentalDays";
 import { ListingFieldError } from "./ListingFieldErrors";
 
-export default function MinimumRentalDaysField() {
-  const [choice, setChoice] = useState("3");
-  const [custom, setCustom] = useState("3");
+export default function MinimumRentalDaysField({ initialDays = MINIMUM_RENTAL_DAYS }: { initialDays?: number } = {}) {
+  const [choice, setChoice] = useState([3, 5, 7].includes(initialDays) ? String(initialDays) : "custom");
+  const [custom, setCustom] = useState(String(initialDays));
   return <fieldset className="space-y-3">
     <legend className="text-sm font-medium text-slate-700">Minimalny okres wynajmu</legend>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{[{ value: "3", label: "3 dni" }, { value: "5", label: "5 dni" }, { value: "7", label: "7 dni" }, { value: "custom", label: "Własny" }].map(option => <label key={option.value} className="cursor-pointer">

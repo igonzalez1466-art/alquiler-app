@@ -172,6 +172,14 @@ export async function createBookingAction(input: {
 
   const booking = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${input.listingId} FOR UPDATE`;
+    const current = await tx.listing.findUnique({
+      where: { id: input.listingId },
+      select: { available: true, isDraft: true, pricePerDay: true, minimumRentalDays: true },
+    });
+    if (!current?.available || current.isDraft) throw new Error("Ten przedmiot nie jest obecnie dostępny do rezerwacji.");
+    if (current.pricePerDay !== listing.pricePerDay || current.minimumRentalDays !== listing.minimumRentalDays) {
+      throw new Error("Warunki ogłoszenia się zmieniły. Sprawdź aktualną cenę i minimalny okres wynajmu.");
+    }
     const overlapping = await tx.booking.findFirst({
       where: {
         listingId: input.listingId,

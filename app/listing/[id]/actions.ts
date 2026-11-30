@@ -259,6 +259,14 @@ export async function createBookingAction(
 
   const booking = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${listingId} FOR UPDATE`;
+    const current = await tx.listing.findUnique({
+      where: { id: listingId },
+      select: { available: true, isDraft: true, pricePerDay: true, minimumRentalDays: true },
+    });
+    if (!current?.available || current.isDraft) redirect(`/listing/${listingId}?blad=ogloszenie-niedostepne`);
+    if (current.pricePerDay !== listing.pricePerDay || current.minimumRentalDays !== listing.minimumRentalDays) {
+      redirect(`/listing/${listingId}?blad=ogloszenie-zmienione`);
+    }
     const overlap = await tx.booking.findFirst({
       where: {
         listingId,

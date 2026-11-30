@@ -78,7 +78,7 @@ export default function ListingResults({ listings, showStatus = false, compact =
         {(l.sport || l.pregnancy) && <p className="text-xs text-indigo-700">{[l.sport === "INNY" ? l.otherSport || sportLabel(l.sport) : sportLabel(l.sport), l.pregnancy ? "Odzież ciążowa" : null].filter(Boolean).join(" · ")}</p>}
         <p className="border-t border-slate-100 pt-3 text-xl font-semibold text-slate-900">{new Intl.NumberFormat("pl-PL").format(l.pricePerDay)} zł <span className="text-sm font-normal text-slate-500">/ dzień</span></p>
       </Link>
-      {showStatus && <div className="flex gap-2 border-t border-slate-100 px-4 py-3"><Link className="ui-btn flex-1 text-xs" href={`/listing/${l.id}`}>Otwórz</Link><form className="flex flex-1" action={toggleListingAvailable}><input type="hidden" name="listingId" value={l.id} /><input type="hidden" name="returnTo" value="my" /><AvailabilityButton listing={l} /></form></div>}
+      {showStatus && <div className="flex flex-wrap gap-2 border-t border-slate-100 px-4 py-3"><Link className="ui-btn flex-1 text-xs" href={`/listing/${l.id}`}>Otwórz</Link>{!l.isDraft && <Link className="ui-btn flex-1 text-xs" href={`/listing/${l.id}/edit`}>Edytuj ogłoszenie</Link>}<form className="flex flex-1" action={toggleListingAvailable}><input type="hidden" name="listingId" value={l.id} /><input type="hidden" name="returnTo" value="my" /><AvailabilityButton listing={l} /></form></div>}
     </article>)}
   </div>;
 }

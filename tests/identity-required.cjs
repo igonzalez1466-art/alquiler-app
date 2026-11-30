@@ -35,6 +35,7 @@ function load(file){if(cache[file])return cache[file];const exports={};const cod
   if(id.startsWith('@/app/lib/'))return load(id.slice(2)+'.ts');
   if(id==='@/app/listing/actions')return load('app/listing/actions.ts');
   if(id==='./locationValidation')return load('app/listing/new/locationValidation.ts');
+  if(id==='./listingValidation'||id==='./uploadListingPhotos')return load('app/listing/new/'+id.slice(2)+'.ts');
   if(id==='./_components/BookingForm'||id==='./PublishForm')return Object.assign(()=>{}, {PublishButton:()=>{}});
   if(id.startsWith('.')||id.startsWith('@/app/components/')||id==='next/link'||id==='next/image')return Object.assign(()=>{}, {ListingFieldError:()=>{},toggleListingAvailable:()=>{}});
   return require(id);
@@ -81,5 +82,23 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  users.renter.identityStatus='unverified';let res=await pay();assert.equal(res.status,403);assert.equal((await res.json()).code,'IDENTITY_REQUIRED');assert.equal(intents,0);
  users.renter=verified();res=await pay();assert.equal(res.status,403);assert.equal((await res.json()).code,'OWNER_IDENTITY_REQUIRED');assert.equal(intents,0);
  users.owner=verified();res=await pay();assert.equal(res.status,200);assert.equal(intents,1);
+ const findListing=prisma.listing.findUnique;
+ prisma.listing.findUnique=async query=>{
+   const found=await findListing(query);
+   return query.select?.pricePerDay && !query.select?.userId ? {...found,pricePerDay:20} : found;
+ };
+ await redirected(()=>bookingActions.createBookingAction(requestForm),'/listing/item?blad=ogloszenie-zmienione');
+ await assert.rejects(()=>legacy.createBookingAction({listingId:'item',startDate:'2026-12-01',endDate:'2026-12-03'}),/Warunki ogłoszenia się zmieniły/);
+ prisma.listing.findUnique=findListing;
+ listings.item.pricePerDay=20;
+ listings.item.minimumRentalDays=5;
+ await redirected(()=>bookingActions.createBookingAction(requestForm),'/listing/item?blad=zbyt-krotki-okres');
+ requestForm.set('endDate','2026-12-05');
+ let newBooking;
+ prisma.booking.create=async({data})=>{newBooking=data;return {...data,id:'new-booking',bookingNumber:42};};
+ prisma.conversation.create=async()=>{};
+ await redirected(()=>bookingActions.createBookingAction(requestForm),'/bookings/new-booking');
+ assert.equal(newBooking.pricePerDayCents,2000);
+ assert.equal(newBooking.rentAmountCents,10000);
  console.log('PASS identity requirements: unverified owner/renter blocked before writes/uploads/payments; private draft saved without email and inaccessible to other users; verified publication and payment allowed; deactivation allowed; production rejects simulated identity; unsafe return URLs rejected. No network or database writes.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

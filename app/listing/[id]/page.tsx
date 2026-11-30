@@ -21,7 +21,7 @@ import type { Estado, MetodoEnvio } from "@prisma/client";
 
 type PageProps = {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ blad?: string; availability?: string }>;
+  searchParams?: Promise<{ blad?: string; availability?: string; edited?: string }>;
 };
 
 /* ===================== LABELS ===================== */
@@ -223,6 +223,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
           : ({
               "tozsamosc-wlasciciela": OWNER_IDENTITY_REQUIRED_MESSAGE,
               "termin-jest-zajety": "Wybrany termin jest już zajęty. Wybierz inne daty.",
+              "ogloszenie-zmienione": "Warunki ogłoszenia się zmieniły. Sprawdź aktualną cenę i minimalny okres wynajmu.",
               "brak-danych": "Uzupełnij datę rozpoczęcia i zakończenia rezerwacji.",
               "nieprawidlowe-daty": "Podano nieprawidłowe daty. Wybierz termin ponownie.",
               "data-zakonczenia-przed-poczatkiem": "Data zakończenia nie może być wcześniejsza niż data rozpoczęcia.",
@@ -329,6 +330,10 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
           {isOwner && (
             <section className="surface-card p-5 sm:p-7 space-y-3">
               <h2 className="text-lg font-semibold">Panel właściciela</h2>
+              {!listing.isDraft && sp.edited === "1" && (
+                <p role="status" className="text-sm text-emerald-800">Zmiany w ogłoszeniu zostały zapisane.</p>
+              )}
+              {!listing.isDraft && <Link href={`/listing/${listing.id}/edit`} className="ui-btn">Edytuj ogłoszenie</Link>}
 
               {!listing.isDraft && sp.availability === (listing.available ? "active" : "inactive") && (
                 <p role="status" className="text-sm text-emerald-800">

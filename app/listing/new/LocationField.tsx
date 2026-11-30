@@ -13,13 +13,18 @@ type Place = {
   lng: number;
 };
 
-export default function LocationField() {
+export default function LocationField({ initial }: { initial?: { city: string | null; postalCode: string | null; lat: number | null; lng: number | null } }) {
+  const city = initial?.city ?? "";
+  const postalCode = initial?.postalCode ?? "";
+  const place = initial?.lat != null && initial.lng != null && city
+    ? { id: "current", label: [city, postalCode].filter(Boolean).join(", "), city, postalCode, lat: initial.lat, lng: initial.lng }
+    : null;
   const inputRef = useRef<HTMLInputElement>(null);
   const [invalid, setInvalid] = useState(false);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(place?.label ?? city);
   const [results, setResults] = useState<Place[]>([]);
   const [open, setOpen] = useState(false);
-  const [selected, setSelected] = useState<Place | null>(null);
+  const [selected, setSelected] = useState<Place | null>(place);
   const controllerRef = useRef<AbortController | null>(null);
   const timerRef = useRef<number | null>(null);
 

@@ -7,22 +7,23 @@ import { ListingErrorsContext } from "./ListingFieldErrors";
 const PublishingContext = createContext(false);
 export type PublishResult = { error: string; field?: string; verifyUrl?: string } | void;
 
-export function PublishButton({ identityVerified = true }: { identityVerified?: boolean }) {
+export function PublishButton({ identityVerified = true, editing = false }: { identityVerified?: boolean; editing?: boolean }) {
   const pending = useContext(PublishingContext);
   return <div className="space-y-2">
     <button type="submit" name="intent" value="publish" disabled={pending || !identityVerified} className="w-full md:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-6 py-2.5 text-white font-semibold hover:bg-indigo-700 active:bg-indigo-800 transition disabled:opacity-60 disabled:cursor-wait">
       {pending && <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
-      {pending ? "Publikowanie…" : "Opublikuj"}
+      {editing ? (pending ? "Zapisywanie…" : "Zapisz zmiany") : (pending ? "Publikowanie…" : "Opublikuj")}
     </button>
-    <button type="submit" name="intent" value="draft" disabled={pending} className="ui-btn ml-0 md:ml-3">{pending ? "Zapisywanie…" : "Zapisz szkic"}</button>
+    {!editing && <button type="submit" name="intent" value="draft" disabled={pending} className="ui-btn ml-0 md:ml-3">{pending ? "Zapisywanie…" : "Zapisz szkic"}</button>}
     <p role="status" aria-live="polite" className="text-sm text-gray-600">{pending ? "Zapisujemy ogłoszenie i zdjęcia. Poczekaj na zakończenie." : ""}</p>
   </div>;
 }
 
-export default function PublishForm({ action, children, className }: {
+export default function PublishForm({ action, children, className, editing }: {
   action: (data: FormData) => Promise<PublishResult>;
   children: ReactNode;
   className?: string;
+  editing?: boolean;
 }) {
   const busy = useRef(false);
   const errorRef = useRef<HTMLParagraphElement>(null);
@@ -77,7 +78,7 @@ export default function PublishForm({ action, children, className }: {
         } catch (cause) {
           if (typeof cause === "object" && cause !== null && "digest" in cause && typeof cause.digest === "string" && cause.digest.startsWith("NEXT_REDIRECT")) throw cause;
           setUncertain(true);
-          setError("Nie udało się potwierdzić publikacji. Sprawdź „Moje ogłoszenia” przed ponowną próbą.");
+          setError(editing ? "Nie udało się potwierdzić zapisu zmian. Sprawdź ogłoszenie przed ponowną próbą." : "Nie udało się potwierdzić publikacji. Sprawdź „Moje ogłoszenia” przed ponowną próbą.");
         } finally { busy.current = false; }
       });
     }}>

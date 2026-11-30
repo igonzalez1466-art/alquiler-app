@@ -210,13 +210,13 @@ export async function GET(req: Request) {
         (end.getTime() - start.getTime()) / 86400000
       ) + 1;
 
-    const pricePerDay = booking.listing.pricePerDay ?? 0;
+    const pricePerDayCents = booking.pricePerDayCents ?? (booking.listing.pricePerDay ?? 0) * 100;
     const deposit = booking.listing.fianza ?? 0;
 
     const rentCents =
       booking.rentAmountCents ??
       booking.amountCents ??
-      pricePerDay * days * 100;
+      pricePerDayCents * days;
 
     const depositCents =
       booking.depositCents ?? deposit * 100;
