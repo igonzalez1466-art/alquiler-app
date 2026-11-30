@@ -27,26 +27,19 @@ function stagingIdentity() {
 
 export function checkStagingCron(message = "Staging job configuration is invalid") {
   const { isStagingBranch, isStagingUrl } = stagingIdentity();
-  const isPreview = process.env.VERCEL_ENV === "preview";
   if (process.env.VERCEL_ENV === "production" && !isStagingBranch && !isStagingUrl) return;
 
+  if (!isIsolatedStaging()) return NextResponse.json({ error: message }, { status: 503 });
+}
+
+export function isIsolatedStaging() {
+  const { isStagingBranch, isStagingUrl } = stagingIdentity();
   const databaseUrl = process.env.DATABASE_URL;
   const approvedDatabaseHash = process.env.STAGING_CRON_DATABASE_URL_SHA256;
   const stripeKey = process.env.STRIPE_SECRET_KEY;
 
-  if (
-    !isPreview ||
-    !isStagingBranch ||
-    !isStagingUrl ||
-    !databaseUrl ||
-    !approvedDatabaseHash ||
-    createHash("sha256").update(databaseUrl).digest("hex") !== approvedDatabaseHash ||
-    !stripeKey ||
-    !/^(sk|rk)_test_[A-Za-z0-9]+$/.test(stripeKey)
-  ) {
-    return NextResponse.json(
-      { error: message },
-      { status: 503 }
-    );
-  }
+  return process.env.VERCEL_ENV === "preview" &&
+    isStagingBranch && isStagingUrl && !!databaseUrl && !!approvedDatabaseHash &&
+    createHash("sha256").update(databaseUrl).digest("hex") === approvedDatabaseHash &&
+    !!stripeKey && /^(sk|rk)_test_[A-Za-z0-9]+$/.test(stripeKey);
 }

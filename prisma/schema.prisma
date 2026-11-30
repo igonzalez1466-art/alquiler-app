@@ -209,6 +209,7 @@ model SettlementOperation {
 }
 
 model Booking {
+  personalHandoverReminders PersonalHandoverReminder[]
   incidents Incident[]
   rentSettlement Json?
   rentSettlementAttemptedAt DateTime?
@@ -598,6 +599,16 @@ enum DamageClaimStatus {
   OPEN
   CLAIMED
   RESOLVED
+}
+
+model PersonalHandoverReminder {
+  bookingId String
+  booking   Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  stage     IncidentStage
+  claimedAt DateTime      @default(now())
+  sentAt    DateTime?
+
+  @@id([bookingId, stage])
 }
 
 model ReviewInvitation {

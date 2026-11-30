@@ -1,5 +1,10 @@
 {
   "schedules": {
+    "personal-handover-reminders": {
+      "path": "/api/cron/personal-handover-reminders",
+      "schedule": "*/15 * * * *",
+      "requestMethod": "GET"
+    },
     "cancel-unpaid-bookings": {
       "path": "/api/cron/cancel-unpaid-bookings",
       "schedule": "*/15 * * * *",
