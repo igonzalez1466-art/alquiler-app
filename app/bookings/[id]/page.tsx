@@ -1,4 +1,6 @@
 import { verifiedPhone } from "@/app/lib/phoneVerification";
+import { personalHandover } from "@/app/lib/personalHandover";
+import PersonalHandoverPin from "./_components/PersonalHandoverPin";
 import { assignDefaultDeliveryPoint } from "@/app/lib/defaultDeliveryPoint";
 import { canRecordDisputedDispatch } from "@/app/lib/incidentPolicy";
 import { canReturnCancelledIncidentBooking } from "@/app/lib/cancelledIncidentReturn";
@@ -263,6 +265,7 @@ export default async function BookingPage({
       deliveryInpostPointAddress: true,
 
       deliveryConfirmationStatus: true,
+      deliveryPinAttempts: true,
       deliveryConfirmedAt: true,
       deliveryConfirmBy: true,
       deliveryIssue: true,
@@ -277,6 +280,7 @@ export default async function BookingPage({
       returnInpostPointAddress: true,
 
       returnConfirmationStatus: true,
+      returnPinAttempts: true,
       returnConfirmedAt: true,
       returnConfirmBy: true,
       returnIssue: true,
@@ -351,6 +355,8 @@ export default async function BookingPage({
   const ownerPhone = verifiedPhone(booking.owner);
   const renterPhone = verifiedPhone(booking.renter);
   const counterpartPhone = isOwner ? renterPhone : ownerPhone;
+  const deliveryHandover = personalHandover(booking, "DELIVERY", userId);
+  const returnHandover = personalHandover(booking, "RETURN", userId);
 
   const deliveryTracking = isInpost(booking.carrier) ? normalizeInpostNumber(booking.trackingNumber) : null;
   const returnTracking = isInpost(booking.returnCarrier) ? normalizeInpostNumber(booking.returnTrackingNumber) : null;
@@ -946,6 +952,7 @@ export default async function BookingPage({
                   />
                 )}
 
+                {deliveryHandover && <PersonalHandoverPin bookingId={id} stage="DELIVERY" {...deliveryHandover} />}
                 {isOwner && booking.shippingStatus === "SHIPPED" && (
                   <p className="text-sm text-gray-600">Po oznaczeniu dostawy jako „Wysłano” nie można już zmienić przewoźnika ani numeru śledzenia.</p>
                 )}
@@ -1069,6 +1076,7 @@ export default async function BookingPage({
                   />
                 )}
 
+                {returnHandover && <PersonalHandoverPin bookingId={id} stage="RETURN" {...returnHandover} />}
                 {isRenter && booking.returnStatus === "SHIPPED" && !returnLocked && (
                   <p className="text-sm text-amber-800">
                     Zapisano zwrot przedmiotu. Czekamy na potwierdzenie odbioru przez właściciela.

@@ -333,6 +333,9 @@ model Booking {
   deliveryConfirmedAt        DateTime?
   deliveryConfirmedBy        DeliveryConfirmedBy?
   deliveryConfirmBy          DateTime?
+  deliveryReceiptActorId     String?
+  deliveryReceiptMethod      ReceiptMethod?
+  deliveryPinAttempts        Int @default(0)
   deliveryIssue              Json?
 
   // ==========================================================
@@ -355,6 +358,9 @@ model Booking {
   returnConfirmedAt        DateTime?
   returnConfirmedBy        ReturnConfirmedBy?
   returnConfirmBy          DateTime?
+  returnReceiptActorId     String?
+  returnReceiptMethod      ReceiptMethod?
+  returnPinAttempts        Int @default(0)
   returnIssue              Json?
 
   // ==========================================================
@@ -562,6 +568,11 @@ enum DeliveryConfirmationStatus {
   CONFIRMED
   DISPUTED
   AUTO_CONFIRMED
+}
+
+enum ReceiptMethod {
+  MANUAL
+  PIN
 }
 
 enum DeliveryConfirmedBy {

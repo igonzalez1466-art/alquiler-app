@@ -6,6 +6,7 @@ import { authConfig } from "@/auth.config";
 import { revalidatePath } from "next/cache";
 import { trySettleRentOnlyBooking } from "@/app/lib/rentOnlySettlement";
 import { receiptWhere } from "@/app/lib/logistics";
+import { receiptConfirmationData } from "@/app/lib/receiptConfirmation";
 
 
 export async function confirmDeliveryAction(formData: FormData) {
@@ -20,14 +21,7 @@ export async function confirmDeliveryAction(formData: FormData) {
     if (await tx.incident.findFirst({ where: { bookingId, stage: "DELIVERY", status: { not: "RESOLVED" } } })) throw new Error("Najpierw uzgodnij rozwiązanie incydentu.");
     return tx.booking.updateMany({
     where: receiptWhere(bookingId, userId, "DELIVERY"),
-    data: {
-      shippingStatus: "DELIVERED",
-      deliveredAt: now,
-      deliveryConfirmationStatus: "CONFIRMED",
-      deliveryConfirmedAt: now,
-      deliveryConfirmedBy: "RENTER",
-      deliveryConfirmBy: null,
-    },
+    data: receiptConfirmationData("DELIVERY", userId, "MANUAL", now),
   });
   });
   if (updated.count !== 1) throw new Error("Nie można potwierdzić odbioru. Odśwież stronę.");

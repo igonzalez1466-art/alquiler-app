@@ -6,6 +6,7 @@ import { getServerSession } from "next-auth";
 import { authConfig } from "@/auth.config";
 import { revalidatePath } from "next/cache";
 import { receiptWhere } from "@/app/lib/logistics";
+import { receiptConfirmationData } from "@/app/lib/receiptConfirmation";
 import { tryInviteBookingReview } from "@/app/lib/reviewInvitations";
 import { trySettleRentOnlyBooking } from "@/app/lib/rentOnlySettlement";
 
@@ -21,14 +22,7 @@ export async function confirmReturnAction(formData: FormData) {
       incidents: { none: { stage: "RETURN", status: { not: "RESOLVED" } } },
       OR: [receiptWhere(bookingId, userId, "RETURN"), { ...cancelledIncidentReturnWhere(), id: bookingId, ownerId: userId, returnStatus: { in: ["SHIPPED", "DELIVERED"] }, returnConfirmationStatus: { in: ["NOT_REQUESTED", "AWAITING_CONFIRMATION"] } }],
     },
-    data: {
-      returnStatus: "DELIVERED",
-      returnDeliveredAt: now,
-      returnConfirmationStatus: "CONFIRMED",
-      returnConfirmedAt: now,
-      returnConfirmedBy: "OWNER",
-      returnConfirmBy: null,
-    },
+    data: receiptConfirmationData("RETURN", userId, "MANUAL", now),
   });
   if (updated.count !== 1) throw new Error("Nie można potwierdzić odbioru. Odśwież stronę.");
   await trySettleRentOnlyBooking(bookingId);

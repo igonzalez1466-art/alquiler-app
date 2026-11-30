@@ -28,6 +28,7 @@ function form(){const f=new FormData();f.set('bookingId','b');f.set('returnStatu
  for(const patch of [{incidents:[]},{paymentStatus:'PAID'},{depositCents:100},{settlementCompletedAt:null},{incidents:[{stage:'DELIVERY',status:'AGREEMENT_REACHED',acceptedAt:new Date(),refundCents:6000}]}]){reset();Object.assign(b,patch);assert(!policy.canReturnCancelledIncidentBooking(b));await assert.rejects(ship(form()));assert.equal(updates.length,0);}
  reset();user='owner';await assert.rejects(ship(form()));user='renter';await ship(form());assert.equal(b.returnStatus,'SHIPPED');assert.equal(b.returnCarrier,'Odbiór osobisty');assert.equal(b.returnConfirmationStatus,'AWAITING_CONFIRMATION');assert.equal(mails.length,1);
  await assert.rejects(ship(form()));await assert.rejects(receive(form()));user='owner';await receive(form());assert.equal(b.returnConfirmationStatus,'CONFIRMED');await assert.rejects(receive(form()));
+ assert.equal(b.returnReceiptActorId,'owner');assert.equal(b.returnReceiptMethod,'MANUAL');
  assert.equal(b.paymentStatus,'REFUNDED');assert.equal(b.rentRefundedCents,6000);assert(updates.every(update=>Object.keys(update).every(key=>key.startsWith('return'))));
  const Page=load('app/bookings/[id]/page.tsx').default;
  const nodes=node=>Array.isArray(node)?node.flatMap(nodes):node&&typeof node==='object'?[node,...nodes(node.props?.children)]:[];
@@ -58,8 +59,16 @@ function form(){const f=new FormData();f.set('bookingId','b');f.set('returnStatu
   deliveryConfirmationStatus:'AWAITING_CONFIRMATION',incidents:[]});
  tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
  assert(tree.some(n=>n.type==='ReceiptActions'&&n.props.stage==='DELIVERY'));
+ b.carrier='Odbiór osobisty';
+ tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
+ assert(tree.some(n=>n.type==='PersonalHandoverPin'&&n.props.stage==='DELIVERY'&&n.props.role==='receiver'&&!('pin'in n.props)));
+ user='owner';
+ tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
+ assert(tree.some(n=>n.type==='PersonalHandoverPin'&&n.props.stage==='DELIVERY'&&n.props.role==='sender'&&!('pin'in n.props)));
+ user='renter';
  b.incidents=[{stage:'DELIVERY',status:'AWAITING_OWNER',reason:'LATE_DELIVERY'}];
  tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
+ assert(!tree.some(n=>n.type==='PersonalHandoverPin'));
  assert(!tree.some(n=>n.type==='ReceiptActions'&&n.props.stage==='DELIVERY'));
  assert(tree.some(n=>n.props?.children==='Zgłoszenie dostawy w toku'));
  b.incidents[0].status='AGREEMENT_REACHED';b.deliveryConfirmationStatus='CONFIRMED';b.shippingStatus='DELIVERED';
@@ -77,10 +86,14 @@ function form(){const f=new FormData();f.set('bookingId','b');f.set('returnStatu
  assert(!tree.some(n=>n.props?.children==='Zakończona'));
  b.incidents=[{stage:'RETURN',status:'AWAITING_RENTER',reason:'RETURN_NOT_RECEIVED'}];
  b.returnStatus='SHIPPED';b.returnConfirmationStatus='AWAITING_CONFIRMATION';
+ b.returnCarrier='Odbiór osobisty';
  tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
  assert(!tree.some(n=>n.type==='ReceiptActions'&&n.props.stage==='RETURN'));
  assert(tree.some(n=>n.props?.href==='#incident-return'));
  await assert.rejects(receive(form()));
+ b.incidents=[];
+ tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
+ assert(tree.some(n=>n.type==='PersonalHandoverPin'&&n.props.stage==='RETURN'&&n.props.role==='receiver'));
  user='renter';
  b.owner.phoneVerifiedAt=new Date();
  for(const [phone,verified] of [[null,false],['123',false],['+48123456789',true]]){
