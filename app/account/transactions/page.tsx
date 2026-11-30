@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
-import { transactionWhere, pageNumber, financialRows, hasOpenTransactionCase, money, date, paymentLabels, depositLabels, type HistoryParams } from "@/app/lib/panelHistory";
+import { transactionWhere, pageNumber, bookingPaymentPresentation, financialRows, hasOpenTransactionCase, money, date, depositLabels, type HistoryParams } from "@/app/lib/panelHistory";
 export const dynamic = "force-dynamic";
 export default async function TransactionHistoryPage({ searchParams }: { searchParams: Promise<HistoryParams> }) {
   const session = await getSession();
@@ -11,9 +11,9 @@ export default async function TransactionHistoryPage({ searchParams }: { searchP
   const total = await prisma.booking.count({ where });
   const pages = Math.max(1, Math.ceil(total / size)), page = Math.min(pageNumber(p.page), pages);
   const bookings = await prisma.booking.findMany({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * size, take: size,
-    select: { id: true, bookingNumber: true, ownerId: true, renterId: true, createdAt: true, startDate: true, endDate: true, status: true,
+    select: { id: true, bookingNumber: true, ownerId: true, renterId: true, createdAt: true, startDate: true, endDate: true, status: true, cancelledAt: true,
       renterCancellation: true, paymentStatus: true, paidAt: true, refundedAt: true, rentAmountCents: true, rentRefundedCents: true, rentSettlement: true, depositCents: true, depositStatus: true, depositPaidAt: true,
-      depositRefundedCents: true, depositRetainedCents: true, depositRefundedAt: true, platformFeeCents: true, ownerPayoutCents: true,
+      depositRefundedCents: true, depositRetainedCents: true, depositRefundedAt: true, depositRefundId: true, platformFeeCents: true, ownerPayoutCents: true,
       ownerTransferId: true, ownerTransferCents: true, ownerTransferredAt: true, depositTransferId: true, depositTransferredCents: true, depositTransferredAt: true,
       settlementCompletedAt: true, deliveryConfirmationStatus: true, returnConfirmationStatus: true, deliveryIssue: true, returnIssue: true,
       incidents: { select: { stage: true, status: true } }, listing: { select: { title: true } } } });
@@ -33,7 +33,7 @@ export default async function TransactionHistoryPage({ searchParams }: { searchP
     {bookings.map(b => <article key={b.id} className="rounded border bg-white p-4 space-y-3">
       <div className="flex flex-wrap justify-between gap-2"><h2 className="font-semibold">#{b.bookingNumber} · {b.listing.title}</h2><Link className="underline" href={`/bookings/${b.id}`}>Szczegóły rezerwacji</Link></div>
       <p className="text-sm">{b.ownerId === userId ? "Właściciel" : "Najemca"} · {date(b.startDate)} — {date(b.endDate)}{b.status === "CANCELLED" ? " · Rezerwacja anulowana" : ""}</p>
-      <div className="flex flex-wrap gap-2 text-sm"><span className="rounded border px-2 py-1">Płatność: {b.paymentStatus === "PAID" && b.rentRefundedCents > 0 ? "Częściowo zwrócona" : paymentLabels[b.paymentStatus] ?? b.paymentStatus}</span>{((b.depositCents ?? 0) > 0 || b.depositStatus !== "NONE") && <span className="rounded border px-2 py-1">Kaucja: {depositLabels[b.depositStatus] ?? b.depositStatus}</span>}</div>
+      <div className="flex flex-wrap gap-2 text-sm"><span className="rounded border px-2 py-1">Płatność: {bookingPaymentPresentation(b).label}</span>{((b.depositCents ?? 0) > 0 || b.depositStatus !== "NONE") && <span className="rounded border px-2 py-1">Kaucja: {depositLabels[b.depositStatus] ?? b.depositStatus}</span>}</div>
       {hasOpenTransactionCase(b) && <p className="text-rose-800">Otwarta sprawa — sprawdź szczegóły rezerwacji.</p>}
       <dl className="grid gap-2 text-sm">{financialRows(b, userId).map(([label, value]) => <div key={label} className="flex justify-between gap-4 border-b pb-1"><dt>{label}</dt><dd className="font-medium whitespace-nowrap">{money(value)}</dd></div>)}</dl>
       <details className="text-sm"><summary className="cursor-pointer">Daty płatności i rozliczenia</summary><dl className="mt-2 space-y-1">

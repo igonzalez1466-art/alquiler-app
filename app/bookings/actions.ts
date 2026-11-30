@@ -668,14 +668,31 @@ export async function rejectBookingAction(
     );
   }
 
-  // Evita rechazar una reserva que acaba de ser aceptada.
+  // Check the booking and payment together in case either changed since the read.
   const rejected = await prisma.booking.updateMany({
     where: {
       id: bookingId,
+      listing: { userId },
       status: "PENDING",
+      cancelledAt: null,
+      paymentStatus: "PENDING",
+      paidAt: null,
+      paymentRef: null,
+      refundedAt: null,
+      rentRefundedCents: 0,
+      ownerTransferId: null,
+      depositStatus: "NONE",
+      depositPaidAt: null,
+      depositPaymentIntentId: null,
+      depositChargeId: null,
+      depositRefundId: null,
+      depositTransferId: null,
+      settlementCompletedAt: null,
+      settlementOperations: { none: {} },
     },
     data: {
       status: "CANCELLED",
+      paymentStatus: "CANCELLED",
       cancelledAt: new Date(),
     },
   });
