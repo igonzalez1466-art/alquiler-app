@@ -12,6 +12,9 @@ import PreferredInpostPointForm from "./PreferredInpostPointForm";
 import { maskPhone, verifiedPhone } from "@/app/lib/phoneVerification";
 import AccountNextActions from "./AccountNextActions";
 import AccountIcon, { type AccountIconName } from "./AccountIcon";
+import BankPayoutHistory from "./BankPayoutHistory";
+import { connectState, readBankPayouts, type AccountState, type BankPayouts } from "./bankPayouts";
+import { isIsolatedStaging } from "@/app/lib/stagingCancellationCron";
 
 export default async function AccountPage({ searchParams }: { searchParams?: Promise<{ returnTo?: string; payoutError?: string }> }) {
   const session = await getSession();
@@ -24,14 +27,26 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
   });
   if (!user) redirect("/login?callbackUrl=/account");
 
-  let payouts: "missing" | "ready" | "incomplete" | "unavailable" = "missing";
-  if (user.stripeAccountId) {
+  const showBankHistory = process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "staging";
+  const connectAllowed = !showBankHistory || isIsolatedStaging();
+  let payouts: AccountState = connectAllowed ? "missing" : "unavailable";
+  let bankPayouts: BankPayouts | null = null;
+  let stripeExpress = false;
+  if (connectAllowed && user.stripeAccountId) {
     try {
       const key = process.env.STRIPE_SECRET_KEY;
       if (!key) throw new Error("unavailable");
       const stripe = new Stripe(key, { apiVersion: "2025-09-30.clover", timeout: 8000, maxNetworkRetries: 0 });
       const account = await stripe.accounts.retrieve(user.stripeAccountId);
-      payouts = account.details_submitted && account.payouts_enabled && account.capabilities?.transfers === "active" ? "ready" : "incomplete";
+      if (showBankHistory && (account.id !== user.stripeAccountId || (account.metadata?.userId && account.metadata.userId !== user.id))) {
+        throw new Error("unavailable");
+      }
+      payouts = connectState(account);
+      if (showBankHistory) {
+        bankPayouts = await readBankPayouts(stripe, account);
+        if (!bankPayouts) throw new Error("unavailable");
+        stripeExpress = account.type === "express" || account.controller?.stripe_dashboard?.type === "express";
+      }
     } catch { payouts = "unavailable"; }
   }
   const identity = identityView(user);
@@ -92,8 +107,10 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
           <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-start gap-3"><span className="rounded-xl bg-violet-50 p-2.5 text-violet-700"><AccountIcon name="wallet" /></span><div><p className="text-xs font-semibold text-slate-500">Dla właściciela</p><h2 id="payout-title" className="mt-0.5 text-lg font-semibold text-slate-900">Wypłaty za wynajem</h2></div></div><span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${payouts === "ready" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{payouts === "ready" ? "Aktywne" : payouts === "missing" ? "Do konfiguracji" : payouts === "unavailable" ? "Sprawdź status" : "Do uzupełnienia"}</span></div>
           <p className="text-sm leading-6 text-slate-600">{payouts === "ready" ? "Twoje konto może otrzymywać środki za wynajem. Szczegóły wypłat znajdziesz w panelu Stripe." : payouts === "missing" ? "Dodaj dane do wypłat, aby otrzymywać wynagrodzenie za swoje przedmioty." : payouts === "unavailable" ? "Nie udało się teraz sprawdzić statusu wypłat. Możesz otworzyć panel Stripe lub spróbować ponownie później." : "Uzupełnij wymagane dane w Stripe, aby otrzymywać środki za wynajem."}</p>
           {params?.payoutError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">Nie udało się otworzyć panelu wypłat. Spróbuj ponownie za chwilę.</p>}
-          <form action={payouts === "ready" || payouts === "unavailable" ? openStripeConnectDashboard : startStripeConnectOnboarding}><button type="submit" className="ui-btn ui-btn-primary">{payouts === "ready" || payouts === "unavailable" ? "Zarządzaj wypłatami" : payouts === "missing" ? "Skonfiguruj wypłaty" : "Dokończ konfigurację"}<AccountIcon name="arrow" className="h-4 w-4" /></button></form>
-          <details className="rounded-xl border border-slate-100 p-3 text-sm"><summary className="cursor-pointer font-medium text-slate-600">Jak działają wypłaty?</summary><p className="mt-3 leading-6 text-slate-500">Konfiguracja wypłat jest potrzebna, gdy udostępniasz własne przedmioty. Wypłatę uruchamiamy po potwierdzeniu odbioru przez najemcę lub uzgodnieniu rozwiązania problemu z dostawą.</p></details>
+          {connectAllowed && (!showBankHistory || payouts === "missing" || payouts === "incomplete") &&
+            <form action={payouts === "ready" || payouts === "unavailable" ? openStripeConnectDashboard : startStripeConnectOnboarding}><button type="submit" className="ui-btn ui-btn-primary">{payouts === "ready" || payouts === "unavailable" ? "Zarządzaj wypłatami" : payouts === "missing" ? "Skonfiguruj wypłaty" : "Dokończ konfigurację"}<AccountIcon name="arrow" className="h-4 w-4" /></button></form>}
+          {showBankHistory ? <BankPayoutHistory state={payouts} data={bankPayouts} express={stripeExpress} /> :
+            <details className="rounded-xl border border-slate-100 p-3 text-sm"><summary className="cursor-pointer font-medium text-slate-600">Jak działają wypłaty?</summary><p className="mt-3 leading-6 text-slate-500">Konfiguracja wypłat jest potrzebna, gdy udostępniasz własne przedmioty. Wypłatę uruchamiamy po potwierdzeniu odbioru przez najemcę lub uzgodnieniu rozwiązania problemu z dostawą.</p></details>}
         </section>
       </div>
     </div>

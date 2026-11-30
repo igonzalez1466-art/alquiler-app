@@ -36,6 +36,7 @@ function fixture(onCheck = () => {}) {
     booking: { findMany: async () => [] },
   };
   const mocks = {
+    '@/app/lib/stagingCancellationCron': { isIsolatedStaging: () => false },
     '@/app/lib/prisma': { prisma },
     '@/app/lib/auth': { getSession: async () => ({ user: { id: account.id } }) },
     '@/app/lib/identityRequirement': { hasRequiredIdentity: () => true, safeIdentityReturn: () => null },
