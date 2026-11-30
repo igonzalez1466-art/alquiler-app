@@ -9,6 +9,33 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+model StripePayoutSnapshot {
+  stripeAccountId String
+  payoutId        String
+  connected       Boolean
+  type            String
+  amount          Int
+  currency        String
+  status          String
+  createdAt       DateTime
+  arrivalAt       DateTime?
+  failureCode     String?
+  observedAt      DateTime
+
+  @@id([stripeAccountId, payoutId])
+  @@index([stripeAccountId, type, createdAt])
+  @@index([connected, type, createdAt])
+}
+
+model StripePayoutEvent {
+  id              String   @id
+  stripeAccountId String
+  payoutId        String
+  type            String
+  createdAt       DateTime
+  processedAt     DateTime @default(now())
+}
+
 model User {
   id                    String    @id @default(cuid())
   name                  String?

@@ -15,6 +15,7 @@ import AccountIcon, { type AccountIconName } from "./AccountIcon";
 import BankPayoutHistory from "./BankPayoutHistory";
 import { connectState, readBankPayouts, type AccountState, type BankPayouts } from "./bankPayouts";
 import { isIsolatedStaging } from "@/app/lib/stagingCancellationCron";
+import { readTrackedPayouts } from "@/app/lib/payoutTracking";
 
 export default async function AccountPage({ searchParams }: { searchParams?: Promise<{ returnTo?: string; payoutError?: string }> }) {
   const session = await getSession();
@@ -50,6 +51,10 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
     } catch { payouts = "unavailable"; }
   }
   const identity = identityView(user);
+  const trackedPayouts = showBankHistory && connectAllowed && user.stripeAccountId
+    ? await readTrackedPayouts(prisma, { stripeAccountId: user.stripeAccountId, connected: true },
+      bankPayouts?.hasOlder ? bankPayouts.history?.map(row => row.id) : undefined)
+    : [];
   const identityReady = hasRequiredIdentity(user);
   const phone = verifiedPhone(user);
   const phoneReady = phone !== null;
@@ -109,7 +114,7 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
           {params?.payoutError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">Nie udało się otworzyć panelu wypłat. Spróbuj ponownie za chwilę.</p>}
           {connectAllowed && (!showBankHistory || payouts === "missing" || payouts === "incomplete") &&
             <form action={payouts === "ready" || payouts === "unavailable" ? openStripeConnectDashboard : startStripeConnectOnboarding}><button type="submit" className="ui-btn ui-btn-primary">{payouts === "ready" || payouts === "unavailable" ? "Zarządzaj wypłatami" : payouts === "missing" ? "Skonfiguruj wypłaty" : "Dokończ konfigurację"}<AccountIcon name="arrow" className="h-4 w-4" /></button></form>}
-          {showBankHistory ? <BankPayoutHistory state={payouts} data={bankPayouts} express={stripeExpress} /> :
+          {showBankHistory ? <BankPayoutHistory state={payouts} data={bankPayouts} express={stripeExpress} tracked={trackedPayouts} /> :
             <details className="rounded-xl border border-slate-100 p-3 text-sm"><summary className="cursor-pointer font-medium text-slate-600">Jak działają wypłaty?</summary><p className="mt-3 leading-6 text-slate-500">Konfiguracja wypłat jest potrzebna, gdy udostępniasz własne przedmioty. Wypłatę uruchamiamy po potwierdzeniu odbioru przez najemcę lub uzgodnieniu rozwiązania problemu z dostawą.</p></details>}
         </section>
       </div>

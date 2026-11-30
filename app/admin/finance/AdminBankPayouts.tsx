@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import { prisma } from "@/app/lib/prisma";
 import { currencyAmount } from "@/app/lib/stripeFinance";
 import { payoutFailureReason, payoutStatusLabel } from "@/app/account/bankPayouts";
+import { payoutTrackingDifferences, readTrackedPayouts } from "@/app/lib/payoutTracking";
 import {
   isBookingMovement, listAdminBankPayouts, maskedPayoutBank, movementLabel, payoutBookingReferences,
   payoutBookingSelect, payoutPageSize, payoutRowBooking, payoutStatuses, payoutTotals, readAdminPendingBalance, readPayoutMovements, stripeId,
@@ -30,6 +31,16 @@ export default async function AdminBankPayouts({ stripe, days, filters }: { stri
   const requestedPage = Number(filters.page);
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, pages || 1) : 1;
   const visible = result?.rows.slice((page - 1) * payoutPageSize, page * payoutPageSize) ?? [];
+  const trackingScope = owner?.stripeAccountId ? { stripeAccountId: owner.stripeAccountId, connected: true as const }
+    : scope === "platform" ? { connected: false as const } : null;
+  const [tracked, recent] = trackingScope ? await Promise.all([
+    readTrackedPayouts(prisma, trackingScope, result ? visible.map(row => row.id) : undefined),
+    result?.complete && !status && days === null && page === 1 ? readTrackedPayouts(prisma, trackingScope) : null,
+  ]) : [null, null];
+  const trackedById = new Map(tracked?.map(row => [row.payoutId, row]));
+  const missing = recent?.filter(row => !result?.rows.some(payout => payout.id === row.payoutId)) ?? [];
+  const fallback = !result ? tracked?.filter(row => (!status || row.status === status) &&
+    (days === null || row.createdAt.getTime() >= Date.now() - days * 86400000)) ?? [] : [];
   const selected = visible.find(row => row.id === filters.payout);
   const movements = selected ? await readPayoutMovements(stripe, account, selected) : null;
   const refs = movements?.state === "matched" ? [...new Set(movements.rows.flatMap(row => payoutBookingReferences(row, Boolean(owner))))] : [];
@@ -71,6 +82,8 @@ export default async function AdminBankPayouts({ stripe, days, filters }: { stri
       <button className="rounded border px-3 py-2">Pokaż</button>
     </form>
     {!owners && <p role="alert">Lista właścicieli jest niedostępna.</p>}
+    {tracked === null && <p className="text-sm">Dziennik zdarzeń wypłat jest niedostępny.</p>}
+    {!!missing.length && <p role="status" className="text-sm text-amber-800">Wypłaty zapisane przez webhook bez bieżącego wpisu Stripe: {missing.map(row => row.payoutId).join(", ")}.</p>}
     <div className="text-sm">
       <p>Aktualne saldo oczekujące w Stripe: {pending ? pending.amounts.map(row => currencyAmount(row.amount, row.currency)).join(" · ") || "Brak pozycji salda" : unavailable}</p>
       {pending?.breakdown.map(group => <details key={group.currency}>
@@ -80,7 +93,16 @@ export default async function AdminBankPayouts({ stripe, days, filters }: { stri
         </li>)}</ul> : <p>Ruchy Stripe nie potwierdzają pełnego składu salda.</p>}
       </details>)}
     </div>
-    {!result ? <p role="alert">Nie udało się odczytać wypłat dla wybranego konta.</p> : <>
+    {!result ? <>
+      <p role="alert">Nie udało się odczytać wypłat dla wybranego konta.</p>
+      {!!fallback.length && <section className="space-y-2 rounded border p-3 text-sm">
+        <h4 className="font-semibold">Ostatnie zapisy webhooka · bez bieżącego potwierdzenia Stripe</h4>
+        <ul>{fallback.map(row => <li key={row.payoutId}>
+          {row.payoutId} · {currencyAmount(row.amount, row.currency)} · {payoutStatusLabel(row.status)} · {displayDate(row.createdAt.getTime() / 1000)}
+          {row.status === "failed" && ` · ${payoutFailureReason(row.failureCode)}`}
+        </li>)}</ul>
+      </section>}
+    </> : <>
       {!result.complete && <p role="alert">Dane obejmują maksymalnie 500 operacji Stripe. Zawęź okres, aby obliczyć sumy.</p>}
       {!!totals?.length && <div>
         <h4 className="font-semibold">Sumy według statusu i waluty</h4>
@@ -90,10 +112,15 @@ export default async function AdminBankPayouts({ stripe, days, filters }: { stri
         </li>)}</ul>
       </div>}
       {!visible.length && <p>{result.complete ? "Brak wypłat bankowych dla wybranych filtrów." : "Brak wypłat spełniających filtry w pobranej części historii."}</p>}
-      <div className="space-y-3">{visible.map(payout => <article key={payout.id} className="space-y-2 rounded border p-3 text-sm">
+      <div className="space-y-3">{visible.map(payout => {
+        const local = trackedById.get(payout.id);
+        const differences = local ? payoutTrackingDifferences(local, { ...payout, arrival: payout.arrival_date,
+          failureCode: payout.status === "failed" ? payout.failure_code : null }) : [];
+        return <article key={payout.id} className="space-y-2 rounded border p-3 text-sm">
         <h4 className="font-semibold">{currencyAmount(payout.amount, payout.currency)} · {payout.currency.toUpperCase()} · Status wypłaty: {payoutStatusLabel(payout.status)}</h4>
         <p>{label} · Rachunek: {maskedPayoutBank(payout.destination) ?? unavailable}</p>
         <p>Zlecono: {displayDate(payout.created)} · Przewidywana data wpływu: {displayDate(payout.arrival_date)}</p>
+        {!!differences.length && local && <p role="status" className="text-amber-800">Różnica względem zapisu webhooka ({differences.join(", ")}). Zapis: {payoutStatusLabel(local.status)} · {currencyAmount(local.amount, local.currency)}.</p>}
         {payout.status === "failed" && <p className="text-rose-700">Powód: {payoutFailureReason(payout.failure_code)}{payout.failure_code && /^[a-z_]+$/.test(payout.failure_code) ? ` (${payout.failure_code})` : ""}</p>}
         {payout.original_payout && <p>Cofnięcie wypłaty: {stripeId(payout.original_payout)}</p>}
         {payout.reversed_by && <p>Wypłata cofnięta przez: {stripeId(payout.reversed_by)}</p>}
@@ -116,7 +143,7 @@ export default async function AdminBankPayouts({ stripe, days, filters }: { stri
             <p>{movements?.returned ? `Zwrot na saldo Stripe: ${currencyAmount(movements.returned.net, movements.returned.currency)} · ${movements.returned.status === "available" ? "Dostępny" : "Oczekujący"}` :
               movements?.returnUnverified ? "Nie udało się potwierdzić ruchu zwrotnego na saldo Stripe." : "Stripe nie wskazał ruchu zwrotnego na saldo."}</p>}
         </>}
-      </article>)}</div>
+      </article>; })}</div>
       {(page > 1 || page < pages) && <nav aria-label="Strony wypłat" className="flex justify-between">
         {page > 1 ? <Link href={url(page - 1)} prefetch={false} className="underline">Nowsze</Link> : <span />}
         {page < pages && <Link href={url(page + 1)} prefetch={false} className="underline">Starsze</Link>}

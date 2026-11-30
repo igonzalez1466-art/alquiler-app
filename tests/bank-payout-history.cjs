@@ -55,10 +55,17 @@ function harness(initial = {}) {
     "next/link": ({ children }) => children,
     "next/navigation": { redirect: url => { throw new Error(url); } },
     "@/app/lib/auth": { getSession: async () => ({ user: { id: state.user } }) },
-    "@/app/lib/prisma": { prisma: { user: { findUnique: async ({ where }) => {
-      assert.equal(where.id, state.user);
-      return { id: where.id, stripeAccountId: ownerId[where.id], email: "test@example.invalid" };
-    } } } },
+    "@/app/lib/prisma": { prisma: {
+      user: { findUnique: async ({ where }) => {
+        assert.equal(where.id, state.user);
+        return { id: where.id, stripeAccountId: ownerId[where.id], email: "test@example.invalid" };
+      } },
+      stripePayoutSnapshot: { findMany: async ({ where }) => {
+        assert.equal(where.stripeAccountId, ownerId[state.user]);
+        assert.equal(where.connected, true);
+        return state.tracked ?? [];
+      } },
+    } },
     "@/app/lib/stagingCancellationCron": { isIsolatedStaging: () => state.isolated },
     "@/app/lib/identityRequirement": { hasRequiredIdentity: () => false, safeIdentityReturn: () => null },
     "@/app/lib/identityVerification": { identityView: () => ({}) },
@@ -76,7 +83,7 @@ function harness(initial = {}) {
     }).outputText;
     new Function("exports", "require", "process", code)(exports, name => {
       if (Object.hasOwn(controllers, name)) return controllers[name];
-      if (name === "./bankPayouts" || name === "@/app/lib/stripeFinance") return load((name.startsWith("@/") ? name.slice(2) : "app/account/bankPayouts") + ".ts");
+      if (name === "./bankPayouts" || name === "@/app/lib/stripeFinance" || name === "@/app/lib/payoutTracking") return load((name.startsWith("@/") ? name.slice(2) : "app/account/bankPayouts") + ".ts");
       if (name === "./BankPayoutHistory") return load("app/account/BankPayoutHistory.tsx");
       if (name.startsWith("./")) return () => null;
       return require(name);
@@ -149,4 +156,18 @@ test("PAYOUT history shows bank payout totals separately and never attributes am
   assert.match(html, /osobny ruch z salda Stripe na Twój rachunek/);
   assert.match(html, /Jedna wypłata może obejmować kilka rezerwacji/);
   assert.doesNotMatch(html, /998877|reconciliation_status|createPayout/);
+});
+
+test("PAYOUT owner sees a Polish failure alert, a clearly marked webhook fallback, and disagreement with Stripe", async () => {
+  const tracked = [{ payoutId: "po_0", amount: 12500, currency: "pln", status: "failed", failureCode: "account_closed",
+    createdAt: new Date(1795996800 * 1000), arrivalAt: new Date(1796083200 * 1000), observedAt: new Date() }];
+  const { render, state } = harness({ tracked });
+  const live = await render();
+  assert.match(live, /Oczekująca.*Różnica względem zapisu webhooka \(status, powód niepowodzenia\)/);
+  state.failed = ["payouts", "balance"];
+  const cached = await render();
+  assert.match(cached, /Poniżej ostatni zapis webhooka/);
+  assert.match(cached, /wypłata bankowa nie powiodła się/);
+  assert.match(cached, /Otwórz Stripe Express/);
+  assert.match(cached, /Saldo dostępne w Stripe<\/dt><dd>Dane niedostępne/);
 });

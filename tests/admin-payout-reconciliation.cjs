@@ -69,6 +69,10 @@ function harness(initial = {}) {
         state.calls.push(["bookings", where]);
         return [{ bookingNumber: 10142, ownerTransferId: "tr_first" }, { bookingNumber: 10143, ownerTransferId: "tr_second" }];
       } },
+      stripePayoutSnapshot: { findMany: async ({ where }) => {
+        state.trackingScope = where;
+        return state.tracked ?? [];
+      } },
     } },
   };
   function load(file) {
@@ -167,4 +171,16 @@ test("Admin PAYOUT withholds booking attribution for gaps, reversals, manual pay
     assert.doesNotMatch(html, /Rezerwacja #|Kwota wypłaty uzgodniona|PRIVATE_STRIPE/);
     assert.ok(h.state.calls.every(([method]) => method !== "bookings"));
   }
+});
+
+test("Admin PAYOUT keeps Stripe authoritative and labels a local failed status when Stripe is unavailable", async () => {
+  const tracked = [{ payoutId: "po_ig", amount: 15000, currency: "pln", status: "failed", failureCode: "account_closed",
+    createdAt: new Date(payout.created * 1000), arrivalAt: new Date(payout.arrival_date * 1000), observedAt: new Date() }];
+  const { render, state } = harness({ tracked });
+  const live = await render();
+  assert.match(live, /Status wypłaty: Zrealizowana/);
+  assert.match(live, /Różnica względem zapisu webhooka.*Nieudana/);
+  assert.equal(state.trackingScope.stripeAccountId, "acct_ig");
+  state.failedList = true;
+  assert.match(await render(), /Ostatnie zapisy webhooka.*Nieudana/);
 });

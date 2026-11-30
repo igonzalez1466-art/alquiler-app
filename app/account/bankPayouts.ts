@@ -79,6 +79,8 @@ export async function readBankPayouts(stripe: Stripe, account: Stripe.Account) {
       amount: payout.amount,
       created: payout.created,
       arrival: payout.arrival_date,
+      stripeStatus: payout.status,
+      failureCode: payout.status === "failed" ? payout.failure_code : null,
       status: payoutStatusLabel(payout.status),
       failure: payout.status === "failed" ? payoutFailureReason(payout.failure_code) : null,
     })) ?? null,
