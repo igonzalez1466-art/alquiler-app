@@ -9,7 +9,7 @@ import IdentityVerification from "./IdentityVerification";
 import { hasRequiredIdentity, safeIdentityReturn } from "@/app/lib/identityRequirement";
 import { identityView } from "@/app/lib/identityVerification";
 import PreferredInpostPointForm from "./PreferredInpostPointForm";
-import { maskPhone } from "@/app/lib/phoneVerification";
+import { maskPhone, verifiedPhone } from "@/app/lib/phoneVerification";
 import AccountNextActions from "./AccountNextActions";
 import AccountIcon, { type AccountIconName } from "./AccountIcon";
 
@@ -36,7 +36,8 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
   }
   const identity = identityView(user);
   const identityReady = hasRequiredIdentity(user);
-  const phoneReady = !!user.phoneVerifiedAt;
+  const phone = verifiedPhone(user);
+  const phoneReady = phone !== null;
   const ready = identityReady && phoneReady;
   const completed = Number(identityReady) + Number(phoneReady);
   const initials = (user.name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("") || user.email?.[0] || "M").toUpperCase();
@@ -81,7 +82,7 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
         <section id="weryfikacje" className="surface-card scroll-mt-24 overflow-hidden" aria-labelledby="verification-title">
           <div className="flex items-start gap-3 border-b border-slate-100 p-5 sm:p-6"><span className="rounded-xl bg-violet-50 p-2.5 text-violet-700"><AccountIcon name="shield" /></span><div><h2 id="verification-title" className="text-lg font-semibold text-slate-900">Weryfikacje konta</h2><p className="mt-1 text-sm text-slate-500">Jedna konfiguracja dla najemcy i właściciela.</p></div></div>
           <IdentityVerification initial={identity} returnTo={returnTo} requirementSatisfied={identityReady} />
-          <PhoneVerification verified={phoneReady} maskedPhone={maskPhone(user.phone)} returnTo={returnTo} />
+          <PhoneVerification verified={phoneReady} maskedPhone={maskPhone(phone)} returnTo={returnTo} />
         </section>
         <PreferredInpostPointForm code={user.preferredInpostPointCode} address={user.preferredInpostPointAddress} geowidgetToken={process.env.INPOST_GEOWIDGET_TOKEN?.trim() || null} />
       </div>

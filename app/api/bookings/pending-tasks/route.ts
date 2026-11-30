@@ -3,6 +3,7 @@ import { getSession } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { hasRequiredIdentity, requiredIdentitySelect } from "@/app/lib/identityRequirement";
 import { pendingTasks, type PendingTask } from "@/app/lib/pendingBookingTasks";
+import { verifiedPhone } from "@/app/lib/phoneVerification";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store, max-age=0" };
 export async function GET() {
@@ -26,7 +27,7 @@ export async function GET() {
       description: "Potwierdź tożsamość w sekcji „Moje konto”, aby publikować ogłoszenia i rezerwować przedmioty.",
       href: "/account#tozsamosc", deadline: null, priority: 1,
     });
-    if (!user.phone?.trim() || !user.phoneVerifiedAt) profileTasks.push({
+    if (!verifiedPhone(user)) profileTasks.push({
       id: "profile:phone", bookingNumber: null, listing: null,
       title: "Zweryfikuj numer telefonu",
       description: "Dodaj i zweryfikuj numer telefonu, aby móc rezerwować i akceptować rezerwacje.",

@@ -1,4 +1,5 @@
 "use server";
+import { verifiedPhone } from "@/app/lib/phoneVerification";
 import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
 
 
@@ -128,8 +129,8 @@ export async function createBookingAction(
 
   if (!await getRequiredIdentity(renterId)) redirect(accountIdentityUrl(`/listing/${formData.get("listingId")?.toString() ?? ""}`));
   await assertBookingAccountsAvailable(renterId);
-  const renterContact = await prisma.user.findUnique({ where: { id: renterId }, select: { phoneVerifiedAt: true } });
-  if (!renterContact?.phoneVerifiedAt) {
+  const renterContact = await prisma.user.findUnique({ where: { id: renterId }, select: { phone: true, phoneVerifiedAt: true } });
+  if (!verifiedPhone(renterContact)) {
     redirect(`/account?returnTo=${encodeURIComponent(`/listing/${formData.get("listingId")?.toString() ?? ""}`)}#telefon`);
   }
 

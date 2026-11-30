@@ -1,10 +1,14 @@
 const PHONE_PATTERN = /^\+[1-9]\d{7,14}$/;
 
+export function isCanonicalPhone(phone?: string | null): phone is string {
+  return !!phone && phone === phone.trim() && PHONE_PATTERN.test(phone);
+}
+
 export function normalizePhone(value: string) {
   const compact = value.trim().replace(/[\s().-]/g, "");
   const international = compact.startsWith("00") ? `+${compact.slice(2)}` : compact;
   const normalized = /^\d{9}$/.test(international) ? `+48${international}` : international;
-  if (!PHONE_PATTERN.test(normalized)) {
+  if (!isCanonicalPhone(normalized)) {
     throw new Error("Podaj prawidłowy numer telefonu z kodem kraju, np. +48 123 456 789.");
   }
   return normalized;
@@ -13,6 +17,11 @@ export function normalizePhone(value: string) {
 export function maskPhone(phone: string | null) {
   if (!phone) return "—";
   return phone.length > 6 ? `${phone.slice(0, 3)}••••${phone.slice(-3)}` : "••••••";
+}
+
+export function verifiedPhone(account?: { phone?: string | null; phoneVerifiedAt?: Date | null } | null): string | null {
+  const phone = account?.phone;
+  return account?.phoneVerifiedAt && isCanonicalPhone(phone) ? phone : null;
 }
 
 type VerifyResponse = { status?: string; code?: number };

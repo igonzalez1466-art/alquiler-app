@@ -1,3 +1,4 @@
+import { verifiedPhone } from "@/app/lib/phoneVerification";
 import { blockingBookingDates } from "@/app/lib/approvalExpiry";
 import { effectiveMinimumRentalDays } from "@/app/lib/minimumRentalDays";
 // app/listing/[id]/page.tsx
@@ -148,8 +149,8 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
     }),
     getSession(),
   ]);
-  const renterAccount = session?.user?.id ? await prisma.user.findUnique({ where: { id: session.user.id }, select: { phoneVerifiedAt: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true } }) : null;
-  const phoneVerified = !!renterAccount?.phoneVerifiedAt;
+  const renterAccount = session?.user?.id ? await prisma.user.findUnique({ where: { id: session.user.id }, select: { phone: true, phoneVerifiedAt: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true } }) : null;
+  const phoneVerified = verifiedPhone(renterAccount) !== null;
   const identityVerified = hasRequiredIdentity(renterAccount);
 
   if (!listing) {

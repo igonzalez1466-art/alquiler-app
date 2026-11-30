@@ -1,4 +1,5 @@
 "use server";
+import { verifiedPhone } from "@/app/lib/phoneVerification";
 import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
 
 
@@ -103,8 +104,8 @@ export async function createBookingAction(input: {
 
   if (!await getRequiredIdentity(renterId)) throw new Error(IDENTITY_REQUIRED_MESSAGE);
   await assertBookingAccountsAvailable(renterId);
-  const renterContact = await prisma.user.findUnique({ where: { id: renterId }, select: { phoneVerifiedAt: true } });
-  if (!renterContact?.phoneVerifiedAt) throw new Error("Przed rezerwacją zweryfikuj numer telefonu w sekcji „Moje konto”.");
+  const renterContact = await prisma.user.findUnique({ where: { id: renterId }, select: { phone: true, phoneVerifiedAt: true } });
+  if (!verifiedPhone(renterContact)) throw new Error("Przed rezerwacją zweryfikuj numer telefonu w sekcji „Moje konto”.");
 
   const listing = await prisma.listing.findUnique({
     where: {
@@ -345,7 +346,7 @@ export async function approveBookingAction(
   }
 
   await assertBookingAccountsAvailable(userId, booking.renterId);
-  if (!booking.listing.user.phoneVerifiedAt) {
+  if (!verifiedPhone(booking.listing.user)) {
     throw new Error("Przed zaakceptowaniem rezerwacji zweryfikuj numer telefonu w sekcji „Moje konto”.");
   }
 

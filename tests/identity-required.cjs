@@ -1,7 +1,7 @@
 const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('node:assert/strict'),ts=require('typescript');
 const root=path.resolve(__dirname,'..');
 const env={APP_URL:'https://stagingmojaszafa.eu',STRIPE_IDENTITY_MODE:'test',STRIPE_IDENTITY_ENABLED:'true',STRIPE_IDENTITY_SECRET_KEY:'sk_test_fake',STRIPE_SECRET_KEY:'sk_test_fake'};
-const verified=()=>({identityStatus:'verified',identityLivemode:false,identityVerifiedAt:new Date(),phoneVerifiedAt:new Date(),email:null});
+const verified=()=>({identityStatus:'verified',identityLivemode:false,identityVerifiedAt:new Date(),phoneVerifiedAt:new Date(),phone:"+48123456789",email:null});
 const users={owner:verified(),renter:verified()};let current='renter',created=0,uploads=0,intents=0,mail=0,listingData;
 const listings={item:{id:'item',title:'Test',userId:'owner',pricePerDay:10,minimumRentalDays:3,fianza:null,available:true,isDraft:false,images:[{},{},{}],createdAt:new Date(),_count:{images:3}}};
 const booking={id:'booking',ownerId:'owner',renterId:'renter',listingId:'item',status:'AWAITING_PAYMENT',paymentStatus:'PENDING',paidAt:null,paymentDueAt:new Date(Date.now()+600000),rentAmountCents:3000,depositCents:0};
@@ -81,7 +81,12 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  const payment=load('app/api/stripe/create-intents/route.ts');const pay=()=>payment.POST(new Request('https://app/api/stripe/create-intents',{method:'POST',body:JSON.stringify({bookingId:'booking',identityStatus:'verified'})}));
  users.renter.identityStatus='unverified';let res=await pay();assert.equal(res.status,403);assert.equal((await res.json()).code,'IDENTITY_REQUIRED');assert.equal(intents,0);
  users.renter=verified();res=await pay();assert.equal(res.status,403);assert.equal((await res.json()).code,'OWNER_IDENTITY_REQUIRED');assert.equal(intents,0);
- users.owner=verified();res=await pay();assert.equal(res.status,200);assert.equal(intents,1);
+ users.owner=verified();
+ users.owner.phone=null;users.renter.phone=null;
+ res=await pay();assert.equal(res.status,200,'An existing booking can pay with both phones pending');assert.equal(intents,1);
+ await redirected(()=>bookingActions.createBookingAction(requestForm),'/account?returnTo=%2Flisting%2Fitem#telefon');
+ await assert.rejects(()=>legacy.createBookingAction({listingId:'item',startDate:'2026-12-01',endDate:'2026-12-03'}),/zweryfikuj numer telefonu/);
+ users.owner=verified();users.renter=verified();
  const findListing=prisma.listing.findUnique;
  prisma.listing.findUnique=async query=>{
    const found=await findListing(query);

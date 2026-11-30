@@ -81,5 +81,14 @@ function form(){const f=new FormData();f.set('bookingId','b');f.set('returnStatu
  assert(!tree.some(n=>n.type==='ReceiptActions'&&n.props.stage==='RETURN'));
  assert(tree.some(n=>n.props?.href==='#incident-return'));
  await assert.rejects(receive(form()));
+ user='renter';
+ b.owner.phoneVerifiedAt=new Date();
+ for(const [phone,verified] of [[null,false],['123',false],['+48123456789',true]]){
+  b.owner.phone=phone;
+  tree=nodes(await Page({params:Promise.resolve({id:'b'})}));
+  assert.equal(tree.find(n=>n.type==='BookingNextAction').props.ownerPhoneVerified,verified);
+  assert.equal(tree.some(n=>n.props?.href==='tel:+48123456789'),verified);
+  assert.equal(tree.some(n=>Array.isArray(n.props?.children)&&n.props.children.includes('brak zweryfikowanego numeru')),!verified);
+ }
  console.log('Cancelled incident return checks passed: accepted-refunded gate, roles, record shipment, confirm receipt, no financial changes.');
 })().catch(e=>{console.error(e);process.exitCode=1});

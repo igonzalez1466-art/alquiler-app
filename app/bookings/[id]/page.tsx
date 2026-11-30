@@ -1,3 +1,4 @@
+import { verifiedPhone } from "@/app/lib/phoneVerification";
 import { assignDefaultDeliveryPoint } from "@/app/lib/defaultDeliveryPoint";
 import { canRecordDisputedDispatch } from "@/app/lib/incidentPolicy";
 import { canReturnCancelledIncidentBooking } from "@/app/lib/cancelledIncidentReturn";
@@ -347,6 +348,9 @@ export default async function BookingPage({
   const visibleEvidencePhotos = evidencePhotos.filter(photo => canViewBookingEvidencePhoto(booking, photo, userId));
   const contactVisible = (booking.paymentStatus === "PAID" || cancelledIncidentReturn) && (isOwner || isRenter);
   const counterpart = isOwner ? booking.renter : booking.owner;
+  const ownerPhone = verifiedPhone(booking.owner);
+  const renterPhone = verifiedPhone(booking.renter);
+  const counterpartPhone = isOwner ? renterPhone : ownerPhone;
 
   const deliveryTracking = isInpost(booking.carrier) ? normalizeInpostNumber(booking.trackingNumber) : null;
   const returnTracking = isInpost(booking.returnCarrier) ? normalizeInpostNumber(booking.returnTrackingNumber) : null;
@@ -594,7 +598,7 @@ export default async function BookingPage({
         </div>
       </section>
 
-      <BookingNextAction booking={booking} userId={userId} ownerPhoneVerified={!!booking.owner.phoneVerifiedAt} cancelledByRenter={!!renterCancellation} />
+      <BookingNextAction booking={booking} userId={userId} ownerPhoneVerified={ownerPhone !== null} cancelledByRenter={!!renterCancellation} />
       {!isCancelled && <BookingProgress booking={booking} />}
       {(!isCancelled || cancelledIncidentReturn || showIncidentSection) && <nav aria-label="Sekcje rezerwacji" className="flex flex-wrap gap-2">
         {!isCancelled && <><a href="#payment-section" className="ui-btn">Płatność</a><a href="#delivery-section" className="ui-btn">Dostawa</a></>}
@@ -611,8 +615,8 @@ export default async function BookingPage({
           <h2 className="text-lg font-semibold">Kontakt do {isOwner ? "najemcy" : "właściciela"}</h2>
           <p className="text-sm text-gray-600">Dane są udostępnione wyłącznie stronom opłaconej rezerwacji. Do ustaleń i zachowania historii rozmowy używaj przede wszystkim czatu MojaSzafa.</p>
           <p><strong>{counterpart.name ?? "Użytkownik"}:</strong>{" "}
-            {counterpart.phone && counterpart.phoneVerifiedAt
-              ? <a className="text-violet-700 underline" href={`tel:${counterpart.phone}`}>{counterpart.phone}</a>
+            {counterpartPhone
+              ? <a className="text-violet-700 underline" href={`tel:${counterpartPhone}`}>{counterpartPhone}</a>
               : "brak zweryfikowanego numeru"}
           </p>
         </section>
@@ -908,7 +912,7 @@ export default async function BookingPage({
                   preferredCode={isRenter ? booking.renter.preferredInpostPointCode : null}
                   preferredAddress={isRenter ? booking.renter.preferredInpostPointAddress : null}
                   geowidgetToken={process.env.INPOST_GEOWIDGET_TOKEN?.trim() || null}
-                  recipient={{ name: booking.renter.name, email: booking.renter.email, phone: booking.renter.phoneVerifiedAt ? booking.renter.phone : null }}
+                  recipient={{ name: booking.renter.name, email: booking.renter.email, phone: renterPhone }}
                 />}
 
 
@@ -1025,7 +1029,7 @@ export default async function BookingPage({
                   preferredCode={isOwner ? booking.owner.preferredInpostPointCode : null}
                   preferredAddress={isOwner ? booking.owner.preferredInpostPointAddress : null}
                   geowidgetToken={process.env.INPOST_GEOWIDGET_TOKEN?.trim() || null}
-                  recipient={{ name: booking.owner.name, email: booking.owner.email, phone: booking.owner.phoneVerifiedAt ? booking.owner.phone : null }}
+                  recipient={{ name: booking.owner.name, email: booking.owner.email, phone: ownerPhone }}
                 />}
 
                 {userId && <BookingEvidencePhotos
@@ -1210,7 +1214,7 @@ export default async function BookingPage({
           </h2>
 
           <div className="flex gap-3">
-            <ApproveButton bookingId={id} phoneVerified={!!booking.owner.phoneVerifiedAt} />
+            <ApproveButton bookingId={id} phoneVerified={ownerPhone !== null} />
             <RejectButton bookingId={id} />
           </div>
         </section>
