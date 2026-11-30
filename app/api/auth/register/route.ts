@@ -126,13 +126,16 @@ export async function POST(req: Request) {
       },
       { status: 201 }
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const details = typeof err === "object" && err !== null
+      ? err as Partial<Record<"name" | "message" | "code" | "response" | "stack", unknown>>
+      : undefined;
     console.error("REGISTER ERROR:", {
-      name: err?.name,
-      message: err?.message,
-      code: err?.code,
-      response: err?.response,
-      stack: err?.stack,
+      name: details?.name,
+      message: details?.message,
+      code: details?.code,
+      response: details?.response,
+      stack: details?.stack,
     });
 
     return NextResponse.json(

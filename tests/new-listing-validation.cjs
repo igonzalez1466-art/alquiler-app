@@ -4,7 +4,7 @@ const ts = require(root + '/node_modules/typescript');
 const jsx = (type, props) => ({ type, props });
 class FieldControl { constructor() { this.attributes = {}; this.focused = false; this.scrolled = false; } setAttribute(k, v) { this.attributes[k] = v; } scrollIntoView() { this.scrolled = true; } focus() { this.focused = true; } }
 const cache = new Map();
-let uploads = 0, created = 0, saved, transitions = [], states = [], refIndex = 0;
+let uploads = 0, created = 0, saved, transitions = [], states = [];
 let sessionUser = 'owner', edited, invalidated = [];
 const published = {
   id: 'published', userId: 'owner', title: 'Sukienka', available: false, isDraft: false,
@@ -24,7 +24,7 @@ const reserved = [
 const react = {
   createContext: value => ({ Provider: 'Provider', value }),
   useContext: context => context.value,
-  useRef: value => { refIndex++; return { current: value }; },
+  useRef: value => ({ current: value }),
   useState: initial => { const slot = states.length; states.push(initial); return [initial, value => { states[slot] = value; }]; },
   useTransition: () => [false, fn => { transitions.push(fn()); }],
 };
@@ -102,7 +102,7 @@ function form(changes = {}) {
   const data = form();
   let resets = 0, prevented = 0;
   const original = Array.from(data);
-  states = []; refIndex = 0;
+  states = [];
   const ui = PublishForm({ action, children: 'fields' });
   const element = find(ui, 'form');
   assert.equal(element.props.action, undefined, 'Validation responses must not trigger React action reset');

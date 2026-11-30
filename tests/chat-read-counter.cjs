@@ -14,7 +14,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
  Receipt({conversationId:'failed',readThrough:'2026-01-01T00:00:00.000Z'});const failedCleanup=effects.shift()();receiptResolve(false);await tick();assert.equal(requests.length,2,'Failed read must not clear badge');failedCleanup();
  cleanupReceipt();cleanupBell();assert.equal(listeners.size,0);
  let user='buyer',conv={buyerId:'buyer',sellerId:'seller',buyerLastReadAt:null,sellerLastReadAt:null},updates=0;
- const action=load('app/chat/[id]/actions.ts',{'next-auth/next':{getServerSession:async()=>user?{user:{id:user}}:null},'@/app/lib/prisma':{prisma:{conversation:{findUnique:async()=>conv,updateMany:async({where,data})=>{
+ const action=load('app/chat/[id]/actions.ts',{'next-auth/next':{getServerSession:async()=>user?{user:{id:user}}:null},'@/app/lib/prisma':{prisma:{conversation:{findUnique:async()=>conv,updateMany:async({data})=>{
   const field=Object.keys(data)[0],current=conv[field],cutoff=data[field];if(!current||current<cutoff){conv[field]=cutoff;updates++;}return{count:1};
  }}}}}).markChatAsRead;
  assert(await action('chat','2026-01-02T00:00:00.000Z'));assert.equal(conv.buyerLastReadAt.toISOString(),'2026-01-02T00:00:00.000Z');assert.equal(conv.sellerLastReadAt,null);

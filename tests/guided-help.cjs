@@ -6,7 +6,9 @@ function load(file){const exports={};const source=ts.transpileModule(fs.readFile
   if(id==='next/server')return{NextResponse:{json:(body,options={})=>({body,status:options.status??200,headers:options.headers})}};
   if(id==='@/app/lib/auth')return{getSession:async()=>user?{user:{id:user}}:null};
   if(id==='@/app/lib/prisma')return{prisma:{booking:{findMany:async q=>{calls.push(q);if(fail)throw Error('Private database error');assert.deepEqual(JSON.stringify(q.where.OR),JSON.stringify([{ownerId:user},{renterId:user}]));return bookings.filter(b=>[b.ownerId,b.renterId].includes(user)&&(!q.where.id||b.id===q.where.id)).slice(0,q.take).map(clone);}}}};
-  if(id.startsWith('@/'))return load(id.slice(2)+'.ts');throw Error(id);
+  if(id.startsWith('@/'))return load(id.slice(2)+'.ts');
+  if(id.startsWith('./')||id.startsWith('../'))return load(path.join(path.dirname(file),id)+'.ts');
+  throw Error(`Unsupported test import "${id}" from "${file}"`);
  }});return exports;
 }
 const fixture=()=>({id:'b',bookingNumber:111,ownerId:'owner',renterId:'renter',status:'CONFIRMED',paymentStatus:'PAID',createdAt:new Date(),startDate:new Date('2026-10-10'),endDate:new Date('2026-10-15'),paymentDueAt:null,cancelledAt:null,shippingStatus:'SHIPPED',deliveryConfirmationStatus:'AWAITING_CONFIRMATION',returnStatus:'PENDING',returnConfirmationStatus:'NOT_REQUESTED',returnConfirmedAt:null,depositStatus:'NONE',depositCents:0,depositClaim:null,settlementDecision:null,settlementCompletedAt:null,deliveryIssue:null,returnIssue:null,settlementLegacyReview:false,depositDecisionAt:null,carrier:'InPost',trackingNumber:'123456789012345678901234',returnCarrier:null,returnTrackingNumber:null,listing:{title:'Ubranie'},incidents:[],secret:'must never leave API'});

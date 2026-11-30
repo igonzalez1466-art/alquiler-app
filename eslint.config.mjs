@@ -36,6 +36,13 @@ const eslintConfig = [
     },
   },
 
+  {
+    files: ["tests/**/*.cjs"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
+
   // Opcional: en d.ts suele haber cosas raras
   {
     files: ["**/*.d.ts"],
