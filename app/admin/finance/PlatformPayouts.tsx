@@ -18,6 +18,9 @@ const messages: Record<string, string> = {
   canceled: "Anulowano wniosek.",
   active: "Istnieje nierozliczony wniosek lub wniosek zmienił status.",
   amount: "Podaj dodatnią kwotę PLN z maksymalnie dwoma miejscami po przecinku.",
+  request_uncertain: "Nie zapisano wniosku. Brakuje pełnych i uzgodnionych danych do ustalenia bezpiecznego limitu.",
+  request_zero: "Nie zapisano wniosku. Brak dostępnych środków lub prowizji do wypłaty.",
+  request_limit: "Nie zapisano wniosku. Kwota przekracza bieżący limit.",
   blocked: "Nie można zatwierdzić wniosku. Sprawdź limit i powody blokady.",
   stale: "Warunki finansowe zmieniły się. Anuluj wniosek i złóż nowy po ponownej weryfikacji.",
   error: "Nie udało się zapisać zmiany.",
@@ -47,6 +50,7 @@ export default async function PlatformPayouts({ stripe, result }: { stripe: Stri
   const canApprove = active?.status === "PENDING" && open?.length === 1 && !!history && !stale && review.maximum !== null &&
     /^ba_[A-Za-z0-9]+$/.test(process.env.STAGING_PAYOUT_DESTINATION_ID ?? "") &&
     active.amount <= review.maximum && !review.issues.length;
+  const canRequest = review.evidence !== null && review.maximum !== null && review.maximum > 0 && !review.issues.length;
 
   return <section aria-labelledby="platform-payouts-title" className="space-y-5">
     <h3 id="platform-payouts-title" className="text-lg font-semibold">Wypłaty MojaSzafa</h3>
@@ -65,8 +69,8 @@ export default async function PlatformPayouts({ stripe, result }: { stripe: Stri
       <ul className="list-disc pl-5">{reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
     </div>}
     {open?.length === 0 && history && <form action={platformPayoutAction} className="flex flex-wrap items-end gap-3">
-      <label className="grid gap-1">Kwota wniosku w PLN<input className="rounded border p-2" name="amount" inputMode="decimal" required /></label>
-      <button className="rounded border px-3 py-2" name="intent" value="request">Zapisz wniosek</button>
+      <label className="grid gap-1">Kwota wniosku w PLN<input className="rounded border p-2" name="amount" inputMode="decimal" required disabled={!canRequest} /></label>
+      <button className="rounded border px-3 py-2 disabled:opacity-50" name="intent" value="request" disabled={!canRequest}>Zapisz wniosek</button>
     </form>}
     {open?.map(row => <section key={row.id} className="space-y-3 rounded border p-3">
       <h4 className="font-semibold">{row.id} · {currencyAmount(row.amount, row.currency)} · {statuses[row.status]}</h4>

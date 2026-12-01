@@ -78,6 +78,10 @@ export async function platformPayoutAction(form: FormData) {
         const review = await platformCommissionReview(tx, stripe);
         const evidence = { check: review.evidence, reasons: review.issues, checkedAt: new Date().toISOString() };
         if (action === "request" && amount !== null) {
+          if (!review.evidence || review.maximum === null) return "request_uncertain";
+          if (review.maximum === 0) return "request_zero";
+          if (review.issues.length) return "request_uncertain";
+          if (amount > review.maximum) return "request_limit";
           const created = await tx.platformPayoutRequest.create({ data: {
             activeKey: "PLN", amount, currency: "pln", requestedById: actor, status: "PENDING", evidence,
           } });

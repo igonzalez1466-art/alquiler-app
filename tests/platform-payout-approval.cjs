@@ -167,6 +167,25 @@ test("PAYOUT approval serializes duplicate requests and approvals and keeps an u
   assert.deepEqual(state.writes, ["create", "APPROVED"]);
 });
 
+test("PAYOUT rejects invalid requests inside the lock without saving records or blocking a later request", async () => {
+  const { state, run } = fixture();
+  assert.equal(await run("request", { amount: "250,01" }), "request_limit");
+  state.current = { maximum: 0, issues: ["insufficient"], evidence: { fingerprint: "zero" } };
+  assert.equal(await run("request", { amount: "1" }), "request_zero");
+  state.current = { maximum: null, issues: ["unreconciled"], evidence: { fingerprint: "unknown" } };
+  assert.equal(await run("request", { amount: "1" }), "request_uncertain");
+  state.current = { maximum: 25000, issues: [], evidence: null };
+  assert.equal(await run("request", { amount: "1" }), "request_uncertain");
+  state.current = { maximum: 25000, issues: ["unreconciled"], evidence: { fingerprint: "unclear" } };
+  assert.equal(await run("request", { amount: "1" }), "request_uncertain");
+  assert.equal(state.row, null);
+  assert.deepEqual(state.writes, []);
+  assert.deepEqual(state.transitions, []);
+  state.current = { maximum: 25000, issues: [], evidence: { fingerprint: "restored" } };
+  assert.equal(await run("request", { amount: "250" }), "requested");
+  assert.equal(state.row.amount, 25000);
+});
+
 test("PAYOUT approval validates scope and role before reads and lets an administrator close a stale pending request", async () => {
   const { state, run } = fixture();
   state.isolated = false;
@@ -205,6 +224,31 @@ test("PAYOUT approval panel explains an indeterminate limit and disables approva
   assert.match(html, /Nieuzgodnione obowiązki/);
   assert.match(html, /<button(?=[^>]*value="approve")(?=[^>]*disabled="")[^>]*>/);
   assert.match(html, /Dowód uzgodnienia/);
+});
+
+test("PAYOUT panel disables both request controls when a limit is zero or indeterminate and explains the rejection", async () => {
+  for (const [maximum, result, message] of [
+    [0, "request_zero", /Brak dostępnych środków lub prowizji/],
+    [null, "request_uncertain", /Brakuje pełnych i uzgodnionych danych/],
+    [100, "request_limit", /Kwota przekracza bieżący limit/],
+  ]) {
+    const panel = load("app/admin/finance/PlatformPayouts.tsx", {
+      "@/app/lib/prisma": { prisma: { platformPayoutRequest: { findMany: async () => [] } } },
+      "@/app/lib/stripeFinance": load("app/lib/stripeFinance.ts"),
+      "@/app/account/bankPayouts": load("app/account/bankPayouts.ts"),
+      "./platformPayoutActions": { platformPayoutAction() {} },
+      "@/app/lib/platformPayoutLifecycle": lifecycle,
+      "./platformPayoutPolicy": { platformCommissionReview: async () => ({
+        maximum, net: maximum, excess: maximum, issues: [], evidence: { fingerprint: "current" }, payouts: [],
+      }) },
+    }).default;
+    const html = renderToStaticMarkup(await panel({ result }));
+    assert.match(html, message);
+    const disabledSubmit = /<button(?=[^>]*value="request")(?=[^>]*disabled="")[^>]*>/;
+    const disabledInput = /<input(?=[^>]*name="amount")(?=[^>]*disabled="")[^>]*>/;
+    assert.equal(disabledSubmit.test(html), !maximum);
+    assert.equal(disabledInput.test(html), !maximum);
+  }
 });
 
 async function prepare() {
