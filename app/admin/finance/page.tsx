@@ -7,9 +7,10 @@ import { financeTab, financeCursor, currencyAmount, stripeFinanceRows } from "@/
 import { isIsolatedStaging } from "@/app/lib/stagingCancellationCron";
 import { readStripeTreasury, treasuryBookingSelect, treasurySummary } from "@/app/lib/stripeTreasury";
 import AdminBankPayouts from "./AdminBankPayouts";
+import PlatformPayouts from "./PlatformPayouts";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
-type Params = { tab?: string; days?: string; after?: string; scope?: string; status?: string; page?: string; payout?: string };
+type Params = { tab?: string; days?: string; after?: string; scope?: string; status?: string; page?: string; payout?: string; result?: string };
 const financeTabs = [["payments", "Płatności"], ["refunds", "Zwroty"], ["transfers", "Transfery"], ["balance", "Ruchy salda i opłaty"]] as const;
 export default async function StripeFinancePage({ searchParams }: { searchParams: Promise<Params> }) {
   const session = await getSession();
@@ -23,15 +24,21 @@ export default async function StripeFinancePage({ searchParams }: { searchParams
   const p = await searchParams, tab = financeTab(p.tab), days = p.days === "all" ? null : p.days === "7" ? 7 : p.days === "90" ? 90 : 30;
   const cursor = financeCursor(p.after, tab);
   const payoutTab = staging && p.tab === "payouts";
+  const platformPayoutTab = staging && p.tab === "platform-payouts";
   const href = (nextTab: string = tab, after?: string) => "/admin/finance?" + new URLSearchParams({ tab: nextTab, days: days === null ? "all" : String(days), ...(after ? { after } : {}) });
-  const activeTab = payoutTab ? "payouts" : tab;
-  const tabs = staging ? [...financeTabs, ["payouts", "Wypłaty bankowe"]] : financeTabs;
+  const activeTab = platformPayoutTab ? "platform-payouts" : payoutTab ? "payouts" : tab;
+  const tabs = staging ? [...financeTabs, ["payouts", "Wypłaty bankowe"], ["platform-payouts", "Wypłaty MojaSzafa"]] : financeTabs;
   const navigation = <nav className="flex flex-wrap gap-2" aria-label="Rodzaj operacji">{tabs.map(([value, label]) =>
     <Link prefetch={false} key={value} href={href(value)} aria-current={activeTab === value ? "page" : undefined}
       className={`rounded border px-3 py-2 ${activeTab === value ? "bg-indigo-600 text-white" : ""}`}>{label}</Link>)}</nav>;
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) return <div className="space-y-3"><h2 className="text-xl font-semibold">Finanse Stripe</h2><p role="alert">Brak konfiguracji Stripe w tym środowisku. Ustaw klucz serwerowy STRIPE_SECRET_KEY w ustawieniach wdrożenia.</p></div>;
   const stripe = new Stripe(key, { apiVersion: "2025-09-30.clover", timeout: 10000, maxNetworkRetries: 1 });
+  if (platformPayoutTab) return <div className="space-y-5">
+    <h2 className="text-xl font-semibold">Finanse Stripe</h2>
+    {navigation}
+    <PlatformPayouts stripe={stripe} result={p.result} />
+  </div>;
   if (payoutTab) return <div className="space-y-5">
     <h2 className="text-xl font-semibold">Finanse Stripe</h2>
     {navigation}

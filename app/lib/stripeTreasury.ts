@@ -17,7 +17,8 @@ type ProviderRows = {
   refunds: Pick<Stripe.Refund, "id" | "charge" | "status" | "amount" | "currency">[];
   transfers: Pick<Stripe.Transfer, "id" | "source_transaction" | "metadata" | "amount" | "amount_reversed" | "currency">[];
   disputes: Pick<Stripe.Dispute, "charge" | "amount" | "currency" | "status" | "balance_transactions">[];
-  movements: Pick<Stripe.BalanceTransaction, "id" | "type" | "source" | "currency" | "net" | "status">[];
+  movements: (Pick<Stripe.BalanceTransaction, "id" | "type" | "source" | "currency" | "net" | "status"> &
+    Partial<Pick<Stripe.BalanceTransaction, "amount" | "fee">>)[];
 };
 type Balance = Pick<Stripe.Balance, "available" | "pending" | "livemode">;
 const limit = 1000;

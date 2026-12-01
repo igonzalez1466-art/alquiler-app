@@ -15,7 +15,7 @@ const payout = {
 };
 
 function harness(overrides = {}) {
-  const state = { current: payout, events: new Map(), snapshots: new Map(), reads: [], transactions: 0, ...overrides };
+  const state = { current: payout, events: new Map(), snapshots: new Map(), reads: [], transitions: [], balance: {}, transactions: 0, ...overrides };
   const db = "postgresql://test.invalid/staging";
   const env = {
     VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "staging", APP_URL: "https://stagingmojaszafa.eu",
@@ -33,6 +33,11 @@ function harness(overrides = {}) {
         await callback({
           async $queryRaw(parts, ...values) {
             assert.match(parts.join(""), /pg_advisory_xact_lock/);
+            if (!values.length) {
+              assert.match(parts.join(""), /mojaszafa-payout-preparation/);
+              state.platformLocked = true;
+              return;
+            }
             assert.match(values[0], /^acct_/);
             assert.equal(values[1], payout.id);
             const previous = queue;
@@ -49,9 +54,14 @@ function harness(overrides = {}) {
           stripePayoutSnapshot: { upsert: async ({ create }) => {
             writes.push(() => state.snapshots.set(create.stripeAccountId + ":" + create.payoutId, create));
           } },
+          platformPayoutRequest: {
+            findUnique: async ({ where }) => state.request?.stripePayoutId === where.stripePayoutId ? state.request : null,
+            update: async ({ data }) => { writes.push(() => { state.request = { ...state.request, ...data }; }); },
+          },
+          platformPayoutTransition: { create: async ({ data }) => { writes.push(() => state.transitions.push(data)); } },
         });
         for (const write of writes) write();
-      } finally { release?.(); }
+      } finally { state.platformLocked = false; release?.(); }
     },
   };
   function load(file, dependencies) {
@@ -66,14 +76,17 @@ function harness(overrides = {}) {
   const route = load("app/api/stripe/payouts/webhook/[scope]/route.ts", {
     "@/app/lib/prisma": { prisma },
     "@/app/lib/stagingCancellationCron": staging,
+    "@/app/lib/platformPayoutLifecycle": load("app/lib/platformPayoutLifecycle.ts", {}),
     stripe: class {
       webhooks = webhook;
       accounts = { retrieve: async () => ({ id: "acct_platform" }) };
       payouts = { retrieve: async (id, _, options) => {
         state.reads.push([id, options]);
+        if (!options) assert.equal(state.platformLocked, true);
         if (state.stripeError) throw Error("stripe down");
         return state.readCurrent ? state.readCurrent() : state.current;
       } };
+      balanceTransactions = { retrieve: async id => state.balance[id] };
     },
   });
   function send({ scope = "connect", type = "payout.created", id = "evt_1", payload = payout, account = "acct_owner",
@@ -167,4 +180,27 @@ test("PAYOUT webhook leaves a failed Stripe or database attempt retryable with n
   assert.equal((await send()).status, 204);
   assert.equal(state.snapshots.size, 1);
   assert.equal(state.events.size, 1);
+});
+
+test("PAYOUT platform webhook reopens a paid request on late failure and closes it only after the funds return", async () => {
+  const { send, state } = harness({
+    request: { id: "request", status: "APPROVED", stripePayoutId: payout.id, stripeAccountId: "acct_platform",
+      stripeDestinationId: "ba_mock", currency: "pln", amount: payout.amount, approvedAt: new Date((created - 10) * 1000), activeKey: "PLN" },
+  });
+  state.current = { ...payout, status: "paid", destination: "ba_mock" };
+  assert.equal((await send({ scope: "platform", type: "payout.paid" })).status, 204);
+  assert.equal(state.request.status, "COMPLETED");
+  assert.equal(state.request.activeKey, null);
+  state.current = { ...state.current, status: "failed", failure_balance_transaction: "txn_return",
+    balance_transaction: "txn_debit", failure_code: "bank_account_restricted" };
+  assert.equal((await send({ scope: "platform", type: "payout.failed", id: "evt_failed" })).status, 204);
+  assert.equal(state.request.status, "REVIEW_REQUIRED");
+  assert.equal(state.request.closedAt, null);
+  state.balance.txn_debit = { id: "txn_debit", type: "payout", source: payout.id, currency: "pln", amount: -payout.amount, status: "available" };
+  state.balance.txn_return = { id: "txn_return", type: "payout_failure", source: payout.id, currency: "pln",
+    amount: payout.amount, fee: 0, net: payout.amount, status: "available" };
+  assert.equal((await send({ scope: "platform", type: "payout.updated", id: "evt_returned" })).status, 204);
+  assert.equal(state.request.status, "FAILED");
+  assert.equal(state.transitions.at(-1).actor, "STRIPE_WEBHOOK");
+  assert.deepEqual(state.transitions.map(row => row.to), ["COMPLETED", "REVIEW_REQUIRED", "FAILED"]);
 });

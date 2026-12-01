@@ -56,6 +56,7 @@ function harness(initial = {}) {
   }
   const mocks = {
     stripe: StripeMock,
+    "./PlatformPayouts": () => null,
     "next/link": ({ children }) => children,
     "next/navigation": { redirect: url => { throw Error(url); }, notFound: () => { throw Error("notFound"); } },
     "@/app/lib/auth": { getSession: async () => ({ user: { id: state.user } }) },

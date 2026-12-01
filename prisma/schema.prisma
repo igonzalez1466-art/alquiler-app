@@ -36,6 +36,41 @@ model StripePayoutEvent {
   processedAt     DateTime @default(now())
 }
 
+model PlatformPayoutRequest {
+  id            String    @id @default(cuid())
+  activeKey     String?   @unique
+  status        String
+  amount        Int
+  currency      String
+  requestedById String
+  createdAt     DateTime  @default(now())
+  approvedById  String?
+  approvedAt    DateTime?
+  closedById    String?
+  closedAt      DateTime?
+  evidence      Json
+  stripePayoutId String? @unique
+  stripeAccountId String?
+  stripeDestinationId String?
+  transitions    PlatformPayoutTransition[]
+
+  @@index([createdAt])
+  @@index([status, createdAt])
+}
+
+model PlatformPayoutTransition {
+  id        String @id @default(cuid())
+  requestId String
+  request   PlatformPayoutRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  from      String?
+  to        String
+  actor     String
+  createdAt DateTime @default(now())
+  evidence  Json
+
+  @@index([requestId, createdAt])
+}
+
 model User {
   id                    String    @id @default(cuid())
   name                  String?

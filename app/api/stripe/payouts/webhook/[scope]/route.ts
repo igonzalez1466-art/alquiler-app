@@ -1,6 +1,7 @@
 import Stripe from "stripe";
 import { prisma } from "@/app/lib/prisma";
 import { isIsolatedStaging } from "@/app/lib/stagingCancellationCron";
+import { lockPlatformPayouts, updateLinkedPlatformPayout } from "@/app/lib/platformPayoutLifecycle";
 
 export const runtime = "nodejs";
 const payoutEvents = new Set(["payout.created", "payout.updated", "payout.paid", "payout.failed", "payout.canceled"]);
@@ -45,6 +46,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ sco
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${stripeAccountId}), hashtext(${incoming.id}))`;
       if (await tx.stripePayoutEvent.findUnique({ where: { id: event.id }, select: { id: true } })) return;
 
+      // The manual reconciliation action and platform events must observe Stripe under the same lock.
+      if (!connected) await lockPlatformPayouts(tx);
       const current = await stripe.payouts.retrieve(incoming.id, {}, options);
       if (current.object !== "payout" || current.id !== incoming.id || current.livemode !== false) throw new Error("Unverified payout");
       const snapshot = {
@@ -57,6 +60,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ sco
         where: { stripeAccountId_payoutId: { stripeAccountId, payoutId: current.id } },
         create: { stripeAccountId, payoutId: current.id, ...snapshot }, update: snapshot,
       });
+      if (!connected) await updateLinkedPlatformPayout(tx, stripe, stripeAccountId, current, event.id);
       await tx.stripePayoutEvent.create({ data: {
         id: event.id, stripeAccountId, payoutId: current.id, type: event.type, createdAt: new Date(event.created * 1000),
       } });
