@@ -1,4 +1,5 @@
 import { prisma } from "@/app/lib/prisma";
+import { beginIncidentReview } from "@/app/lib/incidentReviewDeadline";
 import { isIsolatedStaging } from "@/app/lib/stagingCancellationCron";
 import { queueIncidentEmail, sendPendingIncidentEmails } from "@/app/lib/incidentNotification";
 
@@ -24,6 +25,7 @@ export async function processIncidentResponseReminders(now = new Date()) {
       if (![current.booking.owner.email, current.booking.renter.email].every(email => !!email && allowed.includes(email.toLowerCase()))) return false;
       const remaining = current.responseDueAt.getTime() - now.getTime();
       if (remaining > 24 * hour) return false;
+      if (remaining <= 0) await beginIncidentReview(tx, current.id, current.responseDueAt);
       const event = remaining <= 0 ? "response_overdue" : "response_reminder";
       const key = `${event}:${current.id}:${current.responseDueAt.toISOString()}`;
       const existing = await tx.incidentNotification.findFirst({ where: { incidentId: current.id, eventKey: { startsWith: `${key}:` } }, select: { id: true } });

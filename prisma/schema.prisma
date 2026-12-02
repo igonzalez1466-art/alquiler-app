@@ -725,6 +725,11 @@ model Incident {
   description String
   createdAt DateTime @default(now())
   responseDueAt DateTime?
+  reviewStartedAt DateTime?
+  reviewDueAt DateTime?
+  reviewAssignedToId String?
+  reviewExtendedAt DateTime?
+  reviewExtensionReason String?
   reportedDeliveryDate DateTime? @db.Date
   resolvedAt DateTime?
   resolution String?

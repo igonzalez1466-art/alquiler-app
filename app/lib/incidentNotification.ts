@@ -1,10 +1,12 @@
 import type { Incident, Prisma } from "@prisma/client";
 import { prisma } from "@/app/lib/prisma";
 import { sendMail } from "@/app/lib/mailer";
+import { beginIncidentReview } from "@/app/lib/incidentReviewDeadline";
 import { canActOnIncident, incidentReasons, missingDelivery } from "@/app/lib/incidentPolicy";
 
-type Event = "cancellation_requested" | "opened" | "proposed" | "rejected" | "accepted" | "evidence" | "photos" | "escalated" | "retry" | "resolved" | "response_reminder" | "response_overdue";
+type Event = "cancellation_requested" | "opened" | "proposed" | "rejected" | "accepted" | "evidence" | "photos" | "escalated" | "retry" | "resolved" | "response_reminder" | "response_overdue" | "review_extension";
 const titles: Record<Event, string> = {
+  review_extension: "Przedłużenie terminu przeglądu zgłoszenia",
   response_reminder: "Przypomnienie o odpowiedzi na zgłoszenie",
   response_overdue: "Zgłoszenie wymaga przeglądu przez obsługę",
   cancellation_requested: "Prośba o anulowanie rezerwacji i zwrot 100% najmu",
@@ -16,6 +18,7 @@ const escapeHtml = (value: string) => value.replaceAll("&", "&amp;").replaceAll(
 
 /** Record immutable email snapshots in the same transaction as the action. */
 export async function queueIncidentEmail(tx: Prisma.TransactionClient, incident: Incident, event: Event, actorId: string | null, key: string, detail = "") {
+  if (event === "rejected" || event === "escalated") await beginIncidentReview(tx, incident.id, new Date());
   // Only an actual change of turn starts a new response window.
   if (["opened", "proposed", "rejected", "cancellation_requested"].includes(event) ||
       (event === "evidence" && (key.startsWith("received:") || key.startsWith("waiting:")))) {
@@ -29,8 +32,8 @@ export async function queueIncidentEmail(tx: Prisma.TransactionClient, incident:
     owner: { select: { id: true, name: true, email: true } }, renter: { select: { id: true, name: true, email: true } }, listing: { select: { title: true } },
   } });
   if (actorId && actorId !== b.ownerId && actorId !== b.renterId) throw new Error("Nieprawidłowy autor powiadomienia.");
-  const automated = event === "response_reminder" || event === "response_overdue";
-  const recipients = automated ? [canActOnIncident(incident, true) ? b.owner : b.renter] : event === "resolved" ? [b.owner, b.renter] : [actorId === b.ownerId ? b.renter : b.owner];
+  const automated = event === "response_reminder" || event === "response_overdue" || event === "review_extension";
+  const recipients = event === "review_extension" ? [b.owner, b.renter] : automated ? [canActOnIncident(incident, true) ? b.owner : b.renter] : event === "resolved" ? [b.owner, b.renter] : [actorId === b.ownerId ? b.renter : b.owner];
   const baseUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || process.env.AUTH_URL;
   const actor = automated ? "MojaSzafa" : actorId === b.ownerId ? "Właściciel" : "Najemca";
   for (const recipient of recipients) {

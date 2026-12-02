@@ -8,7 +8,11 @@ const store={
   findMany:async({where,take})=>Array.from(rows.values()).filter(e=>!e.sentAt&&e.nextAttemptAt<=where.nextAttemptAt.lte&&(!e.leaseUntil||e.leaseUntil<=new Date())&&(!where.incident||where.incident.bookingId===e.incident.bookingId)).slice(0,take).map(e=>structuredClone(e)),
   updateMany:async({where,data})=>{const e=Array.from(rows.values()).find(e=>e.id===where.id);if(!e||e.sentAt||where.nextAttemptAt&&e.nextAttemptAt>where.nextAttemptAt.lte||where.OR&&e.leaseUntil&&e.leaseUntil>new Date()||where.leaseUntil&&+e.leaseUntil!==+where.leaseUntil)return{count:0};for(const[k,v]of Object.entries(data)){if(k==='attempts')e[k]+=v.increment;else e[k]=v;}return{count:1};},
 };
-const tx={booking:{findUniqueOrThrow:async()=>structuredClone(booking)},incidentNotification:store};
+const tx={
+  booking:{findUniqueOrThrow:async()=>structuredClone(booking)},
+  incident:{update:async()=>{},updateMany:async()=>({count:1})},
+  incidentNotification:store,
+};
 const cache=new Map();
 function load(file){if(cache.has(file))return cache.get(file);const exports={};function req(id){if(id==='@/app/lib/prisma')return{prisma:{incidentNotification:store}};if(id==='@/app/lib/mailer')return{sendMail:async m=>{if(failTo===m.to){failTo=null;throw Error('SMTP temporarily unavailable');}mails.push(m);}};if(id.startsWith('@/'))return load(id.slice(2)+'.ts');throw Error(id);}
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:req,Date,Intl,console:{error(){}},process:{env},encodeURIComponent});cache.set(file,exports);return exports;}
@@ -16,6 +20,13 @@ const {queueIncidentEmail:queue,sendPendingIncidentEmails:send}=load('app/lib/in
 const incident={id:'i',bookingId:'b',stage:'DELIVERY',reason:'NOT_AS_DESCRIBED',status:'AWAITING_OWNER',description:'Opis problemu <script>',resolution:null,refundCents:null,acceptedAt:null};
 let checks=0;async function test(name,fn){rows=new Map();mails=[];failTo=null;sequence=0;env.APP_URL='https://staging.example.test';await fn();checks++;console.log('PASS',name);}
 (async()=>{
+  await test('review extension notifies both parties exactly once',async()=>{
+    await queue(tx,incident,'review_extension',null,'review-extension:i','Nowy termin decyzji');
+    await queue(tx,incident,'review_extension',null,'review-extension:i','Nowy termin decyzji');
+    await send('b');
+    assert.deepEqual(mails.map(mail=>mail.to).sort(),['owner@example.test','renter@example.test']);
+    assert(mails.every(mail=>mail.text.includes('Nowy termin decyzji')));
+  });
   await test('renter action emails owner with Polish summary and action link',async()=>{await queue(tx,incident,'opened','renter','opened:i','Problem przy odbiorze');await send('b');assert.equal(mails.length,1);assert.equal(mails[0].to,'owner@example.test');assert.match(mails[0].text,/Teraz Twoja kolej/);assert.match(mails[0].text,/https:\/\/staging.example.test\/account\/incidents\/b/);assert(mails[0].html.includes('&lt;script&gt;'));assert(!mails[0].html.includes('<script>'));});
   await test('owner proposal emails renter, rejection returns owner turn',async()=>{await queue(tx,{...incident,status:'AWAITING_RENTER',resolution:'Rabat',refundCents:4000},'proposed','owner','proposal:1');await queue(tx,{...incident,status:'ESCALATED'},'rejected','renter','reject:1');await send();assert.equal(mails[0].to,'renter@example.test');assert.match(mails[0].text,/40,00/);assert.equal(mails[1].to,'owner@example.test');assert.match(mails[1].text,/Teraz Twoja kolej/);});
   await test('each event supports notifications in both directions',async()=>{for(const event of ['opened','proposed','rejected','accepted','evidence','photos','escalated','retry'])for(const actor of ['owner','renter']){await queue(tx,incident,event,actor,`${event}:${actor}`,'Szczegóły');}assert.equal(rows.size,16);for(const row of rows.values())assert(row.to.endsWith('@example.test'));await send();await send();assert.equal(mails.length,16);for(const mail of mails){assert.match(mail.html,/Podsumowanie zgłoszenia/);assert.match(mail.html,/Następny krok/);assert.match(mail.html,/background:#111827/);assert.match(mail.html,/href="https:\/\/staging.example.test\/account\/incidents\/b"/);assert.match(mail.html,/Ta wiadomość została wysłana automatycznie/);}});
