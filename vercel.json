@@ -1,5 +1,10 @@
 {
   "schedules": {
+    "incident-response-reminders": {
+      "path": "/api/cron/incident-response-reminders",
+      "schedule": "*/15 * * * *",
+      "requestMethod": "GET"
+    },
     "personal-handover-reminders": {
       "path": "/api/cron/personal-handover-reminders",
       "schedule": "*/15 * * * *",

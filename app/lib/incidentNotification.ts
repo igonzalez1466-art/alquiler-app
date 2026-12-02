@@ -3,8 +3,10 @@ import { prisma } from "@/app/lib/prisma";
 import { sendMail } from "@/app/lib/mailer";
 import { canActOnIncident, incidentReasons, missingDelivery } from "@/app/lib/incidentPolicy";
 
-type Event = "cancellation_requested" | "opened" | "proposed" | "rejected" | "accepted" | "evidence" | "photos" | "escalated" | "retry" | "resolved";
+type Event = "cancellation_requested" | "opened" | "proposed" | "rejected" | "accepted" | "evidence" | "photos" | "escalated" | "retry" | "resolved" | "response_reminder" | "response_overdue";
 const titles: Record<Event, string> = {
+  response_reminder: "Przypomnienie o odpowiedzi na zgłoszenie",
+  response_overdue: "Zgłoszenie wymaga przeglądu przez obsługę",
   cancellation_requested: "Prośba o anulowanie rezerwacji i zwrot 100% najmu",
   opened: "Nowe zgłoszenie", proposed: "Nowa propozycja rozwiązania", rejected: "Propozycja została odrzucona",
   accepted: "Propozycja została zaakceptowana", evidence: "Nowy dowód / komentarz", photos: "Dodano zdjęcia",
@@ -14,14 +16,23 @@ const escapeHtml = (value: string) => value.replaceAll("&", "&amp;").replaceAll(
 
 /** Record immutable email snapshots in the same transaction as the action. */
 export async function queueIncidentEmail(tx: Prisma.TransactionClient, incident: Incident, event: Event, actorId: string | null, key: string, detail = "") {
+  // Only an actual change of turn starts a new response window.
+  if (["opened", "proposed", "rejected", "cancellation_requested"].includes(event) ||
+      (event === "evidence" && (key.startsWith("received:") || key.startsWith("waiting:")))) {
+    await tx.incident.update({ where: { id: incident.id }, data: { responseDueAt: new Date(Date.now() + 48 * 60 * 60 * 1000) } });
+  }
+  if (event === "accepted" || event === "resolved") {
+    await tx.incident.update({ where: { id: incident.id }, data: { responseDueAt: null } });
+  }
   if (event === "resolved" && (!incident.acceptedAt || incident.status !== "RESOLVED")) return;
   const b = await tx.booking.findUniqueOrThrow({ where: { id: incident.bookingId }, include: {
     owner: { select: { id: true, name: true, email: true } }, renter: { select: { id: true, name: true, email: true } }, listing: { select: { title: true } },
   } });
   if (actorId && actorId !== b.ownerId && actorId !== b.renterId) throw new Error("Nieprawidłowy autor powiadomienia.");
-  const recipients = event === "resolved" ? [b.owner, b.renter] : [actorId === b.ownerId ? b.renter : b.owner];
+  const automated = event === "response_reminder" || event === "response_overdue";
+  const recipients = automated ? [canActOnIncident(incident, true) ? b.owner : b.renter] : event === "resolved" ? [b.owner, b.renter] : [actorId === b.ownerId ? b.renter : b.owner];
   const baseUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || process.env.AUTH_URL;
-  const actor = actorId === b.ownerId ? "Właściciel" : "Najemca";
+  const actor = automated ? "MojaSzafa" : actorId === b.ownerId ? "Właściciel" : "Najemca";
   for (const recipient of recipients) {
     if (!recipient.email) { console.error("[INCIDENT EMAIL] Missing recipient address", incident.id, recipient.id); continue; }
     const title = titles[event];
