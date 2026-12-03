@@ -138,6 +138,7 @@ test("INC-22 stale retry button refreshes after concurrent settlement without du
   } };
   const load = application({
     "@/app/lib/prisma": { prisma },
+    "@/app/lib/stagingCancellationCron": { isIsolatedStaging: () => false },
     "@/app/lib/auth": { getSession: async () => ({ user: { id: "owner" } }) },
     "@/app/lib/incidentNotification": { queueIncidentEmail: async () => {}, sendPendingIncidentEmails: async () => {} },
     "@/app/lib/bookingEvidencePhotoFiles": { prepareBookingEvidencePhotoFiles: async () => assert.fail("Unexpected upload") },
@@ -150,7 +151,7 @@ test("INC-22 stale retry button refreshes after concurrent settlement without du
   }, { IncidentFinancialAgreement: noop, ClaimActionButton: noop });
   const settle = load("app/lib/rentOnlySettlement.ts").settleRentOnlyBooking;
   const panel = load(bookingPath + "/_components/IncidentPanel.tsx").default;
-  const render = () => nodes(panel({ bookingId: booking.id, userId: "owner", isOwner: true, rentCents: 18000, cases: [panelCase], rentalStartDate: "2026-11-20" }));
+  const render = () => nodes(panel({ bookingId: booking.id, userId: "owner", isOwner: true, rentCents: 18000, cases: [panelCase], carrierStages: { DELIVERY: false, RETURN: false }, rentalStartDate: "2026-11-20" }));
   const retryForm = tree => tree.find(node => node.type === "form" && nodes(node).some(child => child.props.name === "operation" && child.props.value === "retry"));
   const running = settle(booking.id).finally(() => backgroundFinished.resolve());
   await Promise.race([stripeReachedTransfer.promise, running.then(() => assert.fail("Settlement never reached Stripe transfer"))]);

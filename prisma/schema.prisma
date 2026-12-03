@@ -270,7 +270,40 @@ model SettlementOperation {
   @@unique([bookingId, kind])
 }
 
+model StripeDispute {
+  id              String   @id
+  bookingId       String
+  booking         Booking  @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  chargeId        String
+  paymentIntentId String
+  amountCents     Int
+  currency        String
+  reason          String
+  status          String
+  openedAt        DateTime
+  latestEventAt   DateTime
+  closedAt        DateTime?
+  responseDueAt   DateTime?
+  notices         StripeDisputeNotice[]
+
+  @@index([bookingId, status])
+  @@index([latestEventAt])
+}
+
+model StripeDisputeNotice {
+  id          String   @id @default(cuid())
+  disputeId   String
+  dispute     StripeDispute @relation(fields: [disputeId], references: [id], onDelete: Restrict)
+  recipient   String
+  attemptedAt DateTime?
+  sentAt      DateTime?
+  failedAt    DateTime?
+
+  @@unique([disputeId, recipient])
+}
+
 model Booking {
+  stripeDisputes StripeDispute[]
   personalHandoverReminders PersonalHandoverReminder[]
   incidents Incident[]
   rentSettlement Json?

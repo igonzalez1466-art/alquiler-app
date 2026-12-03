@@ -1,3 +1,4 @@
+import { assertRentalDisputeAllowsSettlement } from "@/app/lib/rentalDisputeGuard";
 import { readDepositClaim, claimSettlement } from "@/app/lib/depositClaim";
 import Stripe from "stripe";
 import { Prisma } from "@prisma/client";
@@ -259,6 +260,10 @@ export async function settlementOperation(
     maxNetworkRetries: 0,
   };
 
+  const operationType = params.metadata ? String(params.metadata.type ?? "") : "";
+  if (operationType.startsWith("rental_") || operationType === "renter_cancellation") {
+    await assertRentalDisputeAllowsSettlement(prisma, bookingId);
+  }
   let result: Stripe.Transfer | Stripe.Refund;
 
   try {

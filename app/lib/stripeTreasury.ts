@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type Stripe from "stripe";
+import { stripeDisputeIsOpen } from "@/app/lib/stripeDisputeStatus";
 import { readRenterCancellation } from "@/app/lib/renterCancellationPolicy";
 
 export const treasuryBookingSelect = {
@@ -7,6 +8,7 @@ export const treasuryBookingSelect = {
   rentRefundedCents: true, rentSettlement: true, settlementCompletedAt: true,
   ownerTransferId: true, ownerTransferCents: true, depositCents: true, depositStatus: true,
   renterCancellation: true, settlementLegacyReview: true, settlementDecision: true,
+  stripeDisputes: { select: { id: true, status: true } },
   incidents: { select: { stage: true, status: true, refundCents: true } },
   settlementOperations: { select: { kind: true, status: true, amount: true, params: true, stripeId: true } },
 } satisfies Prisma.BookingSelect;
@@ -16,7 +18,7 @@ type ProviderRows = {
   charges: Pick<Stripe.Charge, "id" | "payment_intent" | "metadata" | "currency" | "status" | "captured" | "amount_captured" | "amount_refunded">[];
   refunds: Pick<Stripe.Refund, "id" | "charge" | "status" | "amount" | "currency">[];
   transfers: Pick<Stripe.Transfer, "id" | "source_transaction" | "metadata" | "amount" | "amount_reversed" | "currency">[];
-  disputes: Pick<Stripe.Dispute, "charge" | "amount" | "currency" | "status" | "balance_transactions">[];
+  disputes: Pick<Stripe.Dispute, "id" | "charge" | "amount" | "currency" | "status" | "balance_transactions">[];
   movements: (Pick<Stripe.BalanceTransaction, "id" | "type" | "source" | "currency" | "net" | "status"> &
     Partial<Pick<Stripe.BalanceTransaction, "amount" | "fee">>)[];
 };
@@ -73,6 +75,7 @@ export function treasurySummary(balance: Balance | null, bookings: Booking[] | n
   if (testBalance && [...testBalance.available, ...testBalance.pending].some(row => row.currency !== "pln" && row.amount !== 0)) issues.add(unknownCurrency);
   const details = {
     held: 0, pendingRefunds: 0, pendingTransfers: 0, disputeExposure: 0,
+    wonDisputePrincipal: 0, lostDisputePrincipal: 0,
     disputedPrincipal: 0, disputeFees: 0, disputePendingNet: 0, disputeAvailableNet: 0,
     unresolved: 0, unresolvedAmount: 0, earnedFees: 0, reserve: 0,
   };
@@ -91,7 +94,7 @@ export function treasurySummary(balance: Balance | null, bookings: Booking[] | n
   }
 
   const pendingRefund = (refund: ProviderRows["refunds"][number]) => refund.status === "pending" || refund.status === "requires_action";
-  const activeDispute = (dispute: ProviderRows["disputes"][number]) => !["won", "lost", "warning_closed"].includes(dispute.status);
+  const activeDispute = (dispute: ProviderRows["disputes"][number]) => stripeDisputeIsOpen(dispute.status);
   const reconciledSources = new Set(chargeBookings.keys());
   const disputeMovementIds = new Set<string>();
   for (const refund of provider.refunds) {
@@ -149,7 +152,16 @@ export function treasurySummary(balance: Balance | null, bookings: Booking[] | n
     const legacy = (hasMoney && ((booking.depositCents ?? 0) > 0 || booking.depositStatus !== "NONE")) ||
       booking.settlementLegacyReview || booking.settlementDecision;
     if (legacy) issues.add(unknownLegacy);
-    if (disputes.some(d => d.status === "lost")) issues.add(unknownMovement);
+    for (const dispute of disputes) {
+      if (dispute.status === "won") details.wonDisputePrincipal += dispute.amount;
+      if (dispute.status === "lost") {
+        details.lostDisputePrincipal += dispute.amount;
+        issues.add(unknownMovement);
+      }
+    }
+    for (const saved of booking.stripeDisputes ?? []) {
+      if (!disputes.some(dispute => dispute.id === saved.id && dispute.status === saved.status)) issues.add(incompleteDispute);
+    }
 
     const remaining = Math.max(0, captured - refunded - transferred);
     if (captured < refunded + transferred) issues.add(operationMismatch);

@@ -78,6 +78,8 @@ export default async function StripeFinancePage({ searchParams }: { searchParams
           ["Transfery oczekujące", treasury.details?.pendingTransfers],
           ["Ekspozycja związana ze sporami i otwartymi zgłoszeniami", treasury.details?.disputeExposure],
           ["Kwota otwartych sporów Stripe", treasury.details?.disputedPrincipal],
+          ["Kwota wygranych sporów Stripe", treasury.details?.wonDisputePrincipal],
+          ["Kwota przegranych sporów Stripe", treasury.details?.lostDisputePrincipal],
           ["Opłaty Stripe związane z otwartymi sporami", treasury.details?.disputeFees],
           ["Ruchy netto otwartych sporów oczekujące na rozliczenie", treasury.details?.disputePendingNet],
           ["Ruchy netto otwartych sporów ujęte w saldzie dostępnym", treasury.details?.disputeAvailableNet],

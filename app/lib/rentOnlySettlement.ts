@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/app/lib/prisma";
 import { readIssue } from "@/app/lib/logisticsIssue";
 import { settlementOperation } from "@/app/lib/settlement";
+import { assertRentalDisputeAllowsSettlement, stripeChargeBlocksRentalSettlement } from "@/app/lib/rentalDisputeGuard";
 import { missingDelivery, rentalAmounts } from "@/app/lib/incidentPolicy";
 
 type RentDecision = { refund: number; payout: number; fee: number; paymentIntent: string; destination: string | null; incidentId: string | null; administratorId?: string };
@@ -15,6 +16,7 @@ export async function settleRentOnlyBooking(bookingId: string) {
     await tx.$queryRaw`SELECT id FROM "Booking" WHERE id = ${bookingId} FOR UPDATE`;
     const b = await tx.booking.findUniqueOrThrow({ where: { id: bookingId }, include: { owner: { select: { stripeAccountId: true } } } });
     if (b.settlementCompletedAt) return null;
+    await assertRentalDisputeAllowsSettlement(tx, bookingId);
     if (b.cancelledAt || b.status === "CANCELLED" || b.paymentStatus !== "PAID" || !b.paymentRef) throw new Error("Rezerwacja nie jest gotowa do rozliczenia.");
     if ((b.depositCents ?? 0) !== 0 || b.depositStatus !== "NONE" || b.depositClaim !== null || b.settlementLegacyReview || b.settlementDecision) throw new Error("Historyczne rozliczenie wymaga osobnej weryfikacji.");
     const incident = await tx.incident.findUnique({ where: { bookingId_stage: { bookingId, stage: "DELIVERY" } } });
@@ -48,7 +50,7 @@ export async function settleRentOnlyBooking(bookingId: string) {
   const b = await prisma.booking.findUniqueOrThrow({ where: { id: bookingId } });
   const charge = typeof pi.latest_charge === "object" ? pi.latest_charge : null;
   if (decision.administratorId && pi.livemode !== false) throw new Error("Wymagana płatność Stripe TEST.");
-  if (pi.status !== "succeeded" || pi.currency !== "pln" || pi.amount !== b.rentAmountCents || pi.metadata.bookingId !== bookingId || !charge || charge.disputed || pi.transfer_data) throw new Error("Płatność wymaga weryfikacji.");
+  if (pi.status !== "succeeded" || pi.currency !== "pln" || pi.amount !== b.rentAmountCents || pi.metadata.bookingId !== bookingId || !charge || pi.transfer_data || await stripeChargeBlocksRentalSettlement(stripe, charge)) throw new Error("Płatność wymaga weryfikacji.");
   if (charge.amount_refunded > 0) {
     const prior = await prisma.settlementOperation.findUnique({ where: { bookingId_kind: { bookingId, kind: "refund" } } });
     if (!prior?.stripeId || prior.amount !== decision.refund || charge.amount_refunded !== decision.refund) throw new Error("Zewnętrzny zwrot wymaga weryfikacji.");
@@ -61,7 +63,7 @@ export async function settleRentOnlyBooking(bookingId: string) {
     if (refund.status !== "succeeded" || refund.amount !== decision.refund) throw new Error("Zwrot oczekuje na potwierdzenie Stripe lub wymaga wyjaśnienia. Wypłata nadal wstrzymana.");
   }
   const refreshedCharge = await stripe.charges.retrieve(charge.id);
-  if (refreshedCharge.disputed || refreshedCharge.amount_refunded !== decision.refund) throw new Error("Dodatkowy zwrot w Stripe wymaga weryfikacji.");
+  if (await stripeChargeBlocksRentalSettlement(stripe, refreshedCharge) || refreshedCharge.amount_refunded !== decision.refund) throw new Error("Dodatkowy zwrot w Stripe wymaga weryfikacji.");
   let transferId: string | null = null;
   if (decision.payout > 0) {
     if (!decision.destination) {

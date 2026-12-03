@@ -23,6 +23,7 @@ const tx = {
     findMany: async ({ where }) => photoRecords.filter(p => p.bookingId === where.bookingId && p.stage === where.stage && p.uploaderId === where.uploaderId),
     createMany: async ({ data }) => { photoRecords.push(...data); return { count: data.length }; },
   },
+  stripeDispute: { findFirst: async () => null },
   settlementOperation: { findFirst: async () => operations.size ? {} : null, findUnique: async ({ where }) => operations.get(where.bookingId_kind.kind) ?? null },
   user: { findUnique: async () => ({ role: 'ADMIN' }), findUniqueOrThrow: async () => ({ stripeAccountId: 'acct' }) },
 };
@@ -44,6 +45,7 @@ function load(file) {
   const source = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
   function req(id) {
     if (id === '@/app/lib/incidentNotification') return { queueIncidentEmail: async (_tx, incident, event, actor, key, detail) => notificationEvents.push({ incident: structuredClone(incident), event, actor, key, detail }), sendPendingIncidentEmails: async () => {} };
+    if (id === '@/app/lib/mailer') return { sendMail: async () => {} };
     if (id === '@/app/lib/auth') return { getSession: async () => user ? { user: { id: user } } : null };
     if (id === '@/app/lib/prisma') return { prisma };
     if (id === '@/app/lib/stagingCancellationCron') return { isIsolatedStaging: () => isolated };

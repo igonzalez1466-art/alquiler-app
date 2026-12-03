@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { prisma } from "@/app/lib/prisma";
 import { sendMail } from "@/app/lib/mailer";
+import { recordStripeDispute } from "@/app/lib/stripeDisputes";
 import { DepositStatus } from "@prisma/client";
 
 export const runtime = "nodejs";
@@ -89,6 +90,10 @@ export async function POST(req: Request) {
   // ==========================================================
 
   try {
+    if (event.type.startsWith("charge.dispute.")) {
+      await recordStripeDispute(stripe, event);
+      return NextResponse.json({ received: true });
+    }
     switch (event.type) {
       // ======================================================
       // PAYMENT SUCCESS

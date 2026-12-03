@@ -16,6 +16,7 @@ function load(file, dependencies = {}) {
 }
 
 const { treasurySummary, readStripeTreasury } = load("app/lib/stripeTreasury.ts", {
+  "@/app/lib/stripeDisputeStatus": load("app/lib/stripeDisputeStatus.ts"),
   "@/app/lib/renterCancellationPolicy": load("app/lib/renterCancellationPolicy.ts"),
 });
 const balance = (amount = 25000) => ({
@@ -162,4 +163,18 @@ test("PAYOUT treasury scanner reads all five inventories and rejects truncated o
   assert.deepEqual(calls, ["charges", "refunds", "transfers", "disputes", "balanceTransactions"]);
   assert.equal(await readStripeTreasury(stripe(Array(1001).fill({ livemode: false }))), null);
   assert.equal(await readStripeTreasury(stripe([{ livemode: true }])), null);
+});
+
+test("INC-44 reports won and lost principal and detects a stale Neon dispute", () => {
+  const dispute = { id: "dp_test", charge: "ch_mock", amount: 10000, currency: "pln", balance_transactions: [] };
+  const b = booking({ stripeDisputes: [{ id: dispute.id, status: "won" }] });
+  const won = treasurySummary(balance(), [b], provider({ disputes: [{ ...dispute, status: "won" }] }));
+  assert.equal(won.details.wonDisputePrincipal, 10000);
+  assert.equal(won.details.disputedPrincipal, 0);
+  assert.equal(won.details.lostDisputePrincipal, 0);
+  const lost = treasurySummary(balance(), [b], provider({ disputes: [{ ...dispute, status: "lost" }] }));
+  assert.equal(lost.details.lostDisputePrincipal, 10000);
+  assert.equal(lost.details.disputedPrincipal, 0);
+  assert.equal(lost.surplus, null);
+  assert.ok(lost.issues.some(issue => issue.includes("Brak pełnych danych")));
 });
