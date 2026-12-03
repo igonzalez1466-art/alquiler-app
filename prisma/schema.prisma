@@ -730,6 +730,7 @@ model Incident {
   reviewAssignedToId String?
   reviewExtendedAt DateTime?
   reviewExtensionReason String?
+  administrativeDecision Json?
   reportedDeliveryDate DateTime? @db.Date
   resolvedAt DateTime?
   resolution String?

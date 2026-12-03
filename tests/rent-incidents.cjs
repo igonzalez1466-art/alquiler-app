@@ -3,6 +3,7 @@ const root = path.resolve(__dirname, '..');
 const ts = require(root + '/node_modules/typescript');
 let notificationEvents = [];
 let photoRecords = [];
+let isolated = false, livePayment = false;
 let b, inc, user, refunds, transfers, refundStatus, refunded, stripeCalls, operations, serial = Promise.resolve();
 const tx = {
   $queryRaw: async () => [],
@@ -13,7 +14,7 @@ const tx = {
   },
   incident: {
     findUnique: async () => inc ? structuredClone(inc) : null,
-    findUniqueOrThrow: async () => { if (!inc) throw Error('No incident'); return structuredClone(inc); },
+    findUniqueOrThrow: async ({ include } = {}) => { if (!inc) throw Error('No incident'); return structuredClone(include ? { ...inc, booking: b } : inc); },
     create: async ({ data }) => { if (inc) throw Error('Duplicate stage'); inc = { id: 'i', acceptedAt: null, refundCents: null, proposedById: null, ...data }; return structuredClone(inc); },
     update: async ({ data }) => { Object.assign(inc, data); return structuredClone(inc); },
   },
@@ -23,7 +24,7 @@ const tx = {
     createMany: async ({ data }) => { photoRecords.push(...data); return { count: data.length }; },
   },
   settlementOperation: { findFirst: async () => operations.size ? {} : null, findUnique: async ({ where }) => operations.get(where.bookingId_kind.kind) ?? null },
-  user: { findUniqueOrThrow: async () => ({ stripeAccountId: 'acct' }) },
+  user: { findUnique: async () => ({ role: 'ADMIN' }), findUniqueOrThrow: async () => ({ stripeAccountId: 'acct' }) },
 };
 const prisma = { ...tx, $transaction: fn => {
   const run = serial.then(async () => { const before = structuredClone({ b, inc, photoRecords, notificationEvents }); try { return await fn(tx); } catch (e) { b = before.b; inc = before.inc; photoRecords = before.photoRecords; notificationEvents = before.notificationEvents; throw e; } });
@@ -31,7 +32,7 @@ const prisma = { ...tx, $transaction: fn => {
 } };
 class Stripe {
   constructor() { stripeCalls++; }
-  paymentIntents = { retrieve: async () => ({ id: 'pi', status: 'succeeded', amount: 18000, currency: 'pln', metadata: { bookingId: 'b' }, latest_charge: { id: 'ch', disputed: false, amount_refunded: refunded } }) };
+  paymentIntents = { retrieve: async () => ({ id: 'pi', livemode: livePayment, status: 'succeeded', amount: 18000, currency: 'pln', metadata: { bookingId: 'b' }, latest_charge: { id: 'ch', disputed: false, amount_refunded: refunded } }) };
   accounts = { retrieve: async () => ({ details_submitted: true, payouts_enabled: true, capabilities: { transfers: 'active' } }) };
   refunds = { retrieve: async () => ({ id: 're', status: refundStatus, amount: inc.refundCents }) };
   charges = { retrieve: async () => ({ id: 'ch', disputed: false, amount_refunded: refunded }) };
@@ -45,6 +46,7 @@ function load(file) {
     if (id === '@/app/lib/incidentNotification') return { queueIncidentEmail: async (_tx, incident, event, actor, key, detail) => notificationEvents.push({ incident: structuredClone(incident), event, actor, key, detail }), sendPendingIncidentEmails: async () => {} };
     if (id === '@/app/lib/auth') return { getSession: async () => user ? { user: { id: user } } : null };
     if (id === '@/app/lib/prisma') return { prisma };
+    if (id === '@/app/lib/stagingCancellationCron') return { isIsolatedStaging: () => isolated };
     if (id === 'stripe') return Stripe;
     if (id === '@prisma/client') return { Prisma: { DbNull: null } };
     if (id === 'next-auth') return { getServerSession: async () => user ? { user: { id: user } } : null };
@@ -61,7 +63,7 @@ function load(file) {
     if (id.startsWith('@/')) return load(id.slice(2) + '.ts');
     throw Error(id);
   }
-  vm.runInNewContext(source, { exports, require: req, Date, console: { error() {} }, process: { env: { STRIPE_SECRET_KEY: 'test' } }, FormData, File });
+  vm.runInNewContext(source, { exports, require: req, Date, console: { error() {} }, process: { env: { STRIPE_SECRET_KEY: 'test', STAGING_INCIDENT_EMAILS: 'owner@hotmail.test,renter@gmail.test' } }, FormData, File });
   cache.set(file, exports); return exports;
 }
 function reset() {
@@ -452,5 +454,93 @@ async function test(name, fn) { reset(); await fn(); checks++; console.log('PASS
     user='stranger';await assert.rejects(actions.incidentAction(form({operation:'record_delivery',reportedDeliveryDate:'2020-01-03'})));
   });
 
+  const adminAction = load('app/admin/incidents/actions.ts').resolveIncidentAdministratively;
+  const day = 86400000;
+  function administrativeCase(days = 1, extended = false) {
+    isolated = true;
+    livePayment = false;
+    user = 'admin';
+    Object.assign(b, { owner: { stripeAccountId: 'acct', email: 'owner@hotmail.test' }, renter: { email: 'renter@gmail.test' } });
+    const start = Date.now() - days * day;
+    inc = { id: 'i', bookingId: 'b', status: 'ESCALATED', stage: 'DELIVERY', reason: 'NOT_RECEIVED', acceptedAt: null, refundCents: null,
+      reviewStartedAt: new Date(start), reviewDueAt: new Date(start + (extended ? 9 : 7) * day), reviewExtendedAt: extended ? new Date(start + 6 * day) : null };
+  }
+  const decision = (kind, refundCents = '') => form({ decision: kind, refundCents, note: 'Verified QA evidence' });
+  await test('admin information and expiry never settle; extension preserves eligibility', async () => {
+    administrativeCase(8, true);
+    await adminAction(decision('REQUEST_INFORMATION'));
+    assert.equal(notificationEvents.at(-1).event, 'admin_information');
+    assert.equal(inc.status, 'ESCALATED');
+    assert.equal(stripeCalls, 0);
+    inc.reviewDueAt = new Date(+inc.reviewDueAt + day);
+    await assert.rejects(adminAction(decision('REFUND_FULL')));
+    assert.equal(stripeCalls, 0);
+    isolated = false;
+  });
+  await test('administrative decisions reject participants, missing receipt and non-staging', async () => {
+    administrativeCase();
+    for (const participant of ['owner', 'renter']) {
+      user = participant;
+      await assert.rejects(adminAction(decision('REFUND_FULL')), /Administrator/);
+    }
+    user = 'admin';
+    await assert.rejects(adminAction(decision('PAY_OWNER')), /odbioru/);
+    await assert.rejects(adminAction(decision('REFUND_PARTIAL', '4000')), /odbioru/);
+    isolated = false;
+    await assert.rejects(adminAction(decision('REFUND_FULL')), /STAGING/);
+    assert.equal(stripeCalls, 0);
+  });
+  await test('overdue full refund requires explicit approval and is recorded once', async () => {
+    administrativeCase(8);
+    await assert.rejects(settle('b'));
+    assert.equal(stripeCalls, 0);
+    await adminAction(decision('REFUND_FULL'));
+    assert.equal(inc.administrativeDecision.deadlineState, 'OVERDUE');
+    assert.equal(inc.administrativeDecision.administratorId, 'admin');
+    assert.equal(inc.acceptedAt, null);
+    assert.equal(inc.status, 'RESOLVED');
+    assert.equal(refunds, 1);
+    assert.equal(transfers, 0);
+    await assert.rejects(adminAction(decision('REFUND_FULL')));
+    await settle('b');
+    assert.equal(refunds, 1);
+    isolated = false;
+  });
+  await test('partial refund and owner settlement require receipt and use test Stripe', async () => {
+    administrativeCase(8, true);
+    inc.reportedDeliveryDate = new Date();
+    livePayment = true;
+    await adminAction(decision('REFUND_PARTIAL', '4000'));
+    assert.equal(refunds + transfers, 0);
+    assert.equal(inc.administrativeDecision.deadlineState, 'WITHIN_DEADLINE');
+    livePayment = false;
+    await settle('b');
+    assert.equal(refunds, 1);
+    assert.equal(transfers, 1);
+    assert.equal(b.rentRefundedCents, 4000);
+    isolated = false;
+  });
+  await test('admin authorizes owner settlement with recorded receipt and no refund', async () => {
+    administrativeCase();
+    inc.reportedDeliveryDate = new Date();
+    await adminAction(decision('PAY_OWNER'));
+    assert.equal(refunds, 0);
+    assert.equal(transfers, 1);
+    assert.equal(inc.administrativeDecision.amounts.payout, b.ownerPayoutCents);
+    isolated = false;
+  });
+  await test('admin return closure leaves rent and deposit fields untouched', async () => {
+    administrativeCase();
+    inc.stage = 'RETURN';
+    b.settlementCompletedAt = new Date();
+    b.ownerTransferId = 'tr_existing';
+    const before = JSON.stringify(b);
+    await adminAction(decision('CLOSE_RETURN'));
+    assert.equal(inc.status, 'RESOLVED');
+    assert.equal(inc.administrativeDecision.amounts, null);
+    assert.equal(JSON.stringify(b), before);
+    assert.equal(stripeCalls, 0);
+    isolated = false;
+  });
   console.log(`${checks} rent/incident checks passed`);
 })().catch(e => { console.error(e); process.exitCode = 1; });

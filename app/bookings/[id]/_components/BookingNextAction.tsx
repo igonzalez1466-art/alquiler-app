@@ -40,7 +40,7 @@ function waitingMessage(booking: TaskBooking, userId: string, cancelledByRenter:
     return null;
   }
   const active = booking.incidents?.find(i => i.status !== "RESOLVED");
-  if (active) return active.status === "AGREEMENT_REACHED" ? "Rozwiązanie zostało zaakceptowane. Czekamy na zakończenie rozliczenia." : `Czekamy na odpowiedź ${canActOnIncident(active, true) ? "właściciela" : "najemcy"} w zgłoszeniu dotyczącym ${active.stage === "DELIVERY" ? "dostawy" : "zwrotu"}.`;
+  if (active) return active.status === "AGREEMENT_REACHED" ? "Czekamy na zakończenie rozliczenia zgłoszenia." : `Czekamy na odpowiedź ${canActOnIncident(active, true) ? "właściciela" : "najemcy"} w zgłoszeniu dotyczącym ${active.stage === "DELIVERY" ? "dostawy" : "zwrotu"}.`;
   if (isBookingDisplayComplete(booking)) return "Zwrot i rozliczenie rezerwacji zostały zakończone.";
   if (claim?.status === "PENDING") return owner ? "Czekamy na odpowiedź najemcy na propozycję potrącenia z kaucji." : "Sprawdź propozycję potrącenia w incydencie.";
   if (claim?.status === "DISPUTED") return "Spór o kaucję oczekuje na decyzję obsługi serwisu.";

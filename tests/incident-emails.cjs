@@ -20,6 +20,22 @@ const {queueIncidentEmail:queue,sendPendingIncidentEmails:send}=load('app/lib/in
 const incident={id:'i',bookingId:'b',stage:'DELIVERY',reason:'NOT_AS_DESCRIBED',status:'AWAITING_OWNER',description:'Opis problemu <script>',resolution:null,refundCents:null,acceptedAt:null};
 let checks=0;async function test(name,fn){rows=new Map();mails=[];failTo=null;sequence=0;env.APP_URL='https://staging.example.test';await fn();checks++;console.log('PASS',name);}
 (async()=>{
+  await test('administrative decisions and information requests notify both parties without claiming consent',async()=>{
+    await queue(tx,incident,'admin_information',null,'admin-information:i','Send evidence');
+    const decided = {...incident,status:'AGREEMENT_REACHED',administrativeDecision:{decision:'REFUND_FULL'},refundCents:18000};
+    await queue(tx,decided,'admin_decision',null,'admin-decision:i','Refund approved');
+    await queue(tx,{...decided,status:'RESOLVED'},'resolved',null,'resolved:i');
+    await send('b');
+    assert.equal(mails.length,6);
+    for(const to of ['owner@example.test','renter@example.test']) {
+      const received=mails.filter(mail=>mail.to===to);
+      assert.equal(received.length,3);
+      assert(received.some(mail=>mail.text.includes('Send evidence')));
+      assert(received.some(mail=>mail.text.includes('Refund approved')));
+      assert(received.every(mail=>!mail.text.includes('Obie strony zaakceptowa')));
+    }
+  });
+
   await test('review extension notifies both parties exactly once',async()=>{
     await queue(tx,incident,'review_extension',null,'review-extension:i','Nowy termin decyzji');
     await queue(tx,incident,'review_extension',null,'review-extension:i','Nowy termin decyzji');

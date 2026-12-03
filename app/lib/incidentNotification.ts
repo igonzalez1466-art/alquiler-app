@@ -4,8 +4,10 @@ import { sendMail } from "@/app/lib/mailer";
 import { beginIncidentReview } from "@/app/lib/incidentReviewDeadline";
 import { canActOnIncident, incidentReasons, missingDelivery } from "@/app/lib/incidentPolicy";
 
-type Event = "cancellation_requested" | "opened" | "proposed" | "rejected" | "accepted" | "evidence" | "photos" | "escalated" | "retry" | "resolved" | "response_reminder" | "response_overdue" | "review_extension";
+type Event = "cancellation_requested" | "opened" | "proposed" | "rejected" | "accepted" | "evidence" | "photos" | "escalated" | "retry" | "resolved" | "response_reminder" | "response_overdue" | "review_extension" | "admin_information" | "admin_decision";
 const titles: Record<Event, string> = {
+  admin_information: "Prośba obsługi o dodatkowe informacje",
+  admin_decision: "Decyzja obsługi w sprawie zgłoszenia",
   review_extension: "Przedłużenie terminu przeglądu zgłoszenia",
   response_reminder: "Przypomnienie o odpowiedzi na zgłoszenie",
   response_overdue: "Zgłoszenie wymaga przeglądu przez obsługę",
@@ -27,23 +29,26 @@ export async function queueIncidentEmail(tx: Prisma.TransactionClient, incident:
   if (event === "accepted" || event === "resolved") {
     await tx.incident.update({ where: { id: incident.id }, data: { responseDueAt: null } });
   }
-  if (event === "resolved" && (!incident.acceptedAt || incident.status !== "RESOLVED")) return;
+  if (event === "resolved" && (!incident.acceptedAt && !incident.administrativeDecision || incident.status !== "RESOLVED")) return;
   const b = await tx.booking.findUniqueOrThrow({ where: { id: incident.bookingId }, include: {
     owner: { select: { id: true, name: true, email: true } }, renter: { select: { id: true, name: true, email: true } }, listing: { select: { title: true } },
   } });
   if (actorId && actorId !== b.ownerId && actorId !== b.renterId) throw new Error("Nieprawidłowy autor powiadomienia.");
-  const automated = event === "response_reminder" || event === "response_overdue" || event === "review_extension";
-  const recipients = event === "review_extension" ? [b.owner, b.renter] : automated ? [canActOnIncident(incident, true) ? b.owner : b.renter] : event === "resolved" ? [b.owner, b.renter] : [actorId === b.ownerId ? b.renter : b.owner];
+  const adminEvent = event === "admin_information" || event === "admin_decision";
+  const automated = adminEvent || event === "response_reminder" || event === "response_overdue" || event === "review_extension";
+  const recipients = adminEvent || event === "review_extension" ? [b.owner, b.renter] : automated ? [canActOnIncident(incident, true) ? b.owner : b.renter] : event === "resolved" ? [b.owner, b.renter] : [actorId === b.ownerId ? b.renter : b.owner];
   const baseUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || process.env.AUTH_URL;
   const actor = automated ? "MojaSzafa" : actorId === b.ownerId ? "Właściciel" : "Najemca";
   for (const recipient of recipients) {
     if (!recipient.email) { console.error("[INCIDENT EMAIL] Missing recipient address", incident.id, recipient.id); continue; }
-    const title = titles[event];
+    const title = event === "resolved" && incident.administrativeDecision ? "Zakończono rozliczenie po decyzji obsługi" : titles[event];
     const fullCancellation = event === "resolved" && incident.stage === "DELIVERY" && (b.rentAmountCents ?? 0) > 0 && incident.refundCents === b.rentAmountCents;
     const returnInstructions = fullCancellation && !missingDelivery(incident) ? recipient.id === b.renterId
       ? "Jeśli masz już przedmiot, jak najszybciej uzgodnij jego zwrot z właścicielem. Na stronie rezerwacji, w sekcji Zwrot, wpisz sposób przekazania lub przewoźnika i numer śledzenia, a następnie oznacz przedmiot jako wysłany / przekazany."
       : "Jeśli najemca otrzymał przedmiot, uzgodnij z nim jak najszybszy zwrot. Po otrzymaniu przedmiotu potwierdź odbiór na stronie rezerwacji." : "";
-    const next = incident.status === "RESOLVED" ? "Sprawa została zakończona. Rozwiązanie zaakceptowały obie strony."
+    const next = event === "admin_information" ? "Dodaj odpowiedź w zgłoszeniu."
+      : incident.administrativeDecision ? incident.status === "RESOLVED" ? "Sprawa została zakończona." : "Decyzja została zapisana. Trwa rozliczenie Stripe."
+      : incident.status === "RESOLVED" ? "Sprawa została zakończona. Rozwiązanie zaakceptowały obie strony."
       : incident.status === "AGREEMENT_REACHED" ? (incident.refundCents ?? 0) > 0
         ? "Obie strony zaakceptowały rozwiązanie. Uzgodniony zwrot pieniędzy jest w trakcie realizacji. To jeszcze nie potwierdzenie wpływu środków na konto; otrzymasz osobne powiadomienie po zakończeniu rozliczenia."
         : "Obie strony zaakceptowały rozwiązanie. Trwa realizacja uzgodnionego rozliczenia."
@@ -51,7 +56,7 @@ export async function queueIncidentEmail(tx: Prisma.TransactionClient, incident:
       : canActOnIncident(incident, recipient.id === b.ownerId) ? "Teraz Twoja kolej. Otwórz zgłoszenie i podejmij działanie."
       : `Czekamy na działanie ${canActOnIncident(incident, true) ? "właściciela" : "najemcy"}. Możesz sprawdzić aktualny stan zgłoszenia.`;
     const refund = incident.stage === "DELIVERY" && incident.refundCents !== null
-      ? `${event === "resolved" ? "Zrealizowany zwrot najmu" : incident.acceptedAt ? "Uzgodniony zwrot najmu" : "Proponowany zwrot najmu"}: ${new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN" }).format(incident.refundCents / 100)}.` : "";
+      ? `${event === "resolved" ? "Zrealizowany zwrot najmu" : incident.administrativeDecision ? "Zwrot zatwierdzony przez obsługę" : incident.acceptedAt ? "Uzgodniony zwrot najmu" : "Proponowany zwrot najmu"}: ${new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN" }).format(incident.refundCents / 100)}.` : "";
     const refundStatus = event === "resolved" && incident.stage === "DELIVERY" && (incident.refundCents ?? 0) > 0 ? "Zwrot został zrealizowany na pierwotną metodę płatności. Termin pojawienia się środków zależy od banku lub operatora płatności." : "";
     const text = [title, `Rezerwacja #${b.bookingNumber ?? b.id}: ${b.listing.title}`,
       `Etap: ${incident.stage === "DELIVERY" ? "Dostawa" : "Zwrot"}. Powód: ${incidentReasons[incident.reason]}.`,
@@ -82,7 +87,7 @@ export async function queueIncidentEmail(tx: Prisma.TransactionClient, incident:
         <p style="margin:8px 0 0;font-size:12px;color:#71717a;">Daty w czasie polskim. Stan opisany w wiadomości odpowiada chwili działania; aktualny stan znajdziesz pod przyciskiem poniżej.</p>
       </div>
       ${incident.resolution || refund ? `<div style="margin:20px 0;padding:18px;border:1px solid #c7d2fe;border-radius:9px;background:#eef2ff;">
-        <p style="margin:0 0 14px;font-size:17px;"><strong>${incident.acceptedAt ? "Uzgodnione rozwiązanie" : "Propozycja rozwiązania"}</strong></p>
+        <p style="margin:0 0 14px;font-size:17px;"><strong>${incident.administrativeDecision ? "Decyzja obsługi" : incident.acceptedAt ? "Uzgodnione rozwiązanie" : "Propozycja rozwiązania"}</strong></p>
         ${incident.resolution ? `<p style="margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere;">${escapeHtml(incident.resolution)}</p>` : ""}
         ${refund ? `<p style="margin:0;"><strong>${escapeHtml(refund)}</strong></p>` : ""}
       </div>` : ""}

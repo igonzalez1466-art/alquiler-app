@@ -5,6 +5,75 @@ import { revalidatePath } from "next/cache";
 import { REVIEW_DAY, beginIncidentReview } from "@/app/lib/incidentReviewDeadline";
 import { queueIncidentEmail, sendPendingIncidentEmails } from "@/app/lib/incidentNotification";
 import { isIsolatedStaging } from "@/app/lib/stagingCancellationCron";
+import { administrativeRentalAmounts, reviewDeadlineState } from "@/app/lib/administrativeIncidentPolicy";
+import { trySettleRentOnlyBooking } from "@/app/lib/rentOnlySettlement";
+
+export async function resolveIncidentAdministratively(data: FormData) {
+  if (!isIsolatedStaging()) throw new Error("Wymagane środowisko STAGING.");
+  const id = (await getSession())?.user?.id;
+  if (!id) throw new Error("Brak dostępu.");
+  const incidentId = String(data.get("incidentId") ?? "");
+  const decision = String(data.get("decision") ?? "");
+  const note = String(data.get("note") ?? "").trim();
+  if (!note || note.length > 2000) throw new Error("Podaj uzasadnienie od 1 do 2000 znaków.");
+  const allowed = (process.env.STAGING_INCIDENT_EMAILS ?? "").split(",").map(email => email.trim().toLowerCase());
+  const { bookingId, settle } = await prisma.$transaction(async tx => {
+    const admin = await tx.user.findUnique({ where: { id }, select: { role: true } });
+    if (admin?.role !== "ADMIN") throw new Error("Brak dostępu.");
+    const initial = await tx.incident.findUniqueOrThrow({ where: { id: incidentId }, select: { bookingId: true } });
+    await tx.$queryRaw`SELECT id FROM "Booking" WHERE id = ${initial.bookingId} FOR UPDATE`;
+    const inc = await tx.incident.findUniqueOrThrow({ where: { id: incidentId }, include: { booking: { include: {
+      owner: { select: { email: true } }, renter: { select: { email: true } },
+    } } } });
+    const b = inc.booking;
+    if (!["OPEN", "AWAITING_OWNER", "AWAITING_RENTER", "ESCALATED"].includes(inc.status) || inc.acceptedAt || inc.administrativeDecision) throw new Error("Sprawa zakończona.");
+    if (![b.owner.email, b.renter.email].every(email => !!email && allowed.includes(email.toLowerCase()))) throw new Error("Wymagane konta QA.");
+    const now = new Date();
+    const deadlineState = reviewDeadlineState(inc, now);
+    if (decision === "REQUEST_INFORMATION") {
+      const evidence = await tx.incidentEvidence.create({ data: { incidentId, uploaderId: id, text: `Obsługa prosi o dodatkowe informacje: ${note}` } });
+      await queueIncidentEmail(tx, inc, "admin_information", null, `admin-information:${evidence.id}`, note);
+      return { bookingId: b.id, settle: false };
+    }
+
+    const settle = inc.stage === "DELIVERY";
+    let amounts = null;
+    if (settle) {
+      if (id === b.ownerId || id === b.renterId) throw new Error("Administrator jest stroną rezerwacji.");
+      if (b.cancelledAt || b.status === "CANCELLED" || b.paymentStatus !== "PAID" || !b.paymentRef ||
+        b.settlementCompletedAt || b.rentSettlement || b.ownerTransferId || b.depositCents !== 0 ||
+        b.depositStatus !== "NONE" || b.depositClaim !== null || b.settlementDecision || b.settlementLegacyReview ||
+        await tx.settlementOperation.findFirst({ where: { bookingId: b.id, kind: { in: ["rent", "refund", "compensation"] } } })) {
+        throw new Error("Rezerwacja wymaga osobnej weryfikacji rozliczenia.");
+      }
+      const receipt = !!inc.reportedDeliveryDate || !!b.deliveryConfirmedAt && b.deliveryConfirmedBy === "RENTER";
+      amounts = administrativeRentalAmounts(decision, String(data.get("refundCents") ?? ""), b, receipt);
+    } else if (decision !== "CLOSE_RETURN") {
+      throw new Error("Zwrot przedmiotu można zamknąć bez zmiany rozliczenia najmu.");
+    }
+
+    const summary = settle
+      ? `Decyzja obsługi. Zwrot najmu: ${amounts!.refund} gr, wypłata właściciela: ${amounts!.payout} gr, prowizja: ${amounts!.fee} gr. ${note}`
+      : `Obsługa zamknęła zgłoszenie dotyczące zwrotu przedmiotu. Rozliczenie najmu pozostaje bez zmian. ${note}`;
+    const updated = await tx.incident.update({ where: { id: incidentId }, data: {
+      administrativeDecision: { decision, administratorId: id, decidedAt: now.toISOString(), note, deadlineState, deadline: inc.reviewDueAt!.toISOString(), amounts },
+      status: settle ? "AGREEMENT_REACHED" : "RESOLVED",
+      resolvedAt: settle ? null : now,
+      responseDueAt: null, reviewAssignedToId: id, proposedById: null, proposedAt: null,
+      refundCents: amounts?.refund ?? null, resolution: summary,
+    } });
+    await tx.incidentEvidence.create({ data: { incidentId, uploaderId: id, text: summary } });
+    if (!settle && b.returnIssue && typeof b.returnIssue === "object" && !Array.isArray(b.returnIssue)) {
+      await tx.booking.update({ where: { id: b.id }, data: { returnIssue: { ...b.returnIssue, resolvedAt: now.toISOString(), resolvedById: id } } });
+    }
+    await queueIncidentEmail(tx, updated, "admin_decision", null, `admin-decision:${incidentId}`, summary);
+    return { bookingId: b.id, settle };
+  });
+  if (settle) await trySettleRentOnlyBooking(bookingId);
+  await sendPendingIncidentEmails(bookingId);
+  revalidatePath("/admin/incidents");
+  revalidatePath(`/account/incidents/${bookingId}`);
+}
 
 export async function extendIncidentReview(data: FormData) {
   const session = await getSession();

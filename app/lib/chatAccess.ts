@@ -6,7 +6,7 @@ import { isPaymentDeadlineExpired } from "@/app/lib/paymentDeadline";
 export const chatBookingSelect = {
   id: true, bookingNumber: true, status: true, createdAt: true, paymentStatus: true, paymentDueAt: true, depositCents: true,
   depositStatus: true, settlementCompletedAt: true, returnStatus: true, returnConfirmationStatus: true,
-  incidents: { select: { stage: true, status: true, acceptedAt: true, refundCents: true, reason: true, reportedDeliveryDate: true } },
+  incidents: { select: { stage: true, status: true, acceptedAt: true, administrativeDecision: true, refundCents: true, reason: true, reportedDeliveryDate: true } },
 } satisfies Prisma.BookingSelect;
 
 type ChatBooking = Prisma.BookingGetPayload<{ select: typeof chatBookingSelect }>;

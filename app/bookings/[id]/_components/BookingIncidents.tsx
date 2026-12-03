@@ -28,6 +28,9 @@ export default async function BookingIncidents({ bookingId, userId }: { bookingI
     canOpenReturn={paid && b.ownerId === userId && received && b.returnIssue === null && !b.incidents.some(i => i.stage === "RETURN")}
     cases={b.incidents.map(i => ({
       ...i,
+      administrativeDecision: undefined,
+      administrativelyDecided: !!i.administrativeDecision,
+      underReview: !!i.reviewStartedAt,
       reportedDeliveryDate: i.reportedDeliveryDate ? rentalCalendarDate(i.reportedDeliveryDate) : null,
       awaitingArrivalAfterCancellation: canRecordArrivalAfterCancellation(b, i),
       returnAfterCancellation: i.stage === "DELIVERY" && returnAfterCancellation,

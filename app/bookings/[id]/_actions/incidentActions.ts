@@ -115,11 +115,11 @@ export async function incidentAction(data: FormData) {
         text: "Właściciel odnotował odbiór przedmiotu. Zgłoszenie pozostaje otwarte, a rozliczenie bez zmian." } });
       return true;
     }
-    if (operation === "retry" && inc.stage === "DELIVERY" && inc.status === "RESOLVED" && inc.acceptedAt && b.settlementCompletedAt) return true;
+    if (operation === "retry" && inc.stage === "DELIVERY" && inc.status === "RESOLVED" && (inc.acceptedAt || inc.administrativeDecision) && b.settlementCompletedAt) return true;
     const missing = missingDelivery(inc);
     const unresolved = !inc.acceptedAt && !["RESOLVED", "AGREEMENT_REACHED"].includes(inc.status);
     const missingRenterAction = missing && unresolved && (operation === "escalate" || userId === b.renterId && ["record_delivery", "request_cancel"].includes(operation));
-    if (operation !== "retry" && !missingRenterAction && !canActOnIncident(inc, userId === b.ownerId)) throw new Error(INCIDENT_WAIT_MESSAGE);
+    if (operation !== "retry" && !(operation === "evidence" && inc.reviewStartedAt && unresolved) && !missingRenterAction && !canActOnIncident(inc, userId === b.ownerId)) throw new Error(INCIDENT_WAIT_MESSAGE);
     if (missing && ["record_delivery", "wait_delivery", "request_cancel", "escalate"].includes(operation) &&
       (!unresolved || b.paymentStatus !== "PAID" || b.status === "CANCELLED" || b.cancelledAt || b.deliveryConfirmedAt ||
        ["CONFIRMED", "AUTO_CONFIRMED"].includes(b.deliveryConfirmationStatus) || b.rentSettlement || b.ownerTransferId || b.settlementCompletedAt)) throw new Error("Nie można zmienić rozliczenia tej dostawy.");
