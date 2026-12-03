@@ -13,10 +13,11 @@ import { incidentAction, openIncidentAction } from "../_actions/incidentActions"
 import { prepareBookingPhoto } from "@/app/lib/prepareBookingPhoto";
 import { canReportMissingDelivery, missingDeliveryReportDay, canRequestMissingDeliveryCancellation, missingDelivery, incidentReasons, reasonsForStage, incidentRequiresPhotos, incidentAllowsPhotos, REQUIRED_INCIDENT_PHOTOS_MESSAGE, canActOnIncident, INCIDENT_WAIT_MESSAGE } from "@/app/lib/incidentPolicy";
 
-type Case = { administrativelyDecided?: boolean; underReview?: boolean; reportedDeliveryDate?: string | null; lateDelivery?: { delayDays: number; totalDays: number; refundCents: number } | null; id: string; stage: "DELIVERY" | "RETURN"; reason: keyof typeof incidentReasons; status: string; description: string; resolution: string | null; refundCents: number | null; proposedById: string | null; createdAt: string; resolvedAt: string | null; acceptedAt?: string | Date | null; evidence: { id: string; text: string; createdAt: string }[] };
+type Case = { carrierRelated?: boolean; carrierClaimNumber?: string | null; administrativelyDecided?: boolean; underReview?: boolean; reportedDeliveryDate?: string | null; lateDelivery?: { delayDays: number; totalDays: number; refundCents: number } | null; id: string; stage: "DELIVERY" | "RETURN"; reason: keyof typeof incidentReasons; status: string; description: string; resolution: string | null; refundCents: number | null; proposedById: string | null; createdAt: string; resolvedAt: string | null; acceptedAt?: string | Date | null; evidence: { id: string; text: string; createdAt: string }[] };
 type ReceiptCase = Case & { awaitingArrivalAfterCancellation?: boolean; returnAfterCancellation?: boolean; canRecordReturnReceipt?: boolean; recordedReturnReceiptAt?: string };
 const statusLabels: Record<string, string> = { OPEN: "Otwarte", AWAITING_OWNER: "Czeka na właściciela", AWAITING_RENTER: "Czeka na najemcę", AGREEMENT_REACHED: "Uzgodnione — rozliczenie w toku", ESCALATED: "Wymaga wyjaśnienia", RESOLVED: "Zakończone" };
-export default function IncidentPanel({ rentalStartDate, bookingId, userId, isOwner, rentCents, canOpenDelivery, canOpenReturn, cases, deliveryPhotos, finance, deliveryDispatched = false }: {
+export default function IncidentPanel({ rentalStartDate, bookingId, userId, isOwner, rentCents, canOpenDelivery, canOpenReturn, cases, deliveryPhotos, finance, carrierStages, deliveryDispatched = false }: {
+  carrierStages: Record<"DELIVERY" | "RETURN", boolean>;
   rentalStartDate: string; deliveryDispatched?: boolean; bookingId: string; userId: string; isOwner: boolean; rentCents: number; canOpenDelivery: boolean; canOpenReturn: boolean; cases: ReceiptCase[]; deliveryPhotos?: ReactNode; finance?: { platformFeeCents: number | null; ownerPayoutCents: number | null; settlementCompleted: boolean };
 }) {
   const router = useRouter();
@@ -48,6 +49,7 @@ export default function IncidentPanel({ rentalStartDate, bookingId, userId, isOw
   const missingReportDay = missingDeliveryReportDay(new Date(rentalStartDate + "T00:00:00Z"));
   const deliveryReasons = reasonsForStage.DELIVERY.filter(reason => deliveryDispatched ? reason !== "NOT_SHIPPED" : reason !== "NOT_RECEIVED");
   const [selectedReasons, setSelectedReasons] = useState({ DELIVERY: deliveryReasons.find(reason => missingReportAllowed || !["NOT_SHIPPED", "NOT_RECEIVED"].includes(reason))!, RETURN: reasonsForStage.RETURN[0] });
+  const [carrierRelated, setCarrierRelated] = useState({ DELIVERY: false, RETURN: false });
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [responseMode, setResponseMode] = useState<Record<string, "reject" | "request_cancel" | undefined>>({});
@@ -152,6 +154,17 @@ export default function IncidentPanel({ rentalStartDate, bookingId, userId, isOw
           <div className="flex flex-wrap gap-2"><ClaimActionButton disabled={pending} className={button + " border-violet-600 bg-violet-600 text-white hover:bg-violet-700"}>{responseMode[c.id] === "reject" ? "Wyślij odrzucenie" : "Wyślij prośbę o anulowanie"}</ClaimActionButton><button type="button" disabled={pending} className={button} onClick={() => setResponseMode(current => ({ ...current, [c.id]: undefined }))}>Wróć</button></div>
         </form>}
       </fieldset>}
+      {carrierStages[c.stage] && c.carrierRelated && <section className="space-y-2 rounded-xl border p-3">
+        <p className="text-sm font-medium">Problem może być związany z przewoźnikiem</p>
+        <form action={d => run(d)} className="space-y-2">
+          <input type="hidden" name="incidentId" value={c.id} />
+          <input type="hidden" name="operation" value="carrier_claim_number" />
+          <label className="block text-sm">Numer reklamacji u przewoźnika
+            <input key={c.carrierClaimNumber ?? ""} name="carrierClaimNumber" defaultValue={c.carrierClaimNumber ?? ""} required maxLength={120} className="block w-full rounded border p-2" />
+          </label>
+          <ClaimActionButton disabled={pending} className={button}>Zapisz numer reklamacji</ClaimActionButton>
+        </form>
+      </section>}
       {c.underReview && unresolved && <form action={d => run(d)} className="space-y-2">
         <input type="hidden" name="incidentId" value={c.id} />
         <input type="hidden" name="operation" value="evidence" />
@@ -170,6 +183,12 @@ export default function IncidentPanel({ rentalStartDate, bookingId, userId, isOw
         {stage === "DELIVERY" && !missingReportAllowed && <p className="text-sm text-amber-900">Brak wysyłki lub odbioru możesz zgłosić od {formatCalendarDate(missingReportDay)}, godz. 00:00 (czas polski).</p>}
         {stage === "DELIVERY" && selectedReasons[stage] === "LATE_DELIVERY" && <label className="block text-sm">Data odbioru przedmiotu (wymagana)<input name="reportedDeliveryDate" type="date" required max={warsawCalendarDate(new Date())} className="mt-1 block rounded-xl border border-slate-300 px-3 py-2.5" /><span className="mt-1 block text-xs text-slate-600">Podaj dzień, w którym rzeczywiście otrzymałeś przedmiot. Właściciel zobaczy datę i sugerowany zwrot za dni opóźnienia.</span></label>}
         <label className="block text-sm">Opis<textarea name="description" required maxLength={2000} className="block w-full rounded-xl border border-slate-300 px-3 py-2.5" /></label>
+        {carrierStages[stage] && <div className="space-y-2">
+          <label className="block text-sm"><input type="checkbox" name="carrierRelated" checked={carrierRelated[stage]} onChange={event => setCarrierRelated(current => ({ ...current, [stage]: event.target.checked }))} /> Problem może być związany z przewoźnikiem</label>
+          {carrierRelated[stage] && <label className="block text-sm">Numer reklamacji u przewoźnika
+            <input name="carrierClaimNumber" maxLength={120} className="block w-full rounded border p-2" />
+          </label>}
+        </div>}
         {incidentAllowsPhotos(stage, selectedReasons[stage]) && <IncidentPhotoPicker key={`${stage}-${selectedReasons[stage]}`} required={incidentRequiresPhotos(stage, selectedReasons[stage])} disabled={pending} />}
         <ClaimActionButton disabled={pending} className={button}>Wyślij zgłoszenie</ClaimActionButton>
       </form>

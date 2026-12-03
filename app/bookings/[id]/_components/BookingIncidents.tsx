@@ -6,6 +6,7 @@ import { prisma } from "@/app/lib/prisma";
 import BookingEvidencePhotos from "./BookingEvidencePhotos";
 import { canUploadBookingEvidence } from "@/app/lib/bookingEvidence";
 import { canViewBookingEvidencePhoto } from "@/app/lib/bookingEvidenceVisibility";
+import { carrierIncidentAvailable } from "@/app/lib/carrierIncident";
 import IncidentPanel from "./IncidentPanel";
 
 export default async function BookingIncidents({ bookingId, userId }: { bookingId: string; userId: string }) {
@@ -23,6 +24,7 @@ export default async function BookingIncidents({ bookingId, userId }: { bookingI
       canUpload={canUploadBookingEvidence(b, "DELIVERY", userId)}
       photos={visiblePhotos.map(photo => ({ id: photo.id, uploaderId: photo.uploaderId, createdAt: photo.createdAt.toISOString() }))} /> : null;
   return <IncidentPanel rentalStartDate={rentalCalendarDate(b.startDate)} key={deliveryDispatchRecorded(b) ? "sent" : "pending"} deliveryDispatched={deliveryDispatchRecorded(b)} deliveryPhotos={deliveryPhotos} bookingId={bookingId} userId={userId} isOwner={b.ownerId === userId} rentCents={b.rentAmountCents ?? b.amountCents ?? 0}
+    carrierStages={{ DELIVERY: carrierIncidentAvailable(b, "DELIVERY"), RETURN: carrierIncidentAvailable(b, "RETURN") }}
     finance={{ platformFeeCents: b.platformFeeCents, ownerPayoutCents: b.ownerPayoutCents, settlementCompleted: !!b.settlementCompletedAt }}
     canOpenDelivery={paid && b.renterId === userId && !received && !b.rentSettlement && !b.ownerTransferId && b.deliveryIssue === null && !b.incidents.some(i => i.stage === "DELIVERY")}
     canOpenReturn={paid && b.ownerId === userId && received && b.returnIssue === null && !b.incidents.some(i => i.stage === "RETURN")}

@@ -11,6 +11,7 @@ import { canReportMissingDelivery, canRequestMissingDeliveryCancellation, canRec
 import { prepareBookingEvidencePhotoFiles } from "@/app/lib/bookingEvidencePhotoFiles";
 import { queueIncidentEmail, sendPendingIncidentEmails } from "@/app/lib/incidentNotification";
 import { trySettleRentOnlyBooking } from "@/app/lib/rentOnlySettlement";
+import { carrierIncidentAvailable, readCarrierClaimNumber } from "@/app/lib/carrierIncident";
 import { canRecordArrivalAfterCancellation } from "@/app/lib/cancelledIncidentReturn";
 
 async function user() {
@@ -59,8 +60,14 @@ export async function openIncidentAction(data: FormData) {
     const lateDelivery = stage === "DELIVERY" && reason === "LATE_DELIVERY"
       ? validateLateDeliveryDate(String(data.get("reportedDeliveryDate") ?? ""), b.startDate, b.endDate, b.rentAmountCents ?? b.amountCents ?? 0) : null;
     const lateDeliveryDetail = lateDelivery ? `Data odbioru podana przez najemcę: ${formatCalendarDate(String(data.get("reportedDeliveryDate")))}. Opóźnienie: ${lateDelivery.delayDays} ${lateDelivery.delayDays === 1 ? "dzień" : "dni"}. Sugerowany zwrot najmu: ${formatIncidentMoney(lateDelivery.refundCents)} (${lateDelivery.delayDays} / ${lateDelivery.totalDays} dni, maksymalnie 100%). Kwota wymaga zgody obu stron.` : "";
+    const carrierRelated = data.get("carrierRelated") === "on";
+    const carrierClaimNumber = readCarrierClaimNumber(data);
+    if ((carrierRelated && !carrierIncidentAvailable(b, stage)) || (carrierClaimNumber && !carrierRelated)) {
+      throw new Error("Dane reklamacji są dostępne tylko dla zgłoszeń dotyczących przewoźnika.");
+    }
     const incident = await tx.incident.create({ data: {
       bookingId, stage, reason, description: text, openedById: userId,
+      carrierRelated, carrierClaimNumber,
       reportedDeliveryDate: lateDelivery?.date ?? null,
       againstUserId: stage === "DELIVERY" ? b.ownerId : b.renterId,
       status: stage === "DELIVERY" ? "AWAITING_OWNER" : "AWAITING_RENTER",
@@ -94,6 +101,15 @@ export async function incidentAction(data: FormData) {
     const b = await tx.booking.findUniqueOrThrow({ where: { id: bookingId } });
     const inc = await tx.incident.findUniqueOrThrow({ where: { id: incidentId } });
     if (inc.bookingId !== bookingId || ![b.ownerId, b.renterId].includes(userId)) throw new Error("Brak dostępu.");
+    if (operation === "carrier_claim_number") {
+      if (!inc.carrierRelated || !carrierIncidentAvailable(b, inc.stage)) throw new Error("Dane reklamacji są niedostępne.");
+      const carrierClaimNumber = readCarrierClaimNumber(data);
+      if (!carrierClaimNumber) throw new Error("Podaj numer reklamacji.");
+      if (inc.carrierClaimNumber !== carrierClaimNumber) {
+        await tx.incident.update({ where: { id: incidentId }, data: { carrierClaimNumber } });
+      }
+      return true;
+    }
     if (operation === "record_arrival_after_cancellation") {
       if (userId !== b.renterId || !canRecordArrivalAfterCancellation(b, inc) || !b.settlementCompletedAt) {
         throw new Error("Nie można zapisać odbioru po anulowaniu tej rezerwacji.");
@@ -212,6 +228,7 @@ export async function incidentAction(data: FormData) {
     await queueIncidentEmail(tx, inc, "retry", userId, `retry:${evidence.id}`);
   });
   if (skipSettlement) {
+    if (operation === "carrier_claim_number") revalidatePath("/admin/incidents");
     refresh(bookingId);
     return;
   }

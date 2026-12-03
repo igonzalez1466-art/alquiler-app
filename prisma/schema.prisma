@@ -731,6 +731,8 @@ model Incident {
   reviewExtendedAt DateTime?
   reviewExtensionReason String?
   administrativeDecision Json?
+  carrierRelated Boolean @default(false)
+  carrierClaimNumber String? @db.VarChar(120)
   reportedDeliveryDate DateTime? @db.Date
   resolvedAt DateTime?
   resolution String?

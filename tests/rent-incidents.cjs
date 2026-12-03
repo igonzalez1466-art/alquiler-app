@@ -454,6 +454,51 @@ async function test(name, fn) { reset(); await fn(); checks++; console.log('PASS
     user='stranger';await assert.rejects(actions.incidentAction(form({operation:'record_delivery',reportedDeliveryDate:'2020-01-03'})));
   });
 
+  await test('carrier claim can be recorded when opening delivery and later by either participant', async () => {
+    Object.assign(b, { carrier: 'InPost', shippingStatus: 'PENDING', startDate: new Date('2020-01-01'), deliveryConfirmedAt: null, deliveryConfirmationStatus: 'NOT_REQUESTED' });
+    await actions.openIncidentAction(form({stage:'DELIVERY', reason:'NOT_SHIPPED', description:'Problem', carrierRelated:'on'}));
+    assert.equal(inc.carrierRelated,true);
+    assert.equal(inc.carrierClaimNumber,null);
+    const status=inc.status, notifications=notificationEvents.length;
+    const update=number=>form({operation:'carrier_claim_number',carrierClaimNumber:number});
+    user='stranger';
+    await assert.rejects(actions.incidentAction(update('BAD')));
+    user='renter';
+    await assert.rejects(actions.incidentAction(update('A'.repeat(121))));
+    await actions.incidentAction(update('  INP-123  '));
+    assert.equal(inc.carrierClaimNumber,'INP-123');
+    user='owner';
+    await actions.incidentAction(update('INP-124'));
+    assert.equal(inc.carrierClaimNumber,'INP-124');
+    assert.equal(inc.status,status);
+    assert.equal(notificationEvents.length,notifications);
+    assert.equal(stripeCalls,0);
+  });
+  await test('return carrier claim uses return method, never personal handover or PIN', async () => {
+    user='owner';
+    Object.assign(b,{carrier:'InPost',returnCarrier:'Odbiór osobisty'});
+    const open=()=>actions.openIncidentAction(form({stage:'RETURN',reason:'OTHER',description:'Problem',carrierRelated:'on',carrierClaimNumber:'RET-11'}));
+    await assert.rejects(open());
+    Object.assign(b,{returnCarrier:'InPost',returnReceiptMethod:'PIN'});
+    await assert.rejects(open());
+    b.returnReceiptMethod=null;
+    await open();
+    assert.equal(inc.carrierClaimNumber,'RET-11');
+    b.returnReceiptMethod='PIN';
+    await assert.rejects(actions.incidentAction(form({operation:'carrier_claim_number',carrierClaimNumber:'RET-12'})));
+    assert.equal(inc.carrierClaimNumber,'RET-11');
+    assert.equal(stripeCalls,0);
+  });
+  await test('claim number requires a marked carrier incident', async () => {
+    user='owner'; b.returnCarrier='InPost';
+    const create={stage:'RETURN',reason:'OTHER',description:'Problem'};
+    await assert.rejects(actions.openIncidentAction(form({...create,carrierClaimNumber:'REF'})));
+    await actions.openIncidentAction(form(create));
+    await assert.rejects(actions.incidentAction(form({operation:'carrier_claim_number',carrierClaimNumber:'REF'})));
+    assert.equal(inc.carrierRelated,false);
+    assert.equal(inc.carrierClaimNumber,null);
+  });
+
   const adminAction = load('app/admin/incidents/actions.ts').resolveIncidentAdministratively;
   const day = 86400000;
   function administrativeCase(days = 1, extended = false) {
