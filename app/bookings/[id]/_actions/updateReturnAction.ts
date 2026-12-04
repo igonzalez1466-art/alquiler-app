@@ -262,7 +262,7 @@ export async function updateReturnAction(formData: FormData) {
   <div style="margin-top:18px; padding:14px; background:#dbeafe; border:1px solid #93c5fd; border-radius:8px; color:#1e3a8a;">
     <strong>Ważne:</strong><br/>
     Potwierdź zwrot dopiero po faktycznym otrzymaniu przedmiotu.<br/>
-    ${cancelledIncidentReturn ? "Potwierdzenie zapisuje odbiór przedmiotu i nie zmienia uzgodnionego zwrotu pieniędzy." : (booking.depositCents ?? 0) > 0 ? "Po potwierdzeniu zwrotu będzie można rozliczyć kaucję." : "Po potwierdzeniu zwrotu będzie można rozliczyć najem."}
+    ${cancelledIncidentReturn ? "Potwierdzenie zapisuje odbiór przedmiotu i nie zmienia uzgodnionego zwrotu pieniędzy." : (booking.depositCents ?? 0) > 0 ? "Po potwierdzeniu zwrotu będzie można rozliczyć kaucję." : "Potwierdzenie odbioru zwrotu nie zmienia wcześniejszego rozliczenia najmu."}
   </div>
 
   ${emailSignature()}

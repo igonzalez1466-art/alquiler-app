@@ -24,6 +24,17 @@ const policy=load('app/lib/cancelledIncidentReturn.ts'),ship=load('app/bookings/
 function reset(){b={id:'b',bookingNumber:1,createdAt:new Date(),status:'CANCELLED',paymentStatus:'REFUNDED',depositCents:0,settlementCompletedAt:new Date(),incidents:[{stage:'DELIVERY',status:'RESOLVED',acceptedAt:new Date(),refundCents:6000}],renterId:'renter',ownerId:'owner',shippingStatus:'SHIPPED',deliveryConfirmationStatus:'DISPUTED',returnStatus:'PENDING',returnConfirmationStatus:'NOT_REQUESTED',returnShippedAt:null,startDate:new Date(),endDate:new Date(),listing:{title:'Item'},owner:{email:'owner@example.test'},renter:{name:'Renter'},rentRefundedCents:6000};user='renter';updates=[];mails=[];}
 function form(){const f=new FormData();f.set('bookingId','b');f.set('returnStatus','SHIPPED');f.set('deliveryMethod','PERSONAL');return f;}
 (async()=>{
+ for (const [depositCents, expected] of [
+  [0, 'Potwierdzenie odbioru zwrotu nie zmienia wcześniejszego rozliczenia najmu.'],
+  [100, 'Po potwierdzeniu zwrotu będzie można rozliczyć kaucję.'],
+ ]) {
+  reset();
+  Object.assign(b,{status:'CONFIRMED',paymentStatus:'PAID',shippingStatus:'DELIVERED',deliveryConfirmationStatus:'CONFIRMED',depositCents,incidents:[]});
+  await ship(form());
+  assert.equal(mails.length,1);
+  assert(mails[0].html.includes(expected));
+  assert(!mails[0].html.includes('Po potwierdzeniu zwrotu będzie można rozliczyć najem.'));
+ }
  reset();assert(policy.canReturnCancelledIncidentBooking(b));assert(matches(b,policy.cancelledIncidentReturnWhere()));
  for(const patch of [{incidents:[]},{paymentStatus:'PAID'},{depositCents:100},{settlementCompletedAt:null},{incidents:[{stage:'DELIVERY',status:'AGREEMENT_REACHED',acceptedAt:new Date(),refundCents:6000}]}]){reset();Object.assign(b,patch);assert(!policy.canReturnCancelledIncidentBooking(b));await assert.rejects(ship(form()));assert.equal(updates.length,0);}
  reset();user='owner';await assert.rejects(ship(form()));user='renter';await ship(form());assert.equal(b.returnStatus,'SHIPPED');assert.equal(b.returnCarrier,'Odbiór osobisty');assert.equal(b.returnConfirmationStatus,'AWAITING_CONFIRMATION');assert.equal(mails.length,1);
