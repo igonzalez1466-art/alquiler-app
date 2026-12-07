@@ -6,6 +6,8 @@ const { test } = require('node:test');
 const ts = require('typescript');
 
 const qaOrigin = 'https://mojaszafa-qa-payout-git-staging-inigos-projects-7b8237e1.vercel.app';
+const stagingOrigin = 'https://stagingmojaszafa.eu';
+const stagingDeployment = 'alquiler-app-staging-bce3336vw-inigos-projects-7b8237e1.vercel.app';
 const stripeUrl = 'https://connect.stripe.com/express/acct_owner/token';
 const unavailable = '/account?payoutError=unavailable#wyplaty';
 const source = fs.readFileSync(path.join(__dirname, '../app/account/connectActions.ts'), 'utf8');
@@ -17,7 +19,8 @@ function setup(options = {}) {
   const {
     userId = 'owner', origin = qaOrigin, isolated = true,
     deployment = 'mojaszafa-qa-payout-bkr0wut3g-inigos-projects-7b8237e1.vercel.app',
-    readKey = 'rk_test_read', expressKey = 'sk_test_express',
+    readKey = 'rk_test_read', expressKey = 'sk_test_express', stagingKey = 'sk_test_staging',
+    stagingPlatform = 'acct_platform', expressPlatform = stagingPlatform,
     account = { id: 'acct_owner', type: 'none', controller: { stripe_dashboard: { type: 'express' } } },
     target = stripeUrl, fail = false,
   } = options;
@@ -25,7 +28,11 @@ function setup(options = {}) {
   class Stripe {
     constructor(key) {
       this.accounts = {
-        retrieve: async id => { calls.push(['retrieve', key, id]); return account; },
+        retrieve: async id => {
+          calls.push(['retrieve', key, id]);
+          if (id) return account;
+          return { id: key === stagingKey ? expressPlatform : stagingPlatform };
+        },
         createLoginLink: async id => {
           calls.push(['createLoginLink', key, id]);
           if (fail) throw new Error('Stripe internal details');
@@ -53,6 +60,7 @@ function setup(options = {}) {
     process: { env: {
       NEXTAUTH_URL: origin, VERCEL_URL: deployment, STRIPE_SECRET_KEY: readKey,
       QA_PAYOUT_STRIPE_EXPRESS_SECRET_KEY: expressKey,
+      STAGING_STRIPE_EXPRESS_SECRET_KEY: stagingKey,
     } },
   });
   const redirectsTo = url => assert.rejects(() => exports.openStripeConnectDashboard('acct_owner'), error => error.url === url);
@@ -101,14 +109,48 @@ test('Express hides provider failures and only redirects to the HTTPS Stripe ori
   await setup({ fail: true }).redirectsTo(unavailable);
   for (const target of ['http://connect.stripe.com/express/token', 'https://connect.stripe.com.evil.test/',
     'https://connect.stripe.com:123/express/token', 'https://evil@connect.stripe.com/express/token',
-    'https://evil.test/', 'invalid']) {
+    'blob:https://connect.stripe.com/token', 'https://evil.test/', 'invalid']) {
     await setup({ target }).redirectsTo(unavailable);
   }
 });
 
-test('Express never generates links outside the QA PAYOUT origin', async () => {
-  for (const origin of ['https://stagingmojaszafa.eu', 'https://mojaszafa.com']) {
-    const { redirectsTo, calls } = setup({ origin, readKey: 'sk_existing' });
+test('STAGING Express uses its own TEST key after matching the two platform accounts', async () => {
+  for (const readKey of ['sk_test_reader', 'rk_test_reader']) {
+    const { redirectsTo, calls } = setup({ origin: stagingOrigin, deployment: stagingDeployment, readKey });
+    await redirectsTo(stripeUrl);
+    assert.deepEqual(calls, [
+      ['retrieve', readKey, 'acct_owner'],
+      ['retrieve', readKey, undefined],
+      ['retrieve', 'sk_test_staging', undefined],
+      ['createLoginLink', 'sk_test_staging', 'acct_owner'],
+    ]);
+  }
+});
+
+test('STAGING Express rejects Connect ownership and platform mismatches before creating links', async () => {
+  for (const options of [
+    { account: { id: 'acct_owner', type: 'express', metadata: { userId: 'other-user' } } },
+    { expressPlatform: 'acct_qa' },
+  ]) {
+    const { redirectsTo, calls } = setup({ origin: stagingOrigin, deployment: stagingDeployment, ...options });
+    await redirectsTo(unavailable);
+    assert.ok(calls.length > 0);
+    assert.ok(calls.every(([method]) => method === 'retrieve'));
+  }
+});
+
+test('Express rejects cross-environment origins and deployments and never falls back to the other secret', async () => {
+  for (const options of [
+    { origin: stagingOrigin },
+    { deployment: stagingDeployment },
+    { origin: 'https://mojaszafa.com', deployment: stagingDeployment },
+    { origin: stagingOrigin, deployment: stagingDeployment, isolated: false },
+    { origin: stagingOrigin, deployment: stagingDeployment, stagingKey: '' },
+    { origin: stagingOrigin, deployment: stagingDeployment, stagingKey: 'sk_live_bad' },
+    { origin: stagingOrigin, deployment: stagingDeployment, readKey: 'sk_live_bad' },
+    { expressKey: '' },
+  ]) {
+    const { redirectsTo, calls } = setup(options);
     await redirectsTo(unavailable);
     assert.deepEqual(calls, []);
   }
