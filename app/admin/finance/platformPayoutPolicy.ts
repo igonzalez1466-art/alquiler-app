@@ -116,10 +116,14 @@ function digest(value: unknown): string {
       ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item)).digest("hex");
 }
 
-export async function platformCommissionReview(db: Pick<Prisma.TransactionClient, "booking">, stripe: Stripe) {
+export async function platformCommissionReview(
+  db: Pick<Prisma.TransactionClient, "booking">,
+  stripe: Stripe,
+  balanceRead = stripe.balance.retrieve(),
+) {
   try {
     const [balance, bookings, provider, payouts] = await Promise.all([
-      stripe.balance.retrieve(),
+      balanceRead,
       db.booking.findMany({ select: treasuryBookingSelect, orderBy: { id: "asc" } }),
       readStripeTreasury(stripe),
       stripe.payouts.list({ limit: 100 }).autoPagingToArray({ limit: limit + 1 }),
@@ -151,10 +155,10 @@ export async function platformCommissionReview(db: Pick<Prisma.TransactionClient
         safety, adjustments: adjustments?.rows ?? null, destination: process.env.STAGING_PAYOUT_DESTINATION_ID ?? null,
       }),
     };
-    return { ...review, evidence, payouts: payouts.slice(0, 25).map(row => ({
+    return { ...review, treasury, evidence, payouts: payouts.slice(0, 25).map(row => ({
       id: row.id, status: row.status, currency: row.currency, amount: row.amount, created: row.created,
     })) };
   } catch {
-    return { excess: null, net: null, maximum: null, issues: [unavailable], evidence: null, payouts: null };
+    return { excess: null, net: null, maximum: null, issues: [unavailable], treasury: null, evidence: null, payouts: null };
   }
 }

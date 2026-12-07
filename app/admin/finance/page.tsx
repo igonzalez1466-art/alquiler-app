@@ -5,9 +5,10 @@ import { prisma } from "@/app/lib/prisma";
 import { notFound, redirect } from "next/navigation";
 import { financeTab, financeCursor, currencyAmount, stripeFinanceRows } from "@/app/lib/stripeFinance";
 import { isIsolatedStaging } from "@/app/lib/stagingCancellationCron";
-import { readStripeTreasury, treasuryBookingSelect, treasurySummary } from "@/app/lib/stripeTreasury";
+import { treasurySummary } from "@/app/lib/stripeTreasury";
 import AdminBankPayouts from "./AdminBankPayouts";
 import PlatformPayouts from "./PlatformPayouts";
+import { platformCommissionReview } from "./platformPayoutPolicy";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 type Params = { tab?: string; days?: string; after?: string; scope?: string; status?: string; page?: string; payout?: string; result?: string };
@@ -44,17 +45,16 @@ export default async function StripeFinancePage({ searchParams }: { searchParams
     {navigation}
     <AdminBankPayouts stripe={stripe} days={days} filters={p} />
   </div>;
-  const [balanceResult, rowsResult, treasuryBookings, treasuryStripe] = await Promise.allSettled([
-    stripe.balance.retrieve(), stripeFinanceRows(stripe, tab, days, cursor),
-    staging ? prisma.booking.findMany({ select: treasuryBookingSelect }) : null,
-    staging ? readStripeTreasury(stripe) : null,
+  const balanceRead = stripe.balance.retrieve();
+  const [balanceResult, rowsResult, reviewResult] = await Promise.allSettled([
+    balanceRead, stripeFinanceRows(stripe, tab, days, cursor),
+    staging ? platformCommissionReview(prisma, stripe, balanceRead) : null,
   ]);
   const balance = balanceResult.status === "fulfilled" && (!staging || balanceResult.value.livemode === false) ? balanceResult.value : null;
   const activity = rowsResult.status === "fulfilled" ? rowsResult.value : null;
-  const treasury = staging ? treasurySummary(balance,
-    treasuryBookings.status === "fulfilled" ? treasuryBookings.value : null,
-    treasuryStripe.status === "fulfilled" ? treasuryStripe.value : null,
-  ) : null;
+  const review = reviewResult.status === "fulfilled" ? reviewResult.value : null;
+  const treasury = staging ? review?.treasury ?? treasurySummary(balance, null, null) : null;
+  const treasuryIssues = review?.issues ?? treasury?.issues ?? [];
   const checkedAt = new Date().toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" });
   const references = activity?.rows.flatMap(r => r.references) ?? [];
   const ids = activity?.rows.flatMap(r => r.bookingId ? [r.bookingId] : []) ?? [];
@@ -85,15 +85,16 @@ export default async function StripeFinancePage({ searchParams }: { searchParams
           ["Ruchy netto otwartych sporów ujęte w saldzie dostępnym", treasury.details?.disputeAvailableNet],
           ["Znana kwota operacji o niepotwierdzonym wyniku", treasury.details?.unresolvedAmount],
           ["Prowizje za zakończone i uzgodnione rozliczenia", treasury.details?.earnedFees],
-          ["Rezerwa bezpieczeństwa", treasury.issues.length ? null : treasury.details?.reserve],
-          ["Szacowana nadwyżka do wypłaty", treasury.surplus],
+          ["Rezerwa na zobowiązania", treasury.issues.length ? null : treasury.details?.reserve],
+          ["Dodatkowa rezerwa bezpieczeństwa", review?.evidence?.safety],
+          ["Szacowana nadwyżka do wypłaty", review?.maximum],
         ] as const).map(([label, amount]) => <div key={label} className="flex justify-between gap-3 border-b pb-1">
           <dt>{label}</dt><dd className="font-medium">{amount == null ? "Nieustalona" : currencyAmount(amount, "pln")}</dd>
         </div>)}
       </dl>
-      {treasury.issues.length > 0 && <div role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+      {treasuryIssues.length > 0 && <div role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
         <p className="font-semibold">Nie można bezpiecznie określić nadwyżki.</p>
-        <ul className="mt-1 list-disc pl-5">{treasury.issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
+        <ul className="mt-1 list-disc pl-5">{treasuryIssues.map(issue => <li key={issue}>{issue}</li>)}</ul>
       </div>}
       <p className="text-xs text-gray-600">Środki z nierozliczonych rezerwacji nie są prowizją MojaSzafa. Zwroty, transfery i spory mogą dotyczyć tych samych środków. Rezerwa nie sumuje pokrywających się kwot. Saldo oczekujące nie zwiększa nadwyżki. Prowizje podano przed opłatami Stripe.</p>
     </section>}

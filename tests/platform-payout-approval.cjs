@@ -10,7 +10,7 @@ function load(file, dependencies = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   new Function("exports", "require", "process", js)(exports, name => dependencies[name] ?? require(name), {
-    env: { STRIPE_SECRET_KEY: "sk_test_mock", STAGING_PAYOUT_DESTINATION_ID: "ba_mock" },
+    env: { STRIPE_SECRET_KEY: "sk_test_mock", STAGING_PAYOUT_DESTINATION_ID: "ba_mock", STAGING_PAYOUT_SAFETY_RESERVE_CENTS: "1500" },
   });
   return exports;
 }
@@ -56,6 +56,51 @@ test("PAYOUT approval conciliates costs and prior paid or returned payouts witho
   assert.equal(policy.verifiedPayouts(provider, [{ ...paid, status: "in_transit" }]), null);
   assert.equal(policy.verifiedPayouts({ ...provider, movements: [...ledger.slice(0, -1), { ...ledger.at(-1), status: "pending" }] }, [failed]), null);
   assert.equal(policy.ledgerFees({ ...provider, movements: ledger.slice(1) }), null);
+});
+
+test("PAYOUT shares the reconciled treasury and 28 PLN ceiling after a paid payout and a returned payout", async () => {
+  const treasuryModule = load("app/lib/stripeTreasury.ts", {
+    "@/app/lib/stripeDisputeStatus": load("app/lib/stripeDisputeStatus.ts"),
+    "@/app/lib/renterCancellationPolicy": { readRenterCancellation: () => null },
+  });
+  const provider = {
+    charges: [{ id: "ch_rent", payment_intent: "pi_rent", metadata: {}, currency: "pln",
+      status: "succeeded", captured: true, amount_captured: 40000, amount_refunded: 0 }],
+    refunds: [],
+    transfers: [{ id: "tr_owner", source_transaction: "ch_rent", metadata: {}, currency: "pln", amount: 34000, amount_reversed: 0 }],
+    disputes: [],
+    movements: [
+      movement("txn_rent", "charge", "ch_rent", 40000, 700),
+      movement("txn_owner", "transfer", "tr_owner", -34000, 0),
+      movement("txn_paid", "payout", "po_paid", -1000, 0),
+      movement("txn_failed", "payout", "po_failed", -1000, 0),
+      movement("txn_return", "payout_failure", "po_failed", 1000, 0),
+    ],
+  };
+  const payouts = [
+    { id: "po_paid", currency: "pln", amount: 1000, livemode: false, status: "paid", balance_transaction: "txn_paid" },
+    { id: "po_failed", currency: "pln", amount: 1000, livemode: false, status: "failed",
+      balance_transaction: "txn_failed", failure_balance_transaction: "txn_return" },
+  ];
+  const booking = {
+    id: "booking", paymentRef: "pi_rent", paymentStatus: "PAID", rentAmountCents: 40000,
+    rentRefundedCents: 0, ownerTransferId: "tr_owner", ownerTransferCents: 34000, depositStatus: "NONE",
+    settlementCompletedAt: new Date(), rentSettlement: { fee: 6000, refund: 0, payout: 34000 },
+    incidents: [], settlementOperations: [],
+  };
+  const { platformCommissionReview } = load("app/admin/finance/platformPayoutPolicy.ts", {
+    "@/app/lib/stripeTreasury": { ...treasuryModule, readStripeTreasury: async () => provider },
+  });
+  const balance = { livemode: false, available: [{ currency: "pln", amount: 4300 }], pending: [] };
+  const stripe = { payouts: { list: () => ({ autoPagingToArray: async () => payouts }) },
+    balance: { retrieve: () => { throw Error("The shared balance read must be reused"); } } };
+  const review = await platformCommissionReview({ booking: { findMany: async () => [booking] } }, stripe, Promise.resolve(balance));
+  assert.deepEqual(review.issues, []);
+  assert.equal(review.treasury.details.reserve, 0);
+  assert.equal(review.treasury.details.earnedFees, 6000);
+  assert.equal(review.evidence.fees, 700);
+  assert.equal(review.evidence.withdrawn, 1000);
+  assert.equal(review.maximum, 2800);
 });
 
 test("PAYOUT applies signed reconciled adjustments once and blocks unclassified or mismatched movements", () => {
