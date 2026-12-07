@@ -1,18 +1,115 @@
-const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('node:assert/strict'),ts=require('typescript');
-const root=path.resolve(__dirname,'..');let current='user1',storedAccount='acct_owner',calls=0,requested,fail=false,target='https://connect.stripe.com/express/test';
-class Stripe {constructor(){this.accounts={createLoginLink:async account=>{calls++;requested=account;if(fail)throw Error('PRIVATE');return {url:target};}};}}
-const exportsObject={};
-vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,'app/account/connectActions.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,{
- exports:exportsObject,URL,process:{env:{STRIPE_SECRET_KEY:'sk_test_fake'}},
- require:id=>id==='stripe'?Stripe:id==='next/navigation'?{redirect:url=>{throw Object.assign(new Error('Redirect'),{redirect:url});}}:id==='@/app/lib/auth'?{getSession:async()=>current?{user:{id:current}}:null}:id==='@/app/lib/prisma'?{prisma:{user:{findUnique:async({where})=>{assert.equal(where.id,current);return storedAccount?{stripeAccountId:storedAccount}:null;}}}}:require(id),
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const ts = require('typescript');
+
+const qaOrigin = 'https://mojaszafa-qa-payout-git-staging-inigos-projects-7b8237e1.vercel.app';
+const stripeUrl = 'https://connect.stripe.com/express/acct_owner/token';
+const unavailable = '/account?payoutError=unavailable#wyplaty';
+const source = fs.readFileSync(path.join(__dirname, '../app/account/connectActions.ts'), 'utf8');
+const { outputText } = ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
 });
-const run=()=>exportsObject.openStripeConnectDashboard();
-const redirected=async(url)=>assert.rejects(run,error=>error.redirect===url);
-(async()=>{
- current=null;await redirected('/login?callbackUrl=/account');assert.equal(calls,0);
- current='user1';storedAccount=null;await redirected('/account#wyplaty');assert.equal(calls,0);
- storedAccount='acct_owner';await redirected(target);assert.equal(calls,1);assert.equal(requested,'acct_owner');
- fail=true;await redirected('/account?payoutError=unavailable#wyplaty');fail=false;
- for(const url of ['http://connect.stripe.com/express','https://connect.stripe.com.evil.test/','https://evil.test/','invalid']){target=url;await redirected('/account?payoutError=unavailable#wyplaty');}
- console.log('PASS payout panel: signed-in owner only, account ID from database, missing account blocked, provider errors handled without details, redirects restricted to Stripe HTTPS. No network or database writes.');
-})().catch(error=>{console.error(error);process.exitCode=1;});
+
+function setup(options = {}) {
+  const {
+    userId = 'owner', origin = qaOrigin, isolated = true,
+    deployment = 'mojaszafa-qa-payout-bkr0wut3g-inigos-projects-7b8237e1.vercel.app',
+    readKey = 'rk_test_read', expressKey = 'sk_test_express',
+    account = { id: 'acct_owner', type: 'none', controller: { stripe_dashboard: { type: 'express' } } },
+    target = stripeUrl, fail = false,
+  } = options;
+  const calls = [];
+  class Stripe {
+    constructor(key) {
+      this.accounts = {
+        retrieve: async id => { calls.push(['retrieve', key, id]); return account; },
+        createLoginLink: async id => {
+          calls.push(['createLoginLink', key, id]);
+          if (fail) throw new Error('Stripe internal details');
+          return { url: target };
+        },
+      };
+    }
+  }
+
+  const exports = {};
+  const deps = {
+    stripe: Stripe,
+    'next/navigation': { redirect(url) { throw Object.assign(new Error('Redirect'), { url }); } },
+    '@/app/lib/auth': { getSession: async () => userId && { user: { id: userId } } },
+    '@/app/lib/prisma': {
+      prisma: { user: { async findUnique({ where }) {
+        assert.equal(where.id, userId);
+        return where.id === 'owner' ? { stripeAccountId: 'acct_owner' } : null;
+      } } },
+    },
+    '@/app/lib/stagingCancellationCron': { isIsolatedStaging: () => isolated },
+  };
+  vm.runInNewContext(outputText, {
+    exports, URL, require: id => deps[id],
+    process: { env: {
+      NEXTAUTH_URL: origin, VERCEL_URL: deployment, STRIPE_SECRET_KEY: readKey,
+      QA_PAYOUT_STRIPE_EXPRESS_SECRET_KEY: expressKey,
+    } },
+  });
+  const redirectsTo = url => assert.rejects(() => exports.openStripeConnectDashboard('acct_owner'), error => error.url === url);
+  return { calls, redirectsTo };
+}
+
+test('QA Express rejects unauthenticated users and callers without their own connected account', async () => {
+  for (const [userId, destination] of [[null, '/login?callbackUrl=/account'], ['other-user', '/account#wyplaty']]) {
+    const { redirectsTo, calls } = setup({ userId });
+    await redirectsTo(destination);
+    assert.deepEqual(calls, []);
+  }
+});
+
+test('QA Express verifies ownership with the restricted key and uses the separate TEST key for the login link', async () => {
+  const { redirectsTo, calls } = setup();
+  await redirectsTo(stripeUrl);
+  assert.deepEqual(calls, [
+    ['retrieve', 'rk_test_read', 'acct_owner'],
+    ['createLoginLink', 'sk_test_express', 'acct_owner'],
+  ]);
+});
+
+test('QA Express refuses inconsistent or non-Express accounts', async () => {
+  for (const account of [
+    { id: 'acct_other', type: 'express' },
+    { id: 'acct_owner', type: 'express', metadata: { userId: 'other-user' } },
+    { id: 'acct_owner', type: 'standard' },
+  ]) {
+    const { redirectsTo, calls } = setup({ account });
+    await redirectsTo(unavailable);
+    assert.deepEqual(calls, [['retrieve', 'rk_test_read', 'acct_owner']]);
+  }
+});
+
+test('QA Express requires isolated staging and the two expected TEST key types', async () => {
+  for (const options of [{ isolated: false }, { deployment: 'unrelated.vercel.app' }, { expressKey: '' }, { expressKey: 'sk_live_bad' },
+    { expressKey: 'rk_test_bad' }, { readKey: 'sk_test_bad' }]) {
+    const { redirectsTo, calls } = setup(options);
+    await redirectsTo(unavailable);
+    assert.deepEqual(calls, []);
+  }
+});
+
+test('Express hides provider failures and only redirects to the HTTPS Stripe origin', async () => {
+  await setup({ fail: true }).redirectsTo(unavailable);
+  for (const target of ['http://connect.stripe.com/express/token', 'https://connect.stripe.com.evil.test/',
+    'https://connect.stripe.com:123/express/token', 'https://evil@connect.stripe.com/express/token',
+    'https://evil.test/', 'invalid']) {
+    await setup({ target }).redirectsTo(unavailable);
+  }
+});
+
+test('Express never generates links outside the QA PAYOUT origin', async () => {
+  for (const origin of ['https://stagingmojaszafa.eu', 'https://mojaszafa.com']) {
+    const { redirectsTo, calls } = setup({ origin, readKey: 'sk_existing' });
+    await redirectsTo(unavailable);
+    assert.deepEqual(calls, []);
+  }
+});
