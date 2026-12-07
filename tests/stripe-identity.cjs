@@ -13,7 +13,7 @@ const cache={};const jsx=(type,props)=>({type,props});let authUser='user1';
 function load(file){if(cache[file])return cache[file];const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,{exports,console:safeConsole,require:id=>id==='stripe'?Stripe:id==='@/app/lib/prisma'?{prisma}:id==='@/app/lib/auth'?{getSession:async()=>authUser?{user:{id:authUser}}:null}:id==='next/cache'?{revalidatePath:()=>{}}:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:id.startsWith('@/')?load(id.slice(2)+'.ts'):require(id),process:{env},Date,URL,Response,Set,Number});return cache[file]=exports;}
 const lib=load('app/lib/identityVerification.ts'),route=load('app/api/stripe/identity/webhook/route.ts'),actions=load('app/account/identityActions.ts'),Badge=load('app/components/IdentityBadge.tsx').default;
 function request(event,signed=true){const body=JSON.stringify(event);return new Request('https://app/api/stripe/identity/webhook',{method:'POST',body,headers:signed?{'stripe-signature':real.webhooks.generateTestHeaderString({payload:body,secret:env.STRIPE_IDENTITY_WEBHOOK_SECRET})}:{}});}
-const event=(type,id='vs_1',live=false)=>({id:'evt_test',object:'event',type,livemode:live,data:{object:{id}}});
+const event=(type,id='vs_1',live=false)=>({id:'evt_test',object:'event',type,livemode:live,data:{object:{id,object:'identity.verification_session',livemode:live}}});
 (async()=>{
  assert.equal(lib.identityConfig().enabled,true);
  env.STRIPE_IDENTITY_MODE='live';assert.equal(lib.identityConfig().enabled,false);env.STRIPE_IDENTITY_MODE='test';
@@ -27,7 +27,8 @@ const event=(type,id='vs_1',live=false)=>({id:'evt_test',object:'event',type,liv
  const acceptedAt=+state.identityVerifiedAt;
  await route.POST(request(event('identity.verification_session.requires_input')));assert.equal(state.identityStatus,'verified');assert.equal(+state.identityVerifiedAt,acceptedAt);
  state.identityStatus='requires_input';await route.POST(request(event('identity.verification_session.verified','vs_other')));assert.equal(state.identityStatus,'requires_input');
- await route.POST(request(event('identity.verification_session.verified','vs_1',true)));assert.equal(state.identityStatus,'requires_input');
+ assert.equal((await route.POST(request(event('identity.verification_session.verified','vs_1',true)))).status,400);assert.equal(state.identityStatus,'requires_input');
+ assert.equal((await route.POST(request({...event('identity.verification_session.verified'),account:'acct_other'}))).status,400);
  sessions.get('vs_1').metadata={userId:'someone_else'};response=await route.POST(request(event('identity.verification_session.verified')));assert.equal(response.status,500);assert.equal(state.identityStatus,'requires_input');
  sessions.get('vs_1').metadata={userId:'user1'};sessions.get('vs_1').options.document.require_matching_selfie=false;response=await route.POST(request(event('identity.verification_session.verified')));assert.equal(response.status,500);
  sessions.get('vs_1').redaction={status:'redacted'};sessions.get('vs_1').metadata={};sessions.get('vs_1').client_reference_id=null;

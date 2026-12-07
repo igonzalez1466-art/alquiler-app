@@ -5,6 +5,8 @@ import { prisma } from "@/app/lib/prisma";
 import { sendMail } from "@/app/lib/mailer";
 import { recordStripeDispute } from "@/app/lib/stripeDisputes";
 import { DepositStatus } from "@prisma/client";
+import { assertStripeEventPlatform, stripeEventMatchesScope, stripeEventMode } from "@/app/lib/stripeEventScope";
+import { recordRentalRefund } from "@/app/lib/stripeRentalRefunds";
 
 export const runtime = "nodejs";
 
@@ -54,6 +56,8 @@ export async function POST(req: Request) {
       status: 500,
     });
   }
+  const mode = stripeEventMode(false);
+  if (!mode) return new NextResponse(null, { status: 404 });
 
   const stripe = new Stripe(secretKey, {
     apiVersion: "2025-09-30.clover",
@@ -85,16 +89,24 @@ export async function POST(req: Request) {
     });
   }
 
+  if (!stripeEventMatchesScope(event, mode.live)) return new NextResponse(null, { status: 400 });
+
   // ==========================================================
   // PROCESS EVENT
   // ==========================================================
 
   try {
+    await assertStripeEventPlatform(stripe, mode);
     if (event.type.startsWith("charge.dispute.")) {
       await recordStripeDispute(stripe, event);
       return NextResponse.json({ received: true });
     }
     switch (event.type) {
+      case "refund.created":
+      case "refund.updated":
+      case "refund.failed":
+        await recordRentalRefund(stripe, event);
+        break;
       // ======================================================
       // PAYMENT SUCCESS
       // ======================================================
@@ -102,6 +114,7 @@ export async function POST(req: Request) {
       case "payment_intent.succeeded": {
         const pi =
           event.data.object as Stripe.PaymentIntent;
+        if (pi.object !== "payment_intent" || pi.livemode !== mode.live) return new NextResponse(null, { status: 400 });
 
         const bookingId =
           pi.metadata?.bookingId;
@@ -199,6 +212,9 @@ export async function POST(req: Request) {
         const depositAmountCents =
           existingBooking.depositCents ??
           stripeDepositAmountCents;
+        if (mode.live && (depositAmountCents !== 0 || stripeDepositAmountCents !== 0)) {
+          throw new Error("LIVE deposit payments are disabled");
+        }
 
         const platformFeeRate =
           existingBooking.platformFeeRate;
@@ -309,6 +325,10 @@ export async function POST(req: Request) {
         const charge = typeof pi.latest_charge === "string"
           ? await stripe.charges.retrieve(pi.latest_charge)
           : pi.latest_charge;
+        if (!charge || charge.livemode !== mode.live ||
+          (typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id) !== pi.id) {
+          throw new Error("Unverified payment charge");
+        }
         const method = charge?.payment_method_details?.type;
         const paymentMethod = method === "card" ? "CARD" : method === "blik" ? "BLIK" : "OTHER";
         const confirmedPayment = await prisma.booking.updateMany({
@@ -749,6 +769,8 @@ export async function POST(req: Request) {
       case "charge.refunded": {
         const charge =
           event.data.object as Stripe.Charge;
+        if (charge.object !== "charge" || charge.livemode !== mode.live) return new NextResponse(null, { status: 400 });
+        if (mode.live) break; // Legacy deposit reconciliation stays TEST-only.
 
         const paymentIntentId =
           typeof charge.payment_intent ===

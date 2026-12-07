@@ -49,6 +49,7 @@ function load(file) {
     if (id === '@/app/lib/auth') return { getSession: async () => user ? { user: { id: user } } : null };
     if (id === '@/app/lib/prisma') return { prisma };
     if (id === '@/app/lib/stagingCancellationCron') return { isIsolatedStaging: () => isolated };
+    if (id === 'node:crypto') return require(id);
     if (id === 'stripe') return Stripe;
     if (id === '@prisma/client') return { Prisma: { DbNull: null } };
     if (id === 'next-auth') return { getServerSession: async () => user ? { user: { id: user } } : null };
@@ -65,7 +66,7 @@ function load(file) {
     if (id.startsWith('@/')) return load(id.slice(2) + '.ts');
     throw Error(id);
   }
-  vm.runInNewContext(source, { exports, require: req, Date, console: { error() {} }, process: { env: { STRIPE_SECRET_KEY: 'test', STAGING_INCIDENT_EMAILS: 'owner@hotmail.test,renter@gmail.test' } }, FormData, File });
+  vm.runInNewContext(source, { exports, require: req, Date, console: { error() {} }, process: { env: { STRIPE_SECRET_KEY: 'sk_test_mock', STAGING_INCIDENT_EMAILS: 'owner@hotmail.test,renter@gmail.test' } }, FormData, File });
   cache.set(file, exports); return exports;
 }
 function reset() {

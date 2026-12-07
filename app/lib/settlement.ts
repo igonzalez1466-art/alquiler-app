@@ -1,4 +1,5 @@
 import { assertRentalDisputeAllowsSettlement } from "@/app/lib/rentalDisputeGuard";
+import { isRentalRefundType, stripeRefundStatus } from "@/app/lib/stripeRefundStatus";
 import { readDepositClaim, claimSettlement } from "@/app/lib/depositClaim";
 import Stripe from "stripe";
 import { Prisma } from "@prisma/client";
@@ -310,16 +311,18 @@ export async function settlementOperation(
 
   // Fuera del catch de Stripe: un fallo al guardar
   // no debe permitir crear un nuevo intento.
+  const rentalRefund = result.object === "refund" && isRentalRefundType(operationType) ? result : null;
   await prisma.settlementOperation.updateMany({
     where: {
       id: op.id,
       attempt: op.attempt,
+      stripeId: null,
     },
     data: {
       stripeId: result.id,
       amount: result.amount,
-      status: "SUCCEEDED",
-      lastErrorCode: null,
+      status: rentalRefund ? stripeRefundStatus(rentalRefund.status) : "SUCCEEDED",
+      lastErrorCode: rentalRefund?.failure_reason ?? null,
     },
   });
 

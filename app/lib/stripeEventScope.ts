@@ -1,0 +1,32 @@
+import { createHash } from "node:crypto";
+import type Stripe from "stripe";
+import { isIsolatedStaging } from "@/app/lib/stagingCancellationCron";
+
+export const stripeAccountIdPattern = /^acct_[A-Za-z0-9]+$/;
+type EventMode = { live: false } | { live: true; platformId: string };
+
+// LIVE configuration is intentionally left unset. A LIVE key alone cannot enable event processing.
+export function stripeEventMode(isolatedTestOnly = true): EventMode | null {
+  const key = process.env.STRIPE_SECRET_KEY ?? "";
+  if (/^(sk|rk)_test_[A-Za-z0-9]+$/.test(key)) {
+    return !isolatedTestOnly || isIsolatedStaging() ? { live: false } : null;
+  }
+  const db = process.env.DATABASE_URL;
+  const platformId = process.env.STRIPE_LIVE_PLATFORM_ACCOUNT_ID;
+  if (process.env.STRIPE_LIVE_EVENTS_ENABLED !== "true" || process.env.VERCEL_ENV !== "production" ||
+    process.env.VERCEL_GIT_COMMIT_REF !== "main" || process.env.APP_URL?.replace(/\/$/, "") !== "https://mojaszafa.com" ||
+    !/^(sk|rk)_live_[A-Za-z0-9]+$/.test(key) || !platformId || !stripeAccountIdPattern.test(platformId) ||
+    !db || createHash("sha256").update(db).digest("hex") !== process.env.STRIPE_LIVE_DATABASE_URL_SHA256) return null;
+  return { live: true, platformId };
+}
+
+export function stripeEventMatchesScope(event: Stripe.Event, live: boolean, connected = false) {
+  return event.livemode === live && event.context === undefined &&
+    (connected ? stripeAccountIdPattern.test(event.account ?? "") : event.account === undefined);
+}
+
+export async function assertStripeEventPlatform(stripe: Stripe, mode: EventMode) {
+  if (mode.live && (await stripe.accounts.retrieve()).id !== mode.platformId) {
+    throw new Error("Unapproved Stripe platform account");
+  }
+}

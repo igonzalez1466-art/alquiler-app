@@ -18,6 +18,7 @@ const original = structuredClone(booking);
 let saved;
 let currentStatus = "needs_response";
 let isolated = true;
+let liveMode = false;
 const notices = [];
 const mail = [];
 const tx = {
@@ -52,10 +53,14 @@ const modules = {
   "@/app/lib/stripeDisputeStatus": load("app/lib/stripeDisputeStatus.ts"),
   "@/app/lib/mailer": { sendMail: async data => mail.push(data) },
 };
+modules["@/app/lib/stripeEventScope"] = {
+  stripeEventMode: () => isolated ? { live: liveMode } : null,
+  stripeEventMatchesScope: load("app/lib/stripeEventScope.ts").stripeEventMatchesScope,
+};
 const charge = { id: "ch_test", livemode: false, payment_intent: "pi_test", metadata: { bookingId: booking.id }, amount_captured: 20000, currency: "pln", disputed: true };
 const dispute = { object: "dispute", livemode: false, id: "dp_test", charge: "ch_test", amount: 20000, currency: "pln", reason: "fraudulent", created: 100, evidence_details: { due_by: 200 } };
 const stripe = { charges: { retrieve: async () => charge }, disputes: {
-  retrieve: async () => ({ ...dispute, status: currentStatus }),
+  retrieve: async () => ({ ...dispute, livemode: liveMode, status: currentStatus }),
   list: async () => ({ has_more: false, data: [{ ...dispute, status: currentStatus }] }),
 } };
 const { recordStripeDispute } = load("app/lib/stripeDisputes.ts", modules);
@@ -98,5 +103,17 @@ const event = (type, created, overrides = {}) => ({ type: "charge.dispute." + ty
   await assert.rejects(assertRentalDisputeAllowsSettlement(prisma, booking.id), /Stripe/);
   assert.equal(mail.length, 1);
   assert.deepEqual(booking, original);
-  console.log("Stripe dispute staging isolation, duplicate delivery, ordering, notifications and settlement gates passed.");
+
+  liveMode = true;
+  saved = undefined;
+  charge.livemode = true;
+  const liveEvent = event("created", 170, { livemode: true, data: { object: { ...dispute, livemode: true } } });
+  await recordStripeDispute(stripe, { ...liveEvent, account: "acct_other" });
+  assert.equal(saved, undefined);
+  await recordStripeDispute(stripe, liveEvent);
+  assert.equal(saved.status, "lost");
+  assert.equal(mail.length, 1);
+  await assert.rejects(assertRentalDisputeAllowsSettlement(prisma, booking.id), /Stripe/);
+  assert.equal(await stripeChargeBlocksRentalSettlement(stripe, charge), true);
+  console.log("Stripe dispute isolation, duplicate delivery, ordering, notifications and settlement gates passed.");
 })().catch(err => { console.error(err); process.exitCode = 1; });

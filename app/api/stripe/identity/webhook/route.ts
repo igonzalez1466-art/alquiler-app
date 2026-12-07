@@ -1,6 +1,7 @@
 import Stripe from "stripe";
 import { prisma } from "@/app/lib/prisma";
 import { identityConfig, identityStripe, syncIdentity } from "@/app/lib/identityVerification";
+import { stripeEventMatchesScope } from "@/app/lib/stripeEventScope";
 export const runtime = "nodejs";
 const events = new Set(["identity.verification_session.verified", "identity.verification_session.requires_input", "identity.verification_session.processing", "identity.verification_session.canceled", "identity.verification_session.redacted"]);
 export async function POST(req: Request) {
@@ -11,8 +12,12 @@ export async function POST(req: Request) {
   let event: Stripe.Event;
   try { event = identityStripe().webhooks.constructEvent(await req.text(), signature, secret); }
   catch { return new Response("Nieprawidłowy podpis.", { status: 400 }); }
-  if (!events.has(event.type) || event.livemode !== identityConfig().live) return Response.json({ received: true });
+  if (!stripeEventMatchesScope(event, identityConfig().live)) return new Response(null, { status: 400 });
+  if (!events.has(event.type)) return Response.json({ received: true });
   const object = event.data.object as Stripe.Identity.VerificationSession;
+  if (object.object !== "identity.verification_session" || object.livemode !== event.livemode) {
+    return new Response(null, { status: 400 });
+  }
   try {
     // Bind by the session recorded by our server, never by untrusted metadata alone.
     const user = await prisma.user.findUnique({ where: { identitySessionId: object.id }, select: { id: true } });

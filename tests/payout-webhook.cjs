@@ -73,13 +73,14 @@ function harness(overrides = {}) {
     return exports;
   }
   const staging = load("app/lib/stagingCancellationCron.ts", {});
+  const eventScope = load("app/lib/stripeEventScope.ts", { "@/app/lib/stagingCancellationCron": staging });
   const route = load("app/api/stripe/payouts/webhook/[scope]/route.ts", {
     "@/app/lib/prisma": { prisma },
-    "@/app/lib/stagingCancellationCron": staging,
+    "@/app/lib/stripeEventScope": eventScope,
     "@/app/lib/platformPayoutLifecycle": load("app/lib/platformPayoutLifecycle.ts", {}),
     stripe: class {
       webhooks = webhook;
-      accounts = { retrieve: async () => ({ id: "acct_platform" }) };
+      accounts = { retrieve: async () => ({ id: state.platformId ?? "acct_platform" }) };
       payouts = { retrieve: async (id, _, options) => {
         state.reads.push([id, options]);
         if (!options) assert.equal(state.platformLocked, true);
@@ -90,9 +91,9 @@ function harness(overrides = {}) {
     },
   });
   function send({ scope = "connect", type = "payout.created", id = "evt_1", payload = payout, account = "acct_owner",
-    secret = scope === "connect" ? connectSecret : platformSecret, live = false, eventCreated = created } = {}) {
+    secret = scope === "connect" ? connectSecret : platformSecret, live = false, eventCreated = created, context } = {}) {
     const body = JSON.stringify({ id, type, created: eventCreated, livemode: live, data: { object: payload },
-      ...(scope === "connect" ? { account } : {}) });
+      ...(scope === "connect" ? { account } : {}), context });
     const signature = webhook.generateTestHeaderString({ payload: body, secret });
     return route.POST(new Request("https://stagingmojaszafa.eu/api/stripe/payouts/webhook/" + scope,
       { method: "POST", body, headers: { "stripe-signature": signature } }), { params: Promise.resolve({ scope }) });
@@ -122,7 +123,7 @@ test("PAYOUT webhook tracks the current Stripe state for all five event types an
 test("PAYOUT webhook rejects bad signatures, cross-scope secrets, live events and unsafe environments", async () => {
   const { send, state } = harness();
   for (const input of [{ secret: "whsec_wrong" }, { secret: platformSecret }, { live: true }, { account: null },
-    { payload: { ...payout, livemode: true } }]) assert.equal((await send(input)).status, 400);
+    { payload: { ...payout, livemode: true } }, { context: "acct_other" }]) assert.equal((await send(input)).status, 400);
   assert.equal(state.transactions, 0);
   for (const env of [{ VERCEL_ENV: "production" }, { VERCEL_GIT_COMMIT_REF: "main" },
     { STAGING_CRON_DATABASE_URL_SHA256: "unexpected" }, { STRIPE_SECRET_KEY: "sk_live_mock" }]) {
@@ -135,6 +136,35 @@ test("PAYOUT webhook rejects bad signatures, cross-scope secrets, live events an
   assert.equal(inactive.state.transactions, 0);
   assert.equal((await send({ type: "payment_intent.succeeded" })).status, 204);
   assert.equal(state.reads.length, 0);
+});
+
+test("PAYOUT LIVE simulation verifies platform and retrieves linked payouts without creating anything", async () => {
+  const db = "postgresql://test.invalid/live-fixture";
+  const env = {
+    VERCEL_ENV: "production", VERCEL_GIT_COMMIT_REF: "main", APP_URL: "https://mojaszafa.com",
+    DATABASE_URL: db, STRIPE_LIVE_DATABASE_URL_SHA256: createHash("sha256").update(db).digest("hex"),
+    STRIPE_LIVE_PLATFORM_ACCOUNT_ID: "acct_platform", STRIPE_SECRET_KEY: "sk_live_mock",
+  };
+  const current = { ...payout, livemode: true, status: "paid", destination: "ba_mock" };
+  const delivery = { live: true, payload: current, type: "payout.paid" };
+  const disabled = harness({ env, current });
+  assert.equal((await disabled.send(delivery)).status, 404);
+  assert.equal(disabled.state.transactions, 0);
+
+  const { send, state } = harness({
+    env: { ...env, STRIPE_LIVE_EVENTS_ENABLED: "true" }, current, platformId: "acct_wrong",
+    request: { id: "request", status: "APPROVED", stripePayoutId: payout.id, stripeAccountId: "acct_platform",
+      stripeDestinationId: "ba_mock", currency: "pln", amount: payout.amount, approvedAt: new Date((created - 10) * 1000) },
+  });
+  assert.equal((await send(delivery)).status, 503);
+  assert.equal(state.transactions, 0);
+  state.platformId = "acct_platform";
+  assert.equal((await send(delivery)).status, 204);
+  assert.equal(state.snapshots.get("acct_owner:po_123").status, "paid");
+  assert.equal(state.request.status, "APPROVED");
+  assert.equal((await send({ ...delivery, scope: "platform", id: "evt_livePlatform" })).status, 204);
+  assert.equal(state.request.status, "COMPLETED");
+  assert.equal(state.transitions.length, 1);
 });
 
 test("PAYOUT webhook deduplicates concurrent deliveries and ignores out-of-order snapshots", async () => {

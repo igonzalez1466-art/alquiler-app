@@ -1,7 +1,7 @@
 import type Stripe from "stripe";
 import { prisma } from "@/app/lib/prisma";
 import { sendMail } from "@/app/lib/mailer";
-import { isIsolatedStaging } from "@/app/lib/stagingCancellationCron";
+import { stripeEventMatchesScope, stripeEventMode } from "@/app/lib/stripeEventScope";
 import { stripeDisputeIsOpen } from "@/app/lib/stripeDisputeStatus";
 
 function objectId(value: string | { id: string } | null) {
@@ -9,14 +9,16 @@ function objectId(value: string | { id: string } | null) {
 }
 
 export async function recordStripeDispute(stripe: Stripe, event: Stripe.Event) {
-  if (!isIsolatedStaging() || event.livemode !== false || event.account || !event.type.startsWith("charge.dispute.")) return;
+  const mode = stripeEventMode();
+  if (!mode || !stripeEventMatchesScope(event, mode.live) || !event.type.startsWith("charge.dispute.")) return;
   const supplied = event.data.object as Stripe.Dispute;
-  if (supplied.object !== "dispute" || supplied.livemode !== false) return;
+  if (supplied.object !== "dispute" || supplied.livemode !== mode.live) throw new Error("Unverified dispute event");
   const chargeId = objectId(supplied.charge);
   if (!chargeId) return;
   const charge = await stripe.charges.retrieve(chargeId);
   const paymentIntentId = objectId(charge.payment_intent);
-  if (charge.livemode !== false || !paymentIntentId) return;
+  if (charge.id !== chargeId || charge.livemode !== mode.live) throw new Error("Unverified dispute charge");
+  if (!paymentIntentId || charge.currency !== "pln") return;
 
   const booking = await prisma.$transaction(async tx => {
     const matches = await tx.booking.findMany({ where: { paymentRef: paymentIntentId }, take: 2, select: { id: true } });
@@ -32,11 +34,13 @@ export async function recordStripeDispute(stripe: Stripe, event: Stripe.Event) {
 
     // Stripe can deliver events out of order. Read the current object under the booking lock.
     const dispute = await stripe.disputes.retrieve(supplied.id);
-    if (dispute.livemode !== false || objectId(dispute.charge) !== chargeId || dispute.currency !== charge.currency) {
+    if (dispute.id !== supplied.id || dispute.livemode !== mode.live || objectId(dispute.charge) !== chargeId ||
+      dispute.currency !== charge.currency || dispute.amount <= 0 || dispute.amount > charge.amount_captured) {
       throw new Error("Stripe dispute does not match the rental charge");
     }
     const existing = await tx.stripeDispute.findUnique({ where: { id: dispute.id } });
-    if (existing && existing.bookingId !== current.id) throw new Error("Stripe dispute booking mismatch");
+    if (existing && (existing.bookingId !== current.id || existing.chargeId !== chargeId ||
+      existing.paymentIntentId !== paymentIntentId)) throw new Error("Stripe dispute booking mismatch");
     const openedAt = new Date(dispute.created * 1000);
     const eventAt = new Date(event.created * 1000);
     const latestEventAt = existing && existing.latestEventAt > eventAt ? existing.latestEventAt : eventAt;
@@ -52,7 +56,7 @@ export async function recordStripeDispute(stripe: Stripe, event: Stripe.Event) {
       create: { id: dispute.id, bookingId: current.id, chargeId, paymentIntentId, ...snapshot },
       update: snapshot,
     });
-    if (!existing) {
+    if (!existing && !mode.live) {
       const admins = await tx.user.findMany({ where: { role: "ADMIN", email: { not: null } }, select: { email: true } });
       const recipients = [...new Set(admins.flatMap(admin => admin.email ? [admin.email.trim().toLowerCase()] : []).filter(Boolean))];
       if (recipients.length) await tx.stripeDisputeNotice.createMany({
@@ -61,7 +65,7 @@ export async function recordStripeDispute(stripe: Stripe, event: Stripe.Event) {
     }
     return current;
   }, { timeout: 15000 });
-  if (!booking) return;
+  if (!booking || mode.live) return;
 
   const notices = await prisma.stripeDisputeNotice.findMany({ where: { disputeId: supplied.id, attemptedAt: null } });
   for (const notice of notices) {

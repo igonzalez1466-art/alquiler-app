@@ -13,8 +13,8 @@ function id(value: string | { id: string } | null) {
   return typeof value === "string" ? value : value?.id;
 }
 
-export function validPlatformPayout(request: PlatformPayoutRequest, accountId: string, payout: Stripe.Payout) {
-  return !!request.approvedAt && accountId === request.stripeAccountId && payout.livemode === false &&
+export function validPlatformPayout(request: PlatformPayoutRequest, accountId: string, payout: Stripe.Payout, live = false) {
+  return !!request.approvedAt && accountId === request.stripeAccountId && payout.livemode === live &&
     payout.type === "bank_account" && !!request.stripeDestinationId && request.stripeDestinationId === id(payout.destination) &&
     request.amount === payout.amount && request.currency === payout.currency && !payout.original_payout &&
     payout.created * 1000 >= request.approvedAt.getTime();
@@ -62,10 +62,10 @@ export async function recordPlatformPayoutTransition(tx: Prisma.TransactionClien
   await tx.platformPayoutTransition.create({ data: { requestId: request.id, from: request.status, to: status, actor, evidence } });
 }
 
-export async function updateLinkedPlatformPayout(tx: Prisma.TransactionClient, stripe: Stripe, accountId: string, payout: Stripe.Payout, eventId: string) {
+export async function updateLinkedPlatformPayout(tx: Prisma.TransactionClient, stripe: Stripe, accountId: string, payout: Stripe.Payout, eventId: string, live = false) {
   const request = await tx.platformPayoutRequest.findUnique({ where: { stripePayoutId: payout.id } });
   if (!request) return;
-  const outcome = validPlatformPayout(request, accountId, payout) ? await platformPayoutOutcome(stripe, payout)
+  const outcome = validPlatformPayout(request, accountId, payout, live) ? await platformPayoutOutcome(stripe, payout)
     : { status: "REVIEW_REQUIRED", evidence: { reason: "payout_mismatch" } };
   await recordPlatformPayoutTransition(tx, request, outcome.status, "STRIPE_WEBHOOK", { ...outcome.evidence, accountId, eventId });
 }
