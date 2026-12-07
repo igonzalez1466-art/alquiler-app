@@ -5,6 +5,7 @@ function load(file){const exports={};const source=ts.transpileModule(fs.readFile
  vm.runInNewContext(source,{exports,Date,URL,Intl,encodeURIComponent,require:id=>{
   if(id==='next/server')return{NextResponse:{json:(body,options={})=>({body,status:options.status??200,headers:options.headers})}};
   if(id==='@/app/lib/auth')return{getSession:async()=>user?{user:{id:user}}:null};
+  if(id==='@prisma/client')return {Prisma:{DbNull:Symbol.for('Prisma.DbNull')}};
   if(id==='@/app/lib/prisma')return{prisma:{booking:{findMany:async q=>{calls.push(q);if(fail)throw Error('Private database error');assert.deepEqual(JSON.stringify(q.where.OR),JSON.stringify([{ownerId:user},{renterId:user}]));return bookings.filter(b=>[b.ownerId,b.renterId].includes(user)&&(!q.where.id||b.id===q.where.id)).slice(0,q.take).map(clone);}}}};
   if(id.startsWith('@/'))return load(id.slice(2)+'.ts');
   if(id.startsWith('./')||id.startsWith('../'))return load(path.join(path.dirname(file),id)+'.ts');

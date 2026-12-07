@@ -1,5 +1,5 @@
 const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('node:assert/strict');
-const root='C:/dev/alquiler-app',ts=require(root+'/node_modules/typescript');
+const root=path.resolve(__dirname,'..'),ts=require('typescript');
 const jsx=(type,props)=>({type,props});
 let trackingResult;
 function load(file){const exports={};function req(id){
@@ -8,6 +8,7 @@ function load(file){const exports={};function req(id){
  if(id==='next/link')return 'Link';
  if(id==='next/cache')return {unstable_cache:fetch=>fetch};
  if(id==='@/app/lib/inpostTracking')return {fetchInpostTracking:async()=>trackingResult};
+ if(id==='@prisma/client')return {Prisma:{DbNull:Symbol.for('Prisma.DbNull')}};
  if(id==='@/app/lib/prisma')return {prisma:new Proxy({}, {get(){throw Error('Unexpected database access');}})};
  if(id.startsWith('@/'))return load(id.slice(2)+'.ts');if(id.startsWith('./'))return load(path.join(path.dirname(file),id+'.ts'));throw Error(id);
 }vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,{exports,require:req,Date,Intl,encodeURIComponent,URLSearchParams});return exports;}
