@@ -1,6 +1,8 @@
 # Paquete del ensayo de corte de Neon
 
-Este directorio reproduce los bytes del ensayo sin editar las migraciones de `prisma/migrations`. El manifiesto declara la migración inicial, los lotes de 8 y 40 entradas, la ruta de cada fuente y sus SHA-256 con los bytes originales y con finales de línea LF. Los seis SQL de `overrides` son los cinco ajustes locales y la versión de abril recuperada de `f65ff33`. Los ajustes se mantienen fuera del descubrimiento normal de Prisma.
+Este directorio reproduce los bytes del ensayo sin editar las migraciones históricas de `prisma/migrations`. El manifiesto declara la migración inicial, los lotes de 8 y 41 entradas, la ruta de cada fuente y sus SHA-256 con los bytes originales y con finales de línea LF. Los seis SQL de `overrides` son los cinco ajustes locales y la versión de abril recuperada de `f65ff33`. Los ajustes se mantienen fuera del descubrimiento normal de Prisma.
+
+El candidato `5ad76ff` añade `20261208140000_private_lister_declaration` como última entrada del segundo lote. Las 48 entradas del ensayo anterior conservan su orden y sus checksums. La huella del esquema Prisma corresponde al candidato actualizado.
 
 ## Verificar desde un checkout limpio
 
@@ -18,6 +20,6 @@ Con los paquetes del lockfile disponibles y PostgreSQL instalado, ejecutar desde
 node ops/neon-cutover/rehearse.cjs 'C:/Program Files/PostgreSQL/18/bin'
 ```
 
-El script crea un clúster descartable en el directorio temporal y escucha solo en loopback. Configura conexiones propias, no lee archivos `.env` ni usa credenciales de Neon. Aplica la inicial, inserta los datos de `fixtures.sql`, ejecuta los dos lotes y contrasta datos, transiciones previstas, checksums del diario y esquema Prisma. La segunda ejecución debe devolver cero pendientes. El script detiene el clúster y deja los registros de fases en el directorio que imprime.
+El script crea un clúster descartable en el directorio temporal y escucha solo en loopback. Configura conexiones propias, no lee archivos `.env` ni usa credenciales de Neon. Aplica la inicial, inserta los datos de `fixtures.sql`, ejecuta los dos lotes y contrasta datos, transiciones previstas, checksums del diario y esquema Prisma. Comprueba que los anuncios sintéticos activo e inactivo conservan los campos anteriores y que las tres columnas de declaración quedan en `NULL` al final de ambos pases. La segunda ejecución debe devolver cero pendientes. El script detiene el clúster y deja los registros de fases en el directorio que imprime.
 
 La auditoría contiene los criterios de parada y el resultado de la restauración de base ya ensayada en Neon. El ensayo local de este paquete comprueba la migración y el esquema. La restauración de la base ya está documentada y el tiempo de recuperación del servicio completo sigue sin medirse. [Auditoría del ensayo](../../docs/neon-prod-ensayo-y-corte.md)

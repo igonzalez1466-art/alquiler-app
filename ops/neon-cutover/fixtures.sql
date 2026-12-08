@@ -2,8 +2,9 @@ INSERT INTO "User" (id, name, email, "emailVerified") VALUES
   ('owner', 'Evidence Owner', 'owner@example.test', true),
   ('renter', 'Evidence Renter', 'renter@example.test', false);
 
-INSERT INTO "Listing" (id, title, "pricePerDay", "userId") VALUES
-  ('listing', 'Evidence Listing', 120, 'owner');
+INSERT INTO "Listing" (id, title, description, "pricePerDay", "userId", available, city) VALUES
+  ('listing', 'Evidence Listing', 'Synthetic active listing', 120, 'owner', true, 'Warszawa'),
+  ('listing-disabled', 'Disabled Evidence Listing', 'Synthetic inactive listing', 65, 'owner', false, 'Kraków');
 
 INSERT INTO "Image" (id, url, "listingId") VALUES
   ('image', 'https://example.test/fixture.png', 'listing');

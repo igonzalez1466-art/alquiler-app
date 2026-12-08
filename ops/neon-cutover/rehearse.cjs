@@ -25,7 +25,8 @@ function exactBytes(entry, bytes) {
 }
 
 function verifyPackage() {
-  assert.deepEqual(manifest.batches.map(batch => batch.length), [8, 40]);
+  assert.deepEqual(manifest.batches.map(batch => batch.length), [8, 41]);
+  assert.equal(manifest.batches[1].at(-1).name, "20261208140000_private_lister_declaration");
   const entries = [...manifest.baseline, ...manifest.batches.flat()];
   const names = entries.map(entry => entry.name);
   assert.deepEqual(names, [...new Set(names)].sort());
@@ -117,12 +118,26 @@ async function rehearse(files, pgBin) {
     (SELECT json_agg(json_build_array(id,"conversationId","senderId",text) ORDER BY id) FROM "Message"),
     (SELECT json_agg(json_build_array(id,"listingId","renterId","startDate","endDate","amountCents") ORDER BY id) FROM "Booking"),
     (SELECT json_agg(json_build_array(id,"bookingId","reviewerId","revieweeId",rating,comment) ORDER BY id) FROM "Review"))`;
+  const listings = `SELECT jsonb_agg(to_jsonb(l) ORDER BY id) FROM "Listing" l`;
+  function checkListings(before, phase) {
+    const after = JSON.parse(query(phase, listings));
+    assert.deepEqual(after.map(row => row.id), before.map(row => row.id));
+    for (const [index, original] of before.entries()) {
+      const current = after[index];
+      assert.deepEqual(Object.fromEntries(Object.keys(original).map(key => [key, current[key]])), original);
+      assert.equal(current.privateListerDeclaredAt, null);
+      assert.equal(current.privateListerDeclaredById, null);
+      assert.equal(current.privateListerDeclarationVersion, null);
+    }
+  }
 
   console.log("Evidence directory:", temp);
   try {
     pg("init", "initdb", ["-D", pgData, "-U", "rehearsal", "--auth=trust", "--locale=C", "--encoding=UTF8", "--no-sync"]);
     pg("start", "pg_ctl", ["start", "-D", pgData, "-l", pgLog, "-w", "-o", "-h 127.0.0.1 -p " + port]);
     pg("create-synthetic-db", "createdb", ["-h", "127.0.0.1", "-p", String(port), "-U", "rehearsal", database]);
+    assert.equal(query("identity", "SELECT current_database() || ':' || host(inet_server_addr()) || ':' || inet_server_port()"),
+      `${database}:127.0.0.1:${port}`);
     const baseline = manifest.baseline;
     const first = [...baseline, ...manifest.batches[0]];
     const all = [...first, ...manifest.batches[1]];
@@ -133,6 +148,8 @@ async function rehearse(files, pgBin) {
     journal(baseline, "baseline-journal");
     psql("insert-fixtures", ["-f", path.join(__dirname, "fixtures.sql")]);
     const before = query("fixtures-before", snapshot);
+    const listingsBefore = JSON.parse(query("listings-before", listings));
+    assert.deepEqual(listingsBefore.map(row => [row.id, row.available]), [["listing", true], ["listing-disabled", false]]);
     assert.match(before, /Preserve this synthetic message/);
     prisma("batch-1", ["migrate", "deploy", "--schema", firstSchema]);
     journal(first, "batch-1-journal");
@@ -142,6 +159,7 @@ async function rehearse(files, pgBin) {
     assert.deepEqual(JSON.parse(query("fixtures-after-batch-1", snapshot)), JSON.parse(before));
     prisma("batch-2", ["migrate", "deploy", "--schema", fullSchema]);
     journal(all, "full-journal");
+    checkListings(listingsBefore, "listings-after-batch-2");
     assert.deepEqual(JSON.parse(query("fixtures-after-batch-2", snapshot)), JSON.parse(before));
     assert.deepEqual(JSON.parse(query("bookings-after-batch-2", bookings)), expectedBookings);
     const emails = query("email-conversion", `SELECT json_agg(json_build_array(id, "emailVerified" IS NOT NULL) ORDER BY id) FROM "User"`);
@@ -151,7 +169,8 @@ async function rehearse(files, pgBin) {
     const second = prisma("second-pass", ["migrate", "deploy", "--schema", fullSchema]);
     assert.match(second, /No pending migrations to apply/);
     journal(all, "second-pass-journal");
-    console.log("PASS: 8 + 40 applied, all journal SHA-256 verified, synthetic data preserved, empty schema diff, zero pending.");
+    checkListings(listingsBefore, "listings-after-second-pass");
+    console.log("PASS: 8 + 41 applied, all journal SHA-256 verified, synthetic listings preserved without declarations, empty schema diff, zero pending.");
   } finally {
     if (fs.existsSync(path.join(pgData, "postmaster.pid"))) {
       pg("stop", "pg_ctl", ["stop", "-D", pgData, "-m", "fast", "-w"]);
@@ -162,7 +181,7 @@ async function rehearse(files, pgBin) {
 (async () => {
   const files = verifyPackage();
   if (process.argv[2] === "--verify") {
-    console.log("PASS: baseline + 48 exact SHA-256, with LF and CRLF checkouts simulated.");
+    console.log("PASS: baseline + 49 exact SHA-256, with LF and CRLF checkouts simulated.");
     return;
   }
   assert.ok(path.isAbsolute(process.argv[2] ?? ""), "Pass the absolute path to the local PostgreSQL bin directory, or --verify.");
