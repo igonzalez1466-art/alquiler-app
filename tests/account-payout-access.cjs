@@ -3,6 +3,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { createHash } = require('node:crypto');
 const ts = require('typescript');
 
 const qaOrigin = 'https://mojaszafa-qa-payout-git-staging-inigos-projects-7b8237e1.vercel.app';
@@ -14,6 +15,8 @@ const source = fs.readFileSync(path.join(__dirname, '../app/account/connectActio
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
 });
+const scopeSource = fs.readFileSync(path.join(__dirname, '../app/lib/stripeEventScope.ts'), 'utf8');
+const scopeScript = ts.transpileModule(scopeSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 
 function setup(options = {}) {
   const {
@@ -22,16 +25,17 @@ function setup(options = {}) {
     readKey = 'rk_test_read', expressKey = 'sk_test_express', stagingKey = 'sk_test_staging',
     stagingPlatform = 'acct_platform', expressPlatform = stagingPlatform,
     account = { id: 'acct_owner', type: 'none', controller: { stripe_dashboard: { type: 'express' } } },
-    target = stripeUrl, fail = false,
+    target = stripeUrl, fail = false, liveBalance = true, env = {},
   } = options;
   const calls = [];
+  const usersQueried = [];
   class Stripe {
     constructor(key) {
       this.accounts = {
         retrieve: async id => {
           calls.push(['retrieve', key, id]);
           if (id) return account;
-          return { id: key === stagingKey ? expressPlatform : stagingPlatform };
+          return { id: key === stagingKey || key === env.STRIPE_LIVE_EXPRESS_SECRET_KEY ? expressPlatform : stagingPlatform };
         },
         createLoginLink: async id => {
           calls.push(['createLoginLink', key, id]);
@@ -39,6 +43,10 @@ function setup(options = {}) {
           return { url: target };
         },
       };
+      this.balance = { retrieve: async (_, { stripeAccount }) => {
+        calls.push(['balance', key, stripeAccount]);
+        return { livemode: liveBalance };
+      } };
     }
   }
 
@@ -50,21 +58,27 @@ function setup(options = {}) {
     '@/app/lib/prisma': {
       prisma: { user: { async findUnique({ where }) {
         assert.equal(where.id, userId);
+        usersQueried.push(where.id);
         return where.id === 'owner' ? { stripeAccountId: 'acct_owner' } : null;
       } } },
     },
     '@/app/lib/stagingCancellationCron': { isIsolatedStaging: () => isolated },
   };
+  const process = { env: {
+    NEXTAUTH_URL: origin, VERCEL_URL: deployment, STRIPE_SECRET_KEY: readKey,
+    QA_PAYOUT_STRIPE_EXPRESS_SECRET_KEY: expressKey,
+    STAGING_STRIPE_EXPRESS_SECRET_KEY: stagingKey, ...env,
+  } };
+  const scope = {};
+  vm.runInNewContext(scopeScript, { exports: scope, require: id => id === 'node:crypto' ? require(id) : deps[id], process });
+  deps['@/app/lib/stripeEventScope'] = scope;
+  const logs = [];
   vm.runInNewContext(outputText, {
-    exports, URL, require: id => deps[id],
-    process: { env: {
-      NEXTAUTH_URL: origin, VERCEL_URL: deployment, STRIPE_SECRET_KEY: readKey,
-      QA_PAYOUT_STRIPE_EXPRESS_SECRET_KEY: expressKey,
-      STAGING_STRIPE_EXPRESS_SECRET_KEY: stagingKey,
-    } },
+    exports, URL, require: id => deps[id], process,
+    console: Object.fromEntries(['log', 'info', 'warn', 'error'].map(method => [method, (...args) => logs.push(args)])),
   });
   const redirectsTo = url => assert.rejects(() => exports.openStripeConnectDashboard('acct_owner'), error => error.url === url);
-  return { calls, redirectsTo };
+  return { calls, redirectsTo, usersQueried, logs };
 }
 
 test('QA Express rejects unauthenticated users and callers without their own connected account', async () => {
@@ -153,5 +167,94 @@ test('Express rejects cross-environment origins and deployments and never falls 
     const { redirectsTo, calls } = setup(options);
     await redirectsTo(unavailable);
     assert.deepEqual(calls, []);
+  }
+});
+
+function liveSetup(options = {}) {
+  const db = 'postgresql://test.invalid/isolated-live-fixture';
+  return setup({
+    origin: 'https://mojaszafa.com', deployment: stagingDeployment,
+    account: { id: 'acct_owner', type: 'express', metadata: { userId: 'owner' } },
+    ...options,
+    env: {
+      VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_REF: 'main', APP_URL: 'https://mojaszafa.com',
+      DATABASE_URL: db, STRIPE_LIVE_DATABASE_URL_SHA256: createHash('sha256').update(db).digest('hex'),
+      STRIPE_LIVE_PLATFORM_ACCOUNT_ID: 'acct_platform', STRIPE_LIVE_EXPRESS_ENABLED: 'true',
+      STRIPE_LIVE_EXPRESS_READ_KEY: 'rk_live_reader', STRIPE_LIVE_EXPRESS_SECRET_KEY: 'sk_live_express',
+      ...options.env,
+    },
+  });
+}
+
+test('LIVE Express only opens for the linked owner using the scoped LIVE reader and dedicated link key', async () => {
+  const { redirectsTo, calls, usersQueried, logs } = liveSetup();
+  await redirectsTo(stripeUrl);
+  assert.deepEqual(usersQueried, ['owner']);
+  assert.deepEqual(calls, [
+    ['retrieve', 'rk_live_reader', 'acct_owner'],
+    ['retrieve', 'rk_live_reader', undefined],
+    ['retrieve', 'sk_live_express', undefined],
+    ['balance', 'rk_live_reader', 'acct_owner'],
+    ['createLoginLink', 'sk_live_express', 'acct_owner'],
+  ]);
+  assert.deepEqual(logs, []);
+});
+
+test('LIVE Express rejects missing sessions and missing, mismatched, or non-Express accounts', async () => {
+  for (const [options, expected, users] of [
+    [{ userId: null }, '/login?callbackUrl=/account', []],
+    [{ userId: 'stranger' }, '/account#wyplaty', ['stranger']],
+    [{ account: { id: 'acct_other', type: 'express', metadata: { userId: 'owner' } } }, unavailable, ['owner']],
+    [{ account: { id: 'acct_owner', type: 'express', metadata: { userId: 'stranger' } } }, unavailable, ['owner']],
+    [{ account: { id: 'acct_owner', type: 'express' } }, unavailable, ['owner']],
+    [{ account: { id: 'acct_owner', type: 'standard', metadata: { userId: 'owner' } } }, unavailable, ['owner']],
+  ]) {
+    const { redirectsTo, calls, usersQueried } = liveSetup(options);
+    await redirectsTo(expected);
+    assert.deepEqual(usersQueried, users);
+    assert.ok(!calls.some(([method]) => method === 'createLoginLink'));
+  }
+});
+
+test('LIVE Express fails closed before touching Neon or Stripe unless deployment, database, mode and keys are approved', async () => {
+  for (const options of [
+    { env: { STRIPE_LIVE_EXPRESS_ENABLED: undefined, STRIPE_LIVE_EVENTS_ENABLED: 'true' } },
+    { env: { VERCEL_ENV: 'preview' } }, { env: { VERCEL_GIT_COMMIT_REF: 'staging' } },
+    { env: { APP_URL: stagingOrigin } }, { origin: stagingOrigin, isolated: false },
+    { deployment: 'unrelated.vercel.app' },
+    { env: { DATABASE_URL: 'postgresql://test.invalid/other' } },
+    { env: { STRIPE_LIVE_DATABASE_URL_SHA256: undefined } },
+    { env: { STRIPE_LIVE_PLATFORM_ACCOUNT_ID: undefined } },
+    { env: { STRIPE_LIVE_EXPRESS_READ_KEY: 'rk_test_wrong' } },
+    { env: { STRIPE_LIVE_EXPRESS_READ_KEY: 'sk_live_overprivileged' } },
+    { env: { STRIPE_LIVE_EXPRESS_SECRET_KEY: 'sk_test_wrong' } },
+    { env: { STRIPE_LIVE_EXPRESS_SECRET_KEY: undefined } },
+  ]) {
+    const { redirectsTo, calls, usersQueried } = liveSetup(options);
+    await redirectsTo(unavailable);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(usersQueried, []);
+  }
+});
+
+test('LIVE Express rejects platform mismatches and a TEST balance even with LIVE-shaped keys', async () => {
+  for (const options of [
+    { expressPlatform: 'acct_wrong' }, { stagingPlatform: 'acct_wrong' },
+    { stagingPlatform: 'acct_owner', env: { STRIPE_LIVE_PLATFORM_ACCOUNT_ID: 'acct_owner' } },
+    { liveBalance: false }, { liveBalance: null },
+  ]) {
+    const { redirectsTo, calls } = liveSetup(options);
+    await redirectsTo(unavailable);
+    assert.ok(!calls.some(([method]) => method === 'createLoginLink'));
+  }
+});
+
+test('LIVE Express never redirects to an invalid destination or logs the link', async () => {
+  for (const target of ['http://connect.stripe.com/token', 'https://connect.stripe.com.evil.test/token',
+    'https://evil@connect.stripe.com/token', 'https://connect.stripe.com:123/token', 'https://evil.test/token']) {
+    const { redirectsTo, calls, logs } = liveSetup({ target });
+    await redirectsTo(unavailable);
+    assert.equal(calls.at(-1)[0], 'createLoginLink');
+    assert.deepEqual(logs, []);
   }
 });

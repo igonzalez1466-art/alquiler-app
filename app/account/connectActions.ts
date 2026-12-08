@@ -5,11 +5,34 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { isIsolatedStaging } from "@/app/lib/stagingCancellationCron";
+import { approvedStripeLivePlatform, stripeAccountIdPattern } from "@/app/lib/stripeEventScope";
 
 const qaPayoutOrigin = "https://mojaszafa-qa-payout-git-staging-inigos-projects-7b8237e1.vercel.app";
 const qaPayoutDeployment = /^mojaszafa-qa-payout-[a-z0-9]+-inigos-projects-7b8237e1\.vercel\.app$/;
 const stagingOrigin = "https://stagingmojaszafa.eu";
-const stagingDeployment = /^alquiler-app-staging-[a-z0-9]+-inigos-projects-7b8237e1\.vercel\.app$/;
+const canonicalDeployment = /^alquiler-app-staging-[a-z0-9]+-inigos-projects-7b8237e1\.vercel\.app$/;
+
+function expressConfig() {
+  const origin = process.env.NEXTAUTH_URL;
+  const deployment = process.env.VERCEL_URL ?? "";
+  if (origin === "https://mojaszafa.com" && canonicalDeployment.test(deployment)) {
+    if (process.env.STRIPE_LIVE_EXPRESS_ENABLED !== "true") return null;
+    const platformId = approvedStripeLivePlatform();
+    const readKey = process.env.STRIPE_LIVE_EXPRESS_READ_KEY ?? "";
+    const expressKey = process.env.STRIPE_LIVE_EXPRESS_SECRET_KEY ?? "";
+    if (!platformId || !/^rk_live_[A-Za-z0-9]+$/.test(readKey) || !/^sk_live_[A-Za-z0-9]+$/.test(expressKey)) return null;
+    return { live: true, readKey, expressKey, verifyPlatform: true, platformId } as const;
+  }
+
+  const qaPayout = origin === qaPayoutOrigin && qaPayoutDeployment.test(deployment);
+  const generalStaging = origin === stagingOrigin && canonicalDeployment.test(deployment);
+  if ((!qaPayout && !generalStaging) || !isIsolatedStaging()) return null;
+  const readKey = process.env.STRIPE_SECRET_KEY ?? "";
+  const expressKey = (qaPayout ? process.env.QA_PAYOUT_STRIPE_EXPRESS_SECRET_KEY : process.env.STAGING_STRIPE_EXPRESS_SECRET_KEY) ?? "";
+  const readPattern = qaPayout ? /^rk_test_[A-Za-z0-9]+$/ : /^(sk|rk)_test_[A-Za-z0-9]+$/;
+  if (!readPattern.test(readKey) || !/^sk_test_[A-Za-z0-9]+$/.test(expressKey)) return null;
+  return { live: false, readKey, expressKey, verifyPlatform: generalStaging } as const;
+}
 
 function getStripe(secretKey = process.env.STRIPE_SECRET_KEY) {
 
@@ -105,40 +128,36 @@ export async function startStripeConnectOnboarding() {
 export async function openStripeConnectDashboard() {
   const userId = (await getSession())?.user?.id;
   if (!userId) redirect("/login?callbackUrl=/account");
+  const config = expressConfig();
+  if (!config) redirect("/account?payoutError=unavailable#wyplaty");
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { stripeAccountId: true } });
   if (!user?.stripeAccountId) redirect("/account#wyplaty");
   let url: string;
   try {
-    const origin = process.env.NEXTAUTH_URL;
-    const deployment = process.env.VERCEL_URL ?? "";
-    const qaPayout = origin === qaPayoutOrigin && qaPayoutDeployment.test(deployment);
-    const generalStaging = origin === stagingOrigin && stagingDeployment.test(deployment);
-    const readKey = process.env.STRIPE_SECRET_KEY ?? "";
-    const expressKey = qaPayout
-      ? process.env.QA_PAYOUT_STRIPE_EXPRESS_SECRET_KEY
-      : process.env.STAGING_STRIPE_EXPRESS_SECRET_KEY;
-    if ((!qaPayout && !generalStaging) || !isIsolatedStaging() ||
-      (qaPayout ? !/^rk_test_[A-Za-z0-9]+$/.test(readKey) : !/^(sk|rk)_test_[A-Za-z0-9]+$/.test(readKey)) ||
-      !expressKey || !/^sk_test_[A-Za-z0-9]+$/.test(expressKey)) {
-      throw new Error("Stripe Express is unavailable");
-    }
-
-    const reader = getStripe(readKey);
+    if (!stripeAccountIdPattern.test(user.stripeAccountId)) throw new Error("Invalid Connect account ID");
+    const reader = getStripe(config.readKey);
     const account = await reader.accounts.retrieve(user.stripeAccountId);
+    const owner = account.metadata?.userId;
     if (account.id !== user.stripeAccountId ||
-      (account.metadata?.userId && account.metadata.userId !== userId) ||
+      (config.live ? owner !== userId : owner && owner !== userId) ||
       (account.type !== "express" && account.controller?.stripe_dashboard?.type !== "express")) {
       throw new Error("Invalid Express account");
     }
 
-    const express = getStripe(expressKey);
-    if (generalStaging) {
+    const express = getStripe(config.expressKey);
+    if (config.verifyPlatform) {
       const [platform, expressPlatform] = await Promise.all([
         reader.accounts.retrieve(), express.accounts.retrieve(),
       ]);
-      if (!/^acct_[A-Za-z0-9]+$/.test(platform.id) || platform.id !== expressPlatform.id) {
-        throw new Error("Stripe TEST platforms do not match");
+      if (!stripeAccountIdPattern.test(platform.id) || platform.id !== expressPlatform.id || platform.id === account.id ||
+        (config.live && platform.id !== config.platformId)) {
+        throw new Error("Stripe platforms do not match");
       }
+    }
+    if (config.live) {
+      // Accounts v1 does not expose livemode. Use a read scoped to the connected account.
+      const balance = await reader.balance.retrieve({}, { stripeAccount: account.id });
+      if (balance.livemode !== true) throw new Error("Connect account is outside LIVE mode");
     }
 
     const link = await express.accounts.createLoginLink(user.stripeAccountId);
