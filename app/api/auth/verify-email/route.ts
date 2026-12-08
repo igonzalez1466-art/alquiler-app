@@ -25,7 +25,7 @@ export async function POST(req: Request) {
 
     if (user.emailVerified) {
       return NextResponse.json(
-        { error: "E-mail jest już zweryfikowany" },
+        { code: "EMAIL_ALREADY_VERIFIED", error: "E-mail jest już zweryfikowany" },
         { status: 400 }
       );
     }
@@ -40,8 +40,7 @@ export async function POST(req: Request) {
     if (user.verificationExpiresAt < new Date()) {
       return NextResponse.json(
         {
-          error:
-            "Kod wygasł, zarejestruj się ponownie lub poproś o nowy kod weryfikacyjny",
+          error: "Kod weryfikacyjny wygasł.",
         },
         { status: 400 }
       );
@@ -50,7 +49,7 @@ export async function POST(req: Request) {
     const ok = await bcrypt.compare(code, user.verificationCode);
     if (!ok) {
       return NextResponse.json(
-        { error: "Nieprawidłowy kod" },
+        { error: "Nieprawidłowy kod weryfikacyjny." },
         { status: 400 }
       );
     }
