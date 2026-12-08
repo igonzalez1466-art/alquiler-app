@@ -1,0 +1,173 @@
+const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
+const fs = require("node:fs");
+const net = require("node:net");
+const os = require("node:os");
+const path = require("node:path");
+const manifest = require("./manifest.json");
+
+const root = path.resolve(__dirname, "../..");
+const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
+const normalized = bytes => bytes.toString("utf8").replace(/\r\n/g, "\n");
+const fromRepo = filepath => fs.readFileSync(path.join(root, filepath));
+
+function exactBytes(entry, bytes) {
+  const lf = normalized(bytes);
+  assert.equal(sha256(lf), entry.lfSha256, entry.source);
+  const mixedLines = new Set(entry.crlfLines);
+  const exact = Buffer.from(lf.split("\n").map((line, index, lines) => {
+    if (index === lines.length - 1) return line;
+    return line + (entry.eol === "crlf" || mixedLines.has(index + 1) ? "\r\n" : "\n");
+  }).join(""));
+  assert.equal(sha256(exact), entry.sha256, entry.name);
+  return exact;
+}
+
+function verifyPackage() {
+  assert.deepEqual(manifest.batches.map(batch => batch.length), [8, 40]);
+  const entries = [...manifest.baseline, ...manifest.batches.flat()];
+  const names = entries.map(entry => entry.name);
+  assert.deepEqual(names, [...new Set(names)].sort());
+  for (const asset of manifest.prismaFiles) {
+    assert.equal(sha256(normalized(fromRepo(asset.source))), asset.sha256, asset.source);
+  }
+  return new Map(entries.map(entry => {
+    const source = fromRepo(entry.source);
+    if (entry.source.startsWith("ops/neon-cutover/overrides/")) {
+      assert.equal(sha256(source), entry.sha256, entry.source);
+    }
+    const exact = exactBytes(entry, source);
+    assert.deepEqual(exactBytes(entry, Buffer.from(normalized(source))), exact);
+    assert.deepEqual(exactBytes(entry, Buffer.from(normalized(source).replace(/\n/g, "\r\n"))), exact);
+    return [entry.name, exact];
+  }));
+}
+
+function stage(dir, entries, files) {
+  const migrations = path.join(dir, "migrations");
+  fs.mkdirSync(migrations, { recursive: true });
+  fs.writeFileSync(path.join(dir, "schema.prisma"), normalized(fromRepo("prisma/schema.prisma")));
+  fs.writeFileSync(path.join(migrations, "migration_lock.toml"), normalized(fromRepo("prisma/migrations/migration_lock.toml")));
+  for (const entry of entries) {
+    const target = path.join(migrations, entry.name);
+    fs.mkdirSync(target);
+    fs.writeFileSync(path.join(target, "migration.sql"), files.get(entry.name));
+  }
+  return path.join(dir, "schema.prisma");
+}
+
+function localPort() {
+  return new Promise((resolve, reject) => {
+    const socket = net.createServer().once("error", reject);
+    socket.listen(0, "127.0.0.1", () => {
+      const { port } = socket.address();
+      socket.close(error => error ? reject(error) : resolve(port));
+    });
+  });
+}
+
+async function rehearse(files, pgBin) {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "neon-cutover-rehearsal-"));
+  const port = await localPort();
+  const pgData = path.join(temp, "pgdata");
+  const pgLog = path.join(temp, "postgres.log");
+  const database = "neon_cutover_synthetic";
+  const url = "postgresql://rehearsal@127.0.0.1:" + port + "/" + database;
+  const env = Object.fromEntries(Object.entries(process.env)
+    .filter(([name]) => /^(PATH|SystemRoot|WINDIR|TEMP|TMP|LOCALAPPDATA|USERPROFILE|APPDATA)$/i.test(name)));
+  Object.assign(env, { DATABASE_URL: url, DIRECT_URL: url, CHECKPOINT_DISABLE: "1", NO_COLOR: "1" });
+  const prismaCli = require.resolve("prisma/build/index.js", { paths: [root] });
+  const lock = require(path.join(root, "package-lock.json"));
+  assert.equal(require(path.join(path.dirname(prismaCli), "../package.json")).version, lock.packages["node_modules/prisma"].version);
+  const exe = name => path.join(pgBin, name + (process.platform === "win32" ? ".exe" : ""));
+  const logs = [];
+  function run(phase, command, args) {
+    // On Windows the PostgreSQL child can inherit pg_ctl's output handles.
+    // A real file keeps the long-lived server from holding spawnSync's pipes open.
+    const startupLog = path.join(temp, "pg-ctl-start.log");
+    const fd = phase === "start" ? fs.openSync(startupLog, "w") : null;
+    let result;
+    try {
+      result = spawnSync(command, args, {
+        cwd: temp, env, encoding: "utf8", timeout: 120000,
+        ...(fd === null ? {} : { stdio: ["ignore", fd, fd] }),
+      });
+    } finally { if (fd !== null) fs.closeSync(fd); }
+    const output = fd === null ? (result.stdout ?? "") + (result.stderr ?? "") : fs.readFileSync(startupLog, "utf8");
+    logs.push({ phase, exitCode: result.status, output });
+    fs.writeFileSync(path.join(temp, "phases.json"), JSON.stringify(logs, null, 2));
+    assert.equal(result.status, 0, phase + "\n" + (result.error ?? output));
+    return (result.stdout ?? "").trim();
+  }
+  const pg = (phase, name, args) => run(phase, exe(name), args);
+  const prisma = (phase, args) => run(phase, process.execPath, [prismaCli, ...args]);
+  const psql = (phase, args) => pg(phase, "psql", ["-X", "--dbname", url, "-v", "ON_ERROR_STOP=1", "-qAt", ...args]);
+  const query = (phase, sql) => psql(phase, ["-c", sql]);
+  function journal(expected, phase) {
+    const rows = JSON.parse(query(phase, `SELECT json_agg(json_build_array(migration_name, checksum, finished_at IS NOT NULL AND rolled_back_at IS NULL)
+      ORDER BY started_at) FROM "_prisma_migrations"`));
+    assert.deepEqual(rows, expected.map(entry => [entry.name, entry.sha256, true]));
+  }
+  const snapshot = `SELECT json_build_array(
+    (SELECT json_agg(json_build_array(id,name,email) ORDER BY id) FROM "User"),
+    (SELECT json_agg(json_build_array(id,title,"pricePerDay","userId") ORDER BY id) FROM "Listing"),
+    (SELECT json_agg(json_build_array(id,url,"listingId") ORDER BY id) FROM "Image"),
+    (SELECT json_agg(json_build_array(id,"listingId","buyerId","sellerId") ORDER BY id) FROM "Conversation"),
+    (SELECT json_agg(json_build_array(id,"conversationId","senderId",text) ORDER BY id) FROM "Message"),
+    (SELECT json_agg(json_build_array(id,"listingId","renterId","startDate","endDate","amountCents") ORDER BY id) FROM "Booking"),
+    (SELECT json_agg(json_build_array(id,"bookingId","reviewerId","revieweeId",rating,comment) ORDER BY id) FROM "Review"))`;
+
+  console.log("Evidence directory:", temp);
+  try {
+    pg("init", "initdb", ["-D", pgData, "-U", "rehearsal", "--auth=trust", "--locale=C", "--encoding=UTF8", "--no-sync"]);
+    pg("start", "pg_ctl", ["start", "-D", pgData, "-l", pgLog, "-w", "-o", "-h 127.0.0.1 -p " + port]);
+    pg("create-synthetic-db", "createdb", ["-h", "127.0.0.1", "-p", String(port), "-U", "rehearsal", database]);
+    const baseline = manifest.baseline;
+    const first = [...baseline, ...manifest.batches[0]];
+    const all = [...first, ...manifest.batches[1]];
+    const baselineSchema = stage(path.join(temp, "baseline"), baseline, files);
+    const firstSchema = stage(path.join(temp, "batch-1"), first, files);
+    const fullSchema = stage(path.join(temp, "full"), all, files);
+    prisma("baseline", ["migrate", "deploy", "--schema", baselineSchema]);
+    journal(baseline, "baseline-journal");
+    psql("insert-fixtures", ["-f", path.join(__dirname, "fixtures.sql")]);
+    const before = query("fixtures-before", snapshot);
+    assert.match(before, /Preserve this synthetic message/);
+    prisma("batch-1", ["migrate", "deploy", "--schema", firstSchema]);
+    journal(first, "batch-1-journal");
+    const bookings = `SELECT json_agg(json_build_array(id,"ownerId","shippingStatus","returnStatus") ORDER BY id) FROM "Booking"`;
+    const expectedBookings = [["booking-a", "owner", "DELIVERED", "PENDING"], ["booking-b", "owner", "PENDING", "DELIVERED"]];
+    assert.deepEqual(JSON.parse(query("booking-backfill", bookings)), expectedBookings);
+    assert.deepEqual(JSON.parse(query("fixtures-after-batch-1", snapshot)), JSON.parse(before));
+    prisma("batch-2", ["migrate", "deploy", "--schema", fullSchema]);
+    journal(all, "full-journal");
+    assert.deepEqual(JSON.parse(query("fixtures-after-batch-2", snapshot)), JSON.parse(before));
+    assert.deepEqual(JSON.parse(query("bookings-after-batch-2", bookings)), expectedBookings);
+    const emails = query("email-conversion", `SELECT json_agg(json_build_array(id, "emailVerified" IS NOT NULL) ORDER BY id) FROM "User"`);
+    assert.deepEqual(JSON.parse(emails), [["owner", true], ["renter", false]]);
+    const diff = prisma("schema-diff", ["migrate", "diff", "--from-url", url, "--to-schema-datamodel", fullSchema, "--script", "--exit-code"]);
+    assert.match(diff, /^-- This is an empty migration\.$/);
+    const second = prisma("second-pass", ["migrate", "deploy", "--schema", fullSchema]);
+    assert.match(second, /No pending migrations to apply/);
+    journal(all, "second-pass-journal");
+    console.log("PASS: 8 + 40 applied, all journal SHA-256 verified, synthetic data preserved, empty schema diff, zero pending.");
+  } finally {
+    if (fs.existsSync(path.join(pgData, "postmaster.pid"))) {
+      pg("stop", "pg_ctl", ["stop", "-D", pgData, "-m", "fast", "-w"]);
+    }
+  }
+}
+
+(async () => {
+  const files = verifyPackage();
+  if (process.argv[2] === "--verify") {
+    console.log("PASS: baseline + 48 exact SHA-256, with LF and CRLF checkouts simulated.");
+    return;
+  }
+  assert.ok(path.isAbsolute(process.argv[2] ?? ""), "Pass the absolute path to the local PostgreSQL bin directory, or --verify.");
+  await rehearse(files, process.argv[2]);
+})().catch(error => {
+  console.error(error.message);
+  process.exitCode = 1;
+});
