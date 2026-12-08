@@ -8,6 +8,10 @@ import { authConfig } from "@/auth.config";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { sendMail } from "@/app/lib/mailer";
+import {
+  hasPrivateListerDeclaration, PRIVATE_LISTER_DECLARATION_FIELD, PRIVATE_LISTER_DECLARATION_REQUIRED,
+  privateListerDeclaration, privateListerDeclarationSelect,
+} from "@/app/lib/privateListerDeclaration";
 
 /* =====================================================
    CREATE LISTING (crear anuncio + email)
@@ -21,6 +25,8 @@ export async function createListing(formData: FormData): Promise<void> {
   // ✅ Asegura tipo string (evita "any" y ayuda a Prisma)
   const uid: string = userId;
   if (!await getRequiredIdentity(uid)) redirect(accountIdentityUrl("/listing/new"));
+  const declaration = privateListerDeclaration(formData.get(PRIVATE_LISTER_DECLARATION_FIELD), uid);
+  if (!declaration) throw new Error(PRIVATE_LISTER_DECLARATION_REQUIRED);
 
   const title = String(formData.get("title") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
@@ -41,6 +47,7 @@ export async function createListing(formData: FormData): Promise<void> {
       description: description || null,
       pricePerDay, // ✅ obligatorio
       available: true,
+      ...declaration,
 
       // ✅ forma más limpia con Prisma (evita líos de CreateInput vs UncheckedCreateInput)
       user: { connect: { id: uid } },
@@ -92,22 +99,44 @@ export async function toggleListingAvailable(formData: FormData): Promise<void> 
 
   const listingId = String(formData.get("listingId") ?? "").trim();
   if (!listingId) throw new Error("Brak numeru ogłoszenia.");
+  const intent = formData.get("availabilityIntent");
+  if (intent !== "activate" && intent !== "deactivate" && intent !== "declare") {
+    throw new Error("Wybierz działanie dla ogłoszenia.");
+  }
+  const path = `/listing/${encodeURIComponent(listingId)}`;
+  const declaration = intent === "deactivate" ? null : privateListerDeclaration(formData.get(PRIVATE_LISTER_DECLARATION_FIELD), uid);
+  if (intent !== "deactivate" && !await getRequiredIdentity(uid)) redirect(accountIdentityUrl(path));
+  if (intent !== "deactivate" && !declaration) redirect(`${path}?availability=declaration-required`);
 
-  const listing = await prisma.listing.findUnique({
-    where: { id: listingId },
-    select: { userId: true, available: true, isDraft: true, _count: { select: { images: true } } },
-  });
-
-  if (!listing) throw new Error("Nie znaleziono ogłoszenia.");
-  if (listing.userId !== uid) throw new Error("Brak uprawnień.");
-
-  if (!listing.available && !await getRequiredIdentity(uid)) redirect(accountIdentityUrl(`/listing/${listingId}`));
-  if (listing.isDraft && listing._count.images < 3) throw new Error("Dodaj co najmniej 3 zdjęcia przed publikacją.");
-
-  const updated = await prisma.listing.update({
-    where: { id: listingId },
-    data: { available: !listing.available, isDraft: false },
-    select: { available: true },
+  const availability = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${listingId} FOR UPDATE`;
+    const listing = await tx.listing.findUnique({
+      where: { id: listingId },
+      select: { userId: true, available: true, isDraft: true, ...privateListerDeclarationSelect,
+        _count: { select: { images: true } } },
+    });
+    if (!listing || listing.userId !== uid) throw new Error("Brak uprawnień do ogłoszenia.");
+    if (intent === "declare") {
+      if (listing.isDraft || !listing.available) redirect(path);
+      if (!hasPrivateListerDeclaration(listing)) {
+        await tx.listing.update({ where: { id: listingId }, data: { ...declaration } });
+      }
+      return "declared";
+    }
+    if (intent === "deactivate") {
+      if (!listing.isDraft && listing.available) {
+        await tx.listing.update({ where: { id: listingId }, data: { available: false } });
+      }
+      return "inactive";
+    }
+    if (listing.isDraft || !listing.available) {
+      if (listing.isDraft && listing._count.images < 3) throw new Error("Dodaj co najmniej 3 zdjęcia przed publikacją.");
+      await tx.listing.update({
+        where: { id: listingId },
+        data: { available: true, isDraft: false, ...declaration },
+      });
+    }
+    return "active";
   });
 
   // Revalidar páginas afectadas
@@ -115,5 +144,5 @@ export async function toggleListingAvailable(formData: FormData): Promise<void> 
   revalidatePath(`/listing/${listingId}`);
 
   if (formData.get("returnTo") === "my") redirect("/listing?tab=my");
-  redirect(`/listing/${listingId}?availability=${updated.available ? "active" : "inactive"}`);
+  redirect(`${path}?availability=${availability}`);
 }

@@ -64,12 +64,13 @@ function load(file) {
     if (id === './MinimumRentalDaysField') return 'MinimumRentalDaysField';
     if (id === '@/app/lib/minimumRentalDays') return load('app/lib/minimumRentalDays.ts');
     if (id === '@/app/lib/listingAttributes') return load('app/lib/listingAttributes.ts');
+    if (id === '@/app/lib/privateListerDeclaration') return load('app/lib/privateListerDeclaration.ts');
     if (id === '@/app/components/GarmentTypeFields') return 'GarmentTypeFields';
     if (id === '@/app/lib/features') return { DEPOSITS_ENABLED: false };
     if (id === '@vercel/blob') return { put: async () => { uploads++; return { url: 'https://example.test/photo.jpg' }; } };
     if (id === 'node:crypto') return require(id);
     if (['./LocationField', './PhotosField', './ListingAttributesFields'].includes(id)) return id;
-    if (id.startsWith('.')) return load(path.join(path.dirname(file), id + (['./PublishForm', './ListingForm', './ListingFieldErrors', '../../new/ListingForm'].includes(id) ? '.tsx' : '.ts')));
+    if (id.startsWith('.')) return load(path.join(path.dirname(file), id + (['./PublishForm', './ListingForm', './ListingFieldErrors', '../../new/ListingForm', '../PrivateListerDeclarationField'].includes(id) ? '.tsx' : '.ts')));
     throw Error(id);
   }
   vm.runInNewContext(code, { exports, require: req, FormData: BrowserFormData, File, HTMLElement: FieldControl, HTMLButtonElement: FieldControl, console, process: { env: {} } });
@@ -86,6 +87,8 @@ function form(changes = {}) {
   const data = new FormData();
   const values = { title: 'Sukienka', description: 'Opis, którego nie wolno zgubić', pricePerDay: '50', minimumRentalDays: '3', marca: 'Mango', city: '', lat: '', lng: '', postalCode: '', gender: 'WOMAN', pregnancy: 'yes', color: 'CZARNY', material: 'BAWELNA', garmentType: 'VESTIDO', size: 'M', estado: 'USADO', metodoEnvio: 'RECOGIDA_LOCAL', ...changes };
   for (const [k, v] of Object.entries(values)) data.set(k, v);
+  const declaration = load('app/lib/privateListerDeclaration.ts');
+  data.set(declaration.PRIVATE_LISTER_DECLARATION_FIELD, declaration.PRIVATE_LISTER_DECLARATION_VERSION);
   for (let i = 0; i < 3; i++) data.append('photos', new File(['photo'], `photo${i}.jpg`, { type: 'image/jpeg' }));
   return data;
 }
@@ -94,6 +97,15 @@ function form(changes = {}) {
   const page = await load('app/listing/new/page.tsx').default({});
   const ListingForm = load('app/listing/new/ListingForm.tsx').default;
   const action = find(page, ListingForm).props.action;
+  const declaration = load('app/lib/privateListerDeclaration.ts');
+  const field = load('app/listing/PrivateListerDeclarationField.tsx').default;
+  const checkbox = find(field({}), 'input');
+  assert.equal(checkbox.props.type, 'checkbox');
+  assert.equal(checkbox.props.name, declaration.PRIVATE_LISTER_DECLARATION_FIELD);
+  assert.equal(checkbox.props.defaultChecked, undefined);
+  const missingDeclaration = form({ city: 'Warszawa', lat: '52', lng: '21' });
+  missingDeclaration.delete(declaration.PRIVATE_LISTER_DECLARATION_FIELD);
+  assert.equal((await action(missingDeclaration)).field, declaration.PRIVATE_LISTER_DECLARATION_FIELD);
   const location = load('app/listing/new/locationValidation.ts');
   for (const invalid of [{}, { city: 'Warszawa', lat: '', lng: '' }, { city: 'Warszawa', lat: 'NaN', lng: '21' }, { city: 'Warszawa', lat: 'Infinity', lng: '21' }, { city: 'Warszawa', lat: '91', lng: '21' }]) {
     const result = await action(form(invalid)); assert.equal(result.error, location.LOCATION_MESSAGE);
@@ -121,6 +133,9 @@ function form(changes = {}) {
   const corrected = form({ city: 'Warszawa', lat: '52.2297', lng: '21.0122', postalCode: '00-001' });
   await assert.rejects(action(corrected), e => e.digest === 'NEXT_REDIRECT;/listing?ok=1');
   assert.equal(created, 1); assert.equal(uploads, 3); assert.equal(saved.city, 'Warszawa');
+  assert.equal(saved.privateListerDeclaredById, 'owner');
+  assert.equal(saved.privateListerDeclarationVersion, declaration.PRIVATE_LISTER_DECLARATION_VERSION);
+  assert.ok(Number.isFinite(+saved.privateListerDeclaredAt));
   const error = await action(form({ city: 'Warszawa', lat: '52', lng: '21', pricePerDay: '-1' }));
   assert.match(error.error, /Cena za dzień/); assert.equal(created, 1);
   for (const value of ['0','1','2','2.5','','2147483648']) { const result = await action(form({ minimumRentalDays: value })); assert.equal(result.field,'minimumRentalDays'); assert.equal(created,1); }

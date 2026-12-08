@@ -17,7 +17,7 @@ const nodes=n=>Array.isArray(n)?n.flatMap(nodes):n&&typeof n==='object'?[n,...no
  states=[];cursor=0;tree=nodes(Garment({garmentType:'VESTIDO',required:true}));assert(!tree.some(n=>n.props?.name==='otherGarmentType'));
  const Sport=load('app/listing/new/ListingAttributesFields.tsx').default;states=['WOMAN',true,'INNY',''];cursor=0;tree=nodes(Sport({inputClassName:'input',labelClassName:'label'}));assert(tree.find(n=>n.props?.name==='otherSport').props.required);
  states=['WOMAN',false,'INNY',''];cursor=0;tree=nodes(Sport({inputClassName:'input',labelClassName:'label'}));assert(!tree.some(n=>n.props?.name==='otherSport'));
- const POST=load('app/api/listings/route.ts').POST;const body={title:'Przedmiot',pricePerDay:50,estado:'USADO',metodoEnvio:'RECOGIDA_LOCAL'};
+ const POST=load('app/api/listings/route.ts').POST;const body={title:'Przedmiot',pricePerDay:50,estado:'USADO',metodoEnvio:'RECOGIDA_LOCAL',privateListerDeclarationVersion:load('app/lib/privateListerDeclaration.ts').PRIVATE_LISTER_DECLARATION_VERSION};
  for(const [selection,field]of [[{garmentType:'OTRO'},'otherGarmentType'],[{garmentType:'ACCESORIO',accessoryType:'INNE'},'otherAccessoryType'],[{sport:'INNY'},'otherSport']]){
   for(const value of [undefined,'','  ','x'.repeat(121)]){saved=null;const response=await POST({json:async()=>({...body,...selection,[field]:value})});assert.equal(response.status,400);assert.equal(saved,null);}
   const response=await POST({json:async()=>({...body,...selection,[field]:'  Łyżwiarstwo / własny rodzaj  '})});assert.equal(response.status,200);assert.equal(saved[field],'Łyżwiarstwo / własny rodzaj');assert.equal(saved.userId,'owner');

@@ -58,25 +58,21 @@ export default async function AdminListingsPage() {
                 </td>
 
                 <td className="py-2 text-right">
-                  <form action={adminToggleListingAvailable} className="inline">
+                  {l.available ? <form action={adminToggleListingAvailable} className="inline">
                     <input type="hidden" name="listingId" value={l.id} />
                     <input
                       type="hidden"
                       name="next"
-                      value={String(!l.available)}
+                      value="false"
                     />
                     <button
                       type="submit"
-                      className={`rounded-md px-3 py-1 text-xs font-medium border transition ${
-                        l.available
-                          ? "bg-green-50 text-green-700 border-green-200 hover:bg-green-100"
-                          : "bg-red-50 text-red-700 border-red-200 hover:bg-red-100"
-                      }`}
-                      title={l.available ? "Desactivar" : "Activar"}
+                      className="rounded-md px-3 py-1 text-xs font-medium border transition bg-green-50 text-green-700 border-green-200 hover:bg-green-100"
+                      title="Desactivar"
                     >
-                      {l.available ? "Activo" : "Desactivado"}
+                      Activo
                     </button>
-                  </form>
+                  </form> : <span className="text-xs text-gray-600">Desactivado · activación por el propietario</span>}
                 </td>
               </tr>
             ))}

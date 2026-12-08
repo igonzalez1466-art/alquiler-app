@@ -1,4 +1,6 @@
 "use server";
+
+import { hasPrivateListerDeclaration, privateListerDeclarationSelect } from "@/app/lib/privateListerDeclaration";
 import { verifiedPhone } from "@/app/lib/phoneVerification";
 import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
 
@@ -181,6 +183,7 @@ export async function createBookingAction(
       userId: true,
       available: true,
       isDraft: true,
+      ...privateListerDeclarationSelect,
       user: {
         select: {
           email: true,
@@ -210,6 +213,7 @@ export async function createBookingAction(
       `/listing/${listingId}?blad=ogloszenie-niedostepne`
     );
   }
+  if (!hasPrivateListerDeclaration(listing)) redirect(`/listing/${listingId}?blad=oswiadczenie-wlasciciela`);
 
   /* ==========================================================
      SNAPSHOT ECONÓMICO
@@ -262,9 +266,10 @@ export async function createBookingAction(
     await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${listingId} FOR UPDATE`;
     const current = await tx.listing.findUnique({
       where: { id: listingId },
-      select: { available: true, isDraft: true, pricePerDay: true, minimumRentalDays: true },
+      select: { userId: true, available: true, isDraft: true, pricePerDay: true, minimumRentalDays: true, ...privateListerDeclarationSelect },
     });
     if (!current?.available || current.isDraft) redirect(`/listing/${listingId}?blad=ogloszenie-niedostepne`);
+    if (current.userId !== listing.userId || !hasPrivateListerDeclaration(current)) redirect(`/listing/${listingId}?blad=oswiadczenie-wlasciciela`);
     if (current.pricePerDay !== listing.pricePerDay || current.minimumRentalDays !== listing.minimumRentalDays) {
       redirect(`/listing/${listingId}?blad=ogloszenie-zmienione`);
     }

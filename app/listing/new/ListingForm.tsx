@@ -8,6 +8,8 @@ import LocationField from "./LocationField";
 import MinimumRentalDaysField from "./MinimumRentalDaysField";
 import PhotosField from "./PhotosField";
 import PublishForm, { PublishButton, type PublishResult } from "./PublishForm";
+import PrivateListerDeclarationField from "../PrivateListerDeclarationField";
+import { PRIVATE_LISTER_DECLARATION_FIELD } from "@/app/lib/privateListerDeclaration";
 
 const inputBase =
   "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none " +
@@ -287,7 +289,10 @@ export default function ListingForm({ action, initial, identityVerified }: {
         </div>
 
 </section>
-<div className="rounded-2xl border bg-white p-5 sm:p-6"><p className="mb-4 text-sm text-slate-600">Sprawdź dane i zdjęcia przed publikacją.</p><PublishButton identityVerified={identityVerified} editing={!!initial} /></div>
+<div className="space-y-4 rounded-2xl border bg-white p-5 sm:p-6">
+  {!initial && <><PrivateListerDeclarationField /><ListingFieldError name={PRIVATE_LISTER_DECLARATION_FIELD} /></>}
+  <PublishButton identityVerified={identityVerified} editing={!!initial} />
+</div>
       </PublishForm>
     </>
   );

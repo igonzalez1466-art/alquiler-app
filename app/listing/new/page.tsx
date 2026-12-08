@@ -5,6 +5,7 @@ import { getSession } from "@/app/lib/auth";
 import { redirect } from "next/navigation";
 import { sendMail } from "@/app/lib/mailer";
 import { DEPOSITS_ENABLED } from "@/app/lib/features";
+import { PRIVATE_LISTER_DECLARATION_FIELD, PRIVATE_LISTER_DECLARATION_REQUIRED, privateListerDeclaration } from "@/app/lib/privateListerDeclaration";
 import ListingForm from "./ListingForm";
 import { readListingFields, readListingPhotos } from "./listingValidation";
 import { uploadListingPhotos } from "./uploadListingPhotos";
@@ -47,6 +48,8 @@ export default async function NewListingPage({
 
     const isDraft = formData.get("intent") === "draft";
     if (!isDraft && !await getRequiredIdentity(userId)) return { error: IDENTITY_REQUIRED_MESSAGE, verifyUrl: accountIdentityUrl("/listing/new") };
+    const declaration = isDraft ? null : privateListerDeclaration(formData.get(PRIVATE_LISTER_DECLARATION_FIELD), userId);
+    if (!isDraft && !declaration) return { error: PRIVATE_LISTER_DECLARATION_REQUIRED, field: PRIVATE_LISTER_DECLARATION_FIELD };
 
     const fields = readListingFields(formData);
     if (fields.error !== undefined) return fields;
@@ -62,6 +65,7 @@ export default async function NewListingPage({
         ...fields.values,
         available: !isDraft,
         isDraft,
+        ...declaration,
         images: { create: uploadedImages },
         user: { connect: { id: userId } },
       },

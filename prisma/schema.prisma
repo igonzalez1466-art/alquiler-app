@@ -133,6 +133,9 @@ model Listing {
   lng         Float?
   available   Boolean      @default(true)
   isDraft     Boolean      @default(false)
+  privateListerDeclaredAt DateTime?
+  privateListerDeclaredById String?
+  privateListerDeclarationVersion String?
   country     String?
   postalCode  String?
   color       Color?

@@ -15,6 +15,8 @@ import { notFound } from "next/navigation";
 import BookingForm from "./_components/BookingForm";
 import { startChatAction } from "./actions";
 import { toggleListingAvailable } from "@/app/listing/actions";
+import PrivateListerDeclarationField from "../PrivateListerDeclarationField";
+import { hasPrivateListerDeclaration, PRIVATE_LISTER_BOOKING_BLOCKED, PRIVATE_LISTER_DECLARATION_REQUIRED, privateListerDeclarationSelect } from "@/app/lib/privateListerDeclaration";
 import SubmitButton from "@/app/components/ClaimActionButton";
 import type { Estado, MetodoEnvio } from "@prisma/client";
 
@@ -133,6 +135,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
         marca: true,
         available: true,
         isDraft: true,
+        ...privateListerDeclarationSelect,
         images: true,
         gender: true,
         sport: true,
@@ -167,6 +170,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
   const isOwner = session?.user?.id === listing.userId;
   if (listing.isDraft && !isOwner) notFound();
   const ownerIdentityVerified = hasRequiredIdentity(listing.user);
+  const ownerDeclared = hasPrivateListerDeclaration(listing);
 
   const today = new Date().toISOString().slice(0, 10);
   const occupiedBookings = !isOwner && phoneVerified ? await prisma.booking.findMany({
@@ -223,6 +227,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
           ? `Minimalny okres wynajmu tego przedmiotu: ${effectiveMinimumRentalDays(listing.minimumRentalDays)} ${effectiveMinimumRentalDays(listing.minimumRentalDays) === 1 ? "dzień" : "dni"}. Wybierz dłuższy okres.`
           : ({
               "tozsamosc-wlasciciela": OWNER_IDENTITY_REQUIRED_MESSAGE,
+              "oswiadczenie-wlasciciela": PRIVATE_LISTER_BOOKING_BLOCKED,
               "termin-jest-zajety": "Wybrany termin jest już zajęty. Wybierz inne daty.",
               "ogloszenie-zmienione": "Warunki ogłoszenia się zmieniły. Sprawdź aktualną cenę i minimalny okres wynajmu.",
               "brak-danych": "Uzupełnij datę rozpoczęcia i zakończenia rezerwacji.",
@@ -346,8 +351,20 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
                 <strong>{listing.isDraft ? "Szkic — prywatny" : listing.available ? "Aktywne" : "Nieaktywne"}</strong>
               </div>
 
-              <form action={toggleListingAvailable}>
+              {sp.availability === "declaration-required" && <p role="alert" className="text-sm text-red-700">{PRIVATE_LISTER_DECLARATION_REQUIRED}</p>}
+              {sp.availability === "declared" && ownerDeclared && <p role="status" className="text-sm text-emerald-800">Oświadczenie zostało zapisane.</p>}
+              {listing.available && !listing.isDraft && !ownerDeclared && (
+                <form action={toggleListingAvailable} className="space-y-3">
+                  <input type="hidden" name="listingId" value={listing.id} />
+                  <input type="hidden" name="availabilityIntent" value="declare" />
+                  <PrivateListerDeclarationField required />
+                  <SubmitButton type="submit" className="ui-btn">Zapisz oświadczenie</SubmitButton>
+                </form>
+              )}
+              <form action={toggleListingAvailable} className="space-y-3">
                 <input type="hidden" name="listingId" value={listing.id} />
+                <input type="hidden" name="availabilityIntent" value={listing.available ? "deactivate" : "activate"} />
+                {!listing.available && <PrivateListerDeclarationField required />}
                 <SubmitButton
                   type="submit"
                   className={`px-4 py-2 rounded-lg text-white transition ${
@@ -398,7 +415,8 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
           {!isOwner && (
             <section className="surface-card p-5 sm:p-7">
               <h2 className="text-lg font-semibold mb-3">Rezerwacja</h2>
-              <BookingForm
+              {ownerDeclared && <p className="mb-3 text-sm text-slate-700">Właściciel: osoba prywatna — na podstawie oświadczenia</p>}
+              {ownerDeclared ? <BookingForm
                 listingId={listing.id}
                 isLoggedIn={!!session?.user?.id}
                 pricePerDay={listing.pricePerDay}
@@ -408,7 +426,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
                 identityVerified={identityVerified}
                 ownerIdentityVerified={ownerIdentityVerified}
                 occupiedRanges={occupiedRanges}
-              />
+              /> : <p className="text-sm text-slate-700">{PRIVATE_LISTER_BOOKING_BLOCKED}</p>}
             </section>
           )}
         </aside>

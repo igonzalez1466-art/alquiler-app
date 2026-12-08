@@ -34,6 +34,7 @@ function load(file){if(cache[file])return cache[file];const exports={};const cod
   if(id==='@/app/lib/bookingRestrictions')return {assertBookingAccountsAvailable:async()=>{}};
   if(id.startsWith('@/app/lib/'))return load(id.slice(2)+'.ts');
   if(id==='@/app/listing/actions')return load('app/listing/actions.ts');
+  if(id==='../_lib/requireAdmin')return {requireAdmin:async()=>{}};
   if(id==='./locationValidation')return load('app/listing/new/locationValidation.ts');
   if(id==='./listingValidation'||id==='./uploadListingPhotos')return load('app/listing/new/'+id.slice(2)+'.ts');
   if(id==='./_components/BookingForm'||id==='./PublishForm')return Object.assign(()=>{}, {PublishButton:()=>{}});
@@ -48,6 +49,9 @@ async function redirected(task,target){await assert.rejects(task,error=>error.re
 function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.entries({intent,title:'Test',description:'Opis',pricePerDay:'10',minimumRentalDays:'3',city:'Kraków',lat:'50',lng:'20',gender:'WOMAN',garmentType:'VESTIDO',size:'M',color:'CZARNY',material:'BAWELNA',estado:'NUEVO',metodoEnvio:'RECOGIDA_LOCAL'}))f.set(k,v);for(let i=0;i<3;i++)f.append('photos',new File(['photo'],'photo.jpg',{type:'image/jpeg'}));return f;}
 (async()=>{
  const gate=load('app/lib/identityRequirement.ts');
+ const declaration=load('app/lib/privateListerDeclaration.ts');
+ const declarationField=declaration.PRIVATE_LISTER_DECLARATION_FIELD;
+ const declarationVersion=declaration.PRIVATE_LISTER_DECLARATION_VERSION;
  assert.equal(gate.hasRequiredIdentity(users.owner),true);
  for(const status of ['unverified','requires_input','processing','canceled','redacted'])assert.equal(gate.hasRequiredIdentity({...verified(),identityStatus:status}),false);
  assert.equal(gate.hasRequiredIdentity({...verified(),identityVerifiedAt:null}),false);
@@ -59,15 +63,39 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  const newPage=load('app/listing/new/page.tsx').default;const publish=findAction(await newPage({searchParams:Promise.resolve({})}));assert.ok(publish);
  const denied=await publish(form());assert.ok(denied.error);assert.match(denied.verifyUrl,/#tozsamosc/);assert.equal(created,0);assert.equal(uploads,0);
  await redirected(()=>publish(form('draft')),'/listing/new');assert.equal(created,1);assert.equal(listingData.isDraft,true);assert.equal(listingData.available,false);assert.equal(uploads,3);assert.equal(mail,0);
+ assert.equal(listingData.privateListerDeclaredAt,undefined);
  const api=load('app/api/listings/route.ts');const response=await api.POST(new Request('https://app/api/listings',{method:'POST',body:JSON.stringify({title:'Test',pricePerDay:10,isDraft:false})}));assert.equal(response.status,403);assert.equal((await response.json()).code,'IDENTITY_REQUIRED');assert.equal(created,1);
- const actions=load('app/listing/actions.ts');const toggle=new FormData();toggle.set('listingId','item');listings.item.available=false;
+ const actions=load('app/listing/actions.ts');const toggle=new FormData();toggle.set('listingId','item');toggle.set('availabilityIntent','activate');listings.item.available=false;
  await redirected(()=>actions.toggleListingAvailable(toggle),gate.accountIdentityUrl('/listing/item'));assert.equal(listings.item.available,false);
- users.owner=verified();listings.item.isDraft=true;await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=active');assert.equal(listings.item.isDraft,false);assert.equal(listings.item.available,true);
- users.owner.identityStatus='unverified';listings.item.available=true;await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=inactive');assert.equal(listings.item.available,false); // deactivation always allowed
+ users.owner=verified();listings.item.isDraft=true;
+ await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=declaration-required');
+ assert.equal(listings.item.available,false);assert.equal(listings.item.privateListerDeclaredAt,undefined);
+ toggle.set(declarationField,declarationVersion);
+ current='renter';await assert.rejects(()=>actions.toggleListingAvailable(toggle),/Brak uprawnień/);
+ current='owner';await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=active');
+ assert.equal(listings.item.isDraft,false);assert.equal(listings.item.available,true);
+ assert.equal(listings.item.privateListerDeclaredById,'owner');assert.equal(listings.item.privateListerDeclarationVersion,declarationVersion);
+ const firstAcceptedAt=listings.item.privateListerDeclaredAt;
+ const adminToggle=load('app/admin/listings/actions.ts').adminToggleListingAvailable;
+ const adminForm=new FormData();adminForm.set('listingId','item');adminForm.set('next','true');
+ await assert.rejects(()=>adminToggle(adminForm),e=>e.message===declaration.PRIVATE_LISTER_DECLARATION_REQUIRED);
+ assert.equal(listings.item.privateListerDeclaredAt,firstAcceptedAt);
+ users.owner.identityStatus='unverified';toggle.set('availabilityIntent','deactivate');toggle.delete(declarationField);
+ await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=inactive');assert.equal(listings.item.available,false);
  const ownerDetail=load('app/listing/[id]/page.tsx').default;
  const detail=availability=>ownerDetail({params:Promise.resolve({id:'item'}),searchParams:Promise.resolve({availability})});
  assert.ok(hasText(await detail('inactive'),'Ogłoszenie zostało dezaktywowane.'));
  assert.ok(!hasText(await detail('active'),'Ogłoszenie zostało aktywowane.'));
+ users.owner=verified();
+ toggle.set('availabilityIntent','activate');
+ await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=declaration-required');
+ assert.equal(listings.item.available,false);
+ assert.equal(listings.item.privateListerDeclaredAt,firstAcceptedAt);
+ toggle.set(declarationField,declarationVersion);
+ await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=active');
+ assert.ok(listings.item.privateListerDeclaredAt instanceof Date);
+ assert.notEqual(listings.item.privateListerDeclaredAt,firstAcceptedAt);
+ users.owner.identityStatus='unverified';
  listings.item.available=true;listings.item.isDraft=true;current='renter';
  const search=load('app/listing/page.tsx').default;
  for(const tab of ['all','invalid','my']){const ui=await search({searchParams:Promise.resolve({tab})});assert.equal(findProps(ui,'listings').length,0);assert.equal(findProps(ui,'markers').length,0);}
@@ -78,6 +106,8 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  users.renter.identityStatus='unverified';await redirected(()=>bookingActions.createBookingAction(requestForm),gate.accountIdentityUrl('/listing/item'));
  users.renter=verified();await redirected(()=>bookingActions.createBookingAction(requestForm),'/listing/item?blad=tozsamosc-wlasciciela');
  const legacy=load('app/bookings/actions.ts');await assert.rejects(()=>legacy.createBookingAction({listingId:'item',startDate:'2026-12-01',endDate:'2026-12-03'}),e=>e.message===gate.OWNER_IDENTITY_REQUIRED_MESSAGE);
+ const legacyInput={listingId:'item',startDate:'2026-12-01',endDate:'2026-12-03'};
+ Object.assign(listings.item,{privateListerDeclaredAt:null,privateListerDeclaredById:null,privateListerDeclarationVersion:null});
  const payment=load('app/api/stripe/create-intents/route.ts');const pay=()=>payment.POST(new Request('https://app/api/stripe/create-intents',{method:'POST',body:JSON.stringify({bookingId:'booking',identityStatus:'verified'})}));
  users.renter.identityStatus='unverified';let res=await pay();assert.equal(res.status,403);assert.equal((await res.json()).code,'IDENTITY_REQUIRED');assert.equal(intents,0);
  users.renter=verified();res=await pay();assert.equal(res.status,403);assert.equal((await res.json()).code,'OWNER_IDENTITY_REQUIRED');assert.equal(intents,0);
@@ -87,10 +117,27 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  await redirected(()=>bookingActions.createBookingAction(requestForm),'/account?returnTo=%2Flisting%2Fitem#telefon');
  await assert.rejects(()=>legacy.createBookingAction({listingId:'item',startDate:'2026-12-01',endDate:'2026-12-03'}),/zweryfikuj numer telefonu/);
  users.owner=verified();users.renter=verified();
+ await redirected(()=>bookingActions.createBookingAction(requestForm),'/listing/item?blad=oswiadczenie-wlasciciela');
+ await assert.rejects(()=>legacy.createBookingAction(legacyInput),e=>e.message===declaration.PRIVATE_LISTER_BOOKING_BLOCKED);
+ const ownerLabel='Właściciel: osoba prywatna — na podstawie oświadczenia';
+ assert.equal(hasText(await detail(undefined),ownerLabel),false);
+ current='owner';toggle.set('availabilityIntent','declare');toggle.delete(declarationField);
+ await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=declaration-required');
+ toggle.set(declarationField,declarationVersion);
+ await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=declared');
+ assert.equal(listings.item.available,true);assert.equal(listings.item.privateListerDeclaredById,'owner');
+ current='renter';assert.equal(hasText(await detail(undefined),ownerLabel),true);
  const findListing=prisma.listing.findUnique;
+ let lockedReads=0;
+ prisma.$transaction=async fn=>fn({...prisma,$queryRaw:async parts=>{assert.match(parts.join(''),/FOR UPDATE/);lockedReads++;},
+   listing:{...prisma.listing,findUnique:async query=>({...await findListing(query),privateListerDeclaredById:'other'})}});
+ await redirected(()=>bookingActions.createBookingAction(requestForm),'/listing/item?blad=oswiadczenie-wlasciciela');
+ await assert.rejects(()=>legacy.createBookingAction(legacyInput),e=>e.message===declaration.PRIVATE_LISTER_BOOKING_BLOCKED);
+ assert.equal(lockedReads,2);
+ prisma.$transaction=async fn=>fn(prisma);
  prisma.listing.findUnique=async query=>{
    const found=await findListing(query);
-   return query.select?.pricePerDay && !query.select?.userId ? {...found,pricePerDay:20} : found;
+   return query.select?.pricePerDay && !query.select?.title ? {...found,pricePerDay:20} : found;
  };
  await redirected(()=>bookingActions.createBookingAction(requestForm),'/listing/item?blad=ogloszenie-zmienione');
  await assert.rejects(()=>legacy.createBookingAction({listingId:'item',startDate:'2026-12-01',endDate:'2026-12-03'}),/Warunki ogłoszenia się zmieniły/);
@@ -100,10 +147,25 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  await redirected(()=>bookingActions.createBookingAction(requestForm),'/listing/item?blad=zbyt-krotki-okres');
  requestForm.set('endDate','2026-12-05');
  let newBooking;
- prisma.booking.create=async({data})=>{newBooking=data;return {...data,id:'new-booking',bookingNumber:42};};
+ prisma.booking.create=async({data})=>{newBooking=data;return {...data,id:'new-booking',bookingNumber:42,listing:{user:users.owner},renter:users.renter};};
  prisma.conversation.create=async()=>{};
  await redirected(()=>bookingActions.createBookingAction(requestForm),'/bookings/new-booking');
  assert.equal(newBooking.pricePerDayCents,2000);
  assert.equal(newBooking.rentAmountCents,10000);
+ assert.equal((await legacy.createBookingAction({...legacyInput,endDate:'2026-12-05'})).bookingId,'new-booking');
+ current='owner';
+ const post=body=>api.POST(new Request('https://app/api/listings',{method:'POST',body:JSON.stringify(body)}));
+ const apiListing={title:'Test',pricePerDay:10,estado:'USADO',metodoEnvio:'RECOGIDA_LOCAL'};
+ for(const version of [undefined,'2025-01-01']){
+   res=await post({...apiListing,privateListerDeclarationVersion:version,privateListerDeclaredById:'owner'});
+   assert.equal(res.status,400);assert.equal((await res.json()).code,'PRIVATE_LISTER_DECLARATION_REQUIRED');
+ }
+ res=await post({...apiListing,[declarationField]:declarationVersion,privateListerDeclaredById:'other',privateListerDeclaredAt:'2020-01-01'});
+ assert.equal(res.status,200);assert.equal(listingData.privateListerDeclaredById,'owner');assert.notEqual(listingData.privateListerDeclaredAt.toISOString().slice(0,10),'2020-01-01');
+ res=await post({...apiListing,isDraft:true,available:true,[declarationField]:declarationVersion});
+ assert.equal(res.status,200);assert.equal(listingData.available,false);assert.equal(listingData.privateListerDeclaredAt,undefined);
+ const legacyPublish=form();await assert.rejects(()=>actions.createListing(legacyPublish),e=>e.message===declaration.PRIVATE_LISTER_DECLARATION_REQUIRED);
+ legacyPublish.set(declarationField,declarationVersion);
+ await redirected(()=>actions.createListing(legacyPublish),'/listing');assert.equal(listingData.privateListerDeclaredById,'owner');
  console.log('PASS identity requirements: unverified owner/renter blocked before writes/uploads/payments; private draft saved without email and inaccessible to other users; verified publication and payment allowed; deactivation allowed; production rejects simulated identity; unsafe return URLs rejected. No network or database writes.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
