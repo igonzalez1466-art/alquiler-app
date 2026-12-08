@@ -120,6 +120,25 @@ export default function RegulaminPage() {
           odbiór albo zgłasza problem. Sam status przewoźnika nie przesądza
           o faktycznym przekazaniu przedmiotu między stronami.
         </p>
+        <h3 id="czyszczenie-zwykle-zuzycie-i-uszkodzenia" className="scroll-mt-24 text-xl font-semibold text-zinc-950">
+          Czyszczenie, zwykłe zużycie i uszkodzenia
+        </h3>
+        <p>
+          Właściciel przekazuje przedmiot czysty i przygotowany do uzgodnionego użytku.
+          Standardowe czyszczenie po zwrocie należy do właściciela, a jego koszt jest wliczony w cenę najmu.
+          Najemca nie ma obowiązku prania, czyszczenia chemicznego ani prasowania przedmiotu przed zwrotem.
+        </p>
+        <p>
+          Najemca korzysta z przedmiotu zgodnie z jego przeznaczeniem i zwraca go w uzgodnionym terminie.
+          Jeżeli wystąpi zabrudzenie wymagające szczególnego czyszczenia lub uszkodzenie, najemca informuje właściciela przez czat w serwisie i uzgadnia dalsze postępowanie przed podjęciem samodzielnego czyszczenia lub naprawy.
+          W razie sporu strona może skorzystać ze zgłoszenia dostępnego dla danego etapu rezerwacji.
+        </p>
+        <p>
+          Zwykłe ślady prawidłowego użytkowania, takie jak zagniecenia powstałe podczas noszenia, nie uzasadniają dodatkowej opłaty.
+          Przy zgłoszeniu uszkodzenia lub zabrudzenia wymagającego ponadstandardowego czyszczenia warto zachować zdjęcia stanu przedmiotu przed przekazaniem i po zwrocie, opis zdarzenia oraz, jeśli jest dostępna, wycenę lub dokument potwierdzający koszt.
+          Ewentualne roszczenie ustala się z uwzględnieniem okoliczności, dowodów i obowiązującego prawa.
+          Zgłoszenie nie powoduje automatycznego obciążenia najemcy, potrącenia kaucji ani zmiany wcześniej rozliczonego najmu.
+        </p>
       </Section>
 
       <Section title="§ 8. Incydenty i dowody">

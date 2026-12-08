@@ -415,6 +415,15 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
           {!isOwner && (
             <section className="surface-card p-5 sm:p-7">
               <h2 className="text-lg font-semibold mb-3">Rezerwacja</h2>
+              <p className="mb-3 text-sm text-slate-700">
+                Standardowe czyszczenie jest w cenie najmu. Nie musisz prać ani prasować
+                przedmiotu przed zwrotem. Zwykłe ślady użytkowania nie wiążą się z dodatkową
+                opłatą. W razie uszkodzenia lub trudnego zabrudzenia skontaktuj się
+                z właścicielem przed czyszczeniem lub naprawą.{" "}
+                <Link href="/regulamin#czyszczenie-zwykle-zuzycie-i-uszkodzenia" className="underline underline-offset-2">
+                  Zasady czyszczenia i zwrotu
+                </Link>
+              </p>
               {ownerDeclared && <p className="mb-3 text-sm text-slate-700">Właściciel: osoba prywatna — na podstawie oświadczenia</p>}
               {ownerDeclared ? <BookingForm
                 listingId={listing.id}

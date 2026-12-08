@@ -45,6 +45,11 @@ function load(file){if(cache[file])return cache[file];const exports={};const cod
 function findAction(node){if(!node||typeof node!=='object')return null;if(typeof node.props?.action==='function')return node.props.action;for(const n of [node.props?.children].flat(Infinity)){const result=findAction(n);if(result)return result;}return null;}
 function findProps(node,key){if(!node||typeof node!=='object')return null;if(node.props&&key in node.props)return node.props[key];for(const n of [node.props?.children].flat(Infinity)){const found=findProps(n,key);if(found)return found;}return null;}
 function hasText(node,value){return node===value||(Array.isArray(node)?node.some(child=>hasText(child,value)):!!node&&typeof node==='object'&&hasText(node.props?.children,value));}
+function descendants(node) {
+ if (Array.isArray(node)) return node.flatMap(descendants);
+ if (node && typeof node === 'object') return [node, ...descendants(node.props?.children)];
+ return [];
+}
 async function redirected(task,target){await assert.rejects(task,error=>error.redirect===target);}
 function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.entries({intent,title:'Test',description:'Opis',pricePerDay:'10',minimumRentalDays:'3',city:'Kraków',lat:'50',lng:'20',gender:'WOMAN',garmentType:'VESTIDO',size:'M',color:'CZARNY',material:'BAWELNA',estado:'NUEVO',metodoEnvio:'RECOGIDA_LOCAL'}))f.set(k,v);for(let i=0;i<3;i++)f.append('photos',new File(['photo'],'photo.jpg',{type:'image/jpeg'}));return f;}
 (async()=>{
@@ -126,7 +131,22 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  toggle.set(declarationField,declarationVersion);
  await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=declared');
  assert.equal(listings.item.available,true);assert.equal(listings.item.privateListerDeclaredById,'owner');
- current='renter';assert.equal(hasText(await detail(undefined),ownerLabel),true);
+ current='renter';
+ const renterDetail=await detail(undefined);
+ assert.equal(hasText(renterDetail,ownerLabel),true);
+ const anchor='czyszczenie-zwykle-zuzycie-i-uszkodzenia';
+ const renterNodes=descendants(renterDetail);
+ const noticeLink=renterNodes.findIndex(node=>node.props?.href===`/regulamin#${anchor}`);
+ const bookingForm=renterNodes.findIndex(node=>node.props?.occupiedRanges);
+ assert.ok(noticeLink>=0 && bookingForm>noticeLink);
+ assert.equal(renterNodes[noticeLink].props.children,'Zasady czyszczenia i zwrotu');
+ current='owner';
+ assert.ok(!descendants(await detail(undefined)).some(node=>node.props?.href===`/regulamin#${anchor}`));
+ const terms=load('app/regulamin/page.tsx').default();
+ const heading=descendants(terms).find(node=>node.props?.id===anchor);
+ assert.equal(heading?.type,'h3');
+ assert.equal(heading.props.children,'Czyszczenie, zwykłe zużycie i uszkodzenia');
+ current='renter';
  const findListing=prisma.listing.findUnique;
  let lockedReads=0;
  prisma.$transaction=async fn=>fn({...prisma,$queryRaw:async parts=>{assert.match(parts.join(''),/FOR UPDATE/);lockedReads++;},
