@@ -1,7 +1,7 @@
 import { accountIdentityUrl, getRequiredIdentity, IDENTITY_REQUIRED_MESSAGE } from "@/app/lib/identityRequirement";
 import { MINIMUM_RENTAL_DAYS, MAXIMUM_RENTAL_DAYS } from "@/app/lib/minimumRentalDays";
 import { NextResponse } from "next/server";
-import { prisma } from "@/app/lib/prisma";
+import { createMarketplaceListing, MarketplaceSuspendedError } from "@/app/lib/marketplaceModeration";
 import { Estado, Gender, MetodoEnvio, GarmentType } from "@prisma/client";
 import { isSportCode, isAccessoryCode, validateOtherListingFields } from "@/app/lib/listingAttributes";
 import { z } from "zod";
@@ -64,20 +64,15 @@ export async function POST(req: Request) {
     const otherFields = validateOtherListingFields(data);
     if ("error" in otherFields) return NextResponse.json({ error: otherFields.error }, { status: 400 });
 
-    const listing = await prisma.listing.create({
-      data: {
-        ...data,
-        ...otherFields.values,
-        fianza: DEPOSITS_ENABLED ? data.fianza : null,
-        available: !isDraft,
-        isDraft,
-        userId, // ✅ desde sesión, no desde body
-        ...declaration,
-      },
-    });
+    const listing = await createMarketplaceListing({
+      ...data, ...otherFields.values, fianza: DEPOSITS_ENABLED ? data.fianza : null, userId, ...declaration,
+    }, isDraft);
 
     return NextResponse.json(listing);
   } catch (err) {
+    if (err instanceof MarketplaceSuspendedError) {
+      return NextResponse.json({ error: err.message, code: "MARKETPLACE_SUSPENDED" }, { status: 403 });
+    }
     if (err instanceof z.ZodError) {
       return NextResponse.json(
         { error: "Nieprawidłowe dane.", issues: err.issues.map(issue => ({ ...issue, message: issue.code === "custom" ? issue.message : "Sprawdź wartość w tym polu." })) },

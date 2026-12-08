@@ -41,6 +41,7 @@ export type Listing = {
   title: string;
   available: boolean;
   isDraft?: boolean;
+  moderationBlockedAt?: Date | null;
   city: string | null;
   postalCode: string | null;
   pricePerDay: number; // ✅ PRECIO DIARIO
@@ -67,7 +68,12 @@ function AvailabilityButton({ listing }: {listing: Listing}) {
 export default function ListingResults({ listings, showStatus = false, compact = false }: { listings: Listing[]; showStatus?: boolean; compact?: boolean }) {
   if (!listings.length) return <div className="surface-card p-10 text-center"><h2 className="text-lg font-semibold">Brak pasujących ogłoszeń</h2><p className="mt-2 text-sm text-slate-500">Zmień filtry lub poszerz zakres wyszukiwania.</p><Link href={showStatus ? "/listing?tab=my" : "/listing"} className="ui-btn mt-5">Wyczyść filtry</Link>{showStatus && <Link href="/listing/new" className="ui-btn ui-btn-primary mt-5 ml-2">Dodaj ogłoszenie</Link>}</div>;
   return <div className={`grid grid-cols-1 gap-5 ${compact && listings.length === 1 ? "" : "sm:grid-cols-2"} ${compact ? "" : "lg:grid-cols-3"}`} aria-label="Ogłoszenia">
-    {listings.map(l => <article key={l.id} className="surface-card group overflow-hidden transition hover:border-violet-200 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
+    {listings.map(l => l.moderationBlockedAt ? (
+      <article key={l.id} className="surface-card space-y-2 p-5">
+        <h2 className="font-semibold text-slate-900">{l.title}</h2>
+        <p className="text-sm text-rose-800">Zablokowane przez moderację</p>
+      </article>
+    ) : <article key={l.id} className="surface-card group overflow-hidden transition hover:border-violet-200 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600">
       <div className="relative">
         <ListingPhotoGallery cover photos={l.images} title={l.title} />
         {showStatus && <span className={`pointer-events-none absolute left-3 top-3 rounded-full px-3 py-1 text-xs font-semibold ${l.available ? "bg-white text-emerald-800" : "bg-rose-50 text-rose-800"}`}>{l.isDraft ? "Szkic — prywatny" : l.available ? "Aktywne" : "Nieaktywne"}</span>}

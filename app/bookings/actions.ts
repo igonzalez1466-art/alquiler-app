@@ -5,6 +5,7 @@ import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
 
 import { hasRequiredIdentity, getRequiredIdentity, IDENTITY_REQUIRED_MESSAGE, OWNER_IDENTITY_REQUIRED_MESSAGE } from "@/app/lib/identityRequirement";
 import { hasPrivateListerDeclaration, PRIVATE_LISTER_BOOKING_BLOCKED, privateListerDeclarationSelect } from "@/app/lib/privateListerDeclaration";
+import { assertMarketplaceAccountsActive } from "@/app/lib/marketplaceModeration";
 import { effectiveMinimumRentalDays } from "@/app/lib/minimumRentalDays";
 
 import { assertBookingAccountsAvailable } from "@/app/lib/bookingRestrictions";
@@ -121,7 +122,7 @@ export async function createBookingAction(input: {
     throw new Error("Nie znaleziono ogłoszenia.");
   }
 
-  if (listing.isDraft || !listing.available) throw new Error("Ten przedmiot nie jest obecnie dostępny do rezerwacji.");
+  if (listing.isDraft || !listing.available || listing.moderationBlockedAt) throw new Error("Ten przedmiot nie jest obecnie dostępny do rezerwacji.");
   if (!hasRequiredIdentity(listing.user)) throw new Error(OWNER_IDENTITY_REQUIRED_MESSAGE);
   await assertBookingAccountsAvailable(listing.userId);
   if (listing.userId === renterId) {
@@ -177,13 +178,15 @@ export async function createBookingAction(input: {
     await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${input.listingId} FOR UPDATE`;
     const current = await tx.listing.findUnique({
       where: { id: input.listingId },
-      select: { userId: true, available: true, isDraft: true, pricePerDay: true, minimumRentalDays: true, ...privateListerDeclarationSelect },
+      select: { userId: true, available: true, isDraft: true, moderationBlockedAt: true,
+        pricePerDay: true, minimumRentalDays: true, ...privateListerDeclarationSelect },
     });
-    if (!current?.available || current.isDraft) throw new Error("Ten przedmiot nie jest obecnie dostępny do rezerwacji.");
+    if (!current?.available || current.isDraft || current.moderationBlockedAt) throw new Error("Ten przedmiot nie jest obecnie dostępny do rezerwacji.");
     if (current.userId !== listing.userId || !hasPrivateListerDeclaration(current)) throw new Error(PRIVATE_LISTER_BOOKING_BLOCKED);
     if (current.pricePerDay !== listing.pricePerDay || current.minimumRentalDays !== listing.minimumRentalDays) {
       throw new Error("Warunki ogłoszenia się zmieniły. Sprawdź aktualną cenę i minimalny okres wynajmu.");
     }
+    await assertMarketplaceAccountsActive(tx, renterId, current.userId);
     const overlapping = await tx.booking.findFirst({
       where: {
         listingId: input.listingId,

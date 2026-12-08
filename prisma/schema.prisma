@@ -99,6 +99,9 @@ model User {
 
   bookingRestrictedAt DateTime?
   bookingRestrictionReason String?
+  marketplaceSuspendedAt DateTime?
+  marketplaceSuspendedById String?
+  marketplaceSuspensionReason String?
   role Role @default(USER)
 
   accounts            Account[]
@@ -136,6 +139,9 @@ model Listing {
   privateListerDeclaredAt DateTime?
   privateListerDeclaredById String?
   privateListerDeclarationVersion String?
+  moderationBlockedAt DateTime?
+  moderationBlockedById String?
+  moderationBlockReason String?
   country     String?
   postalCode  String?
   color       Color?

@@ -1,5 +1,6 @@
 import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "../_lib/requireAdmin";
+import { moderateMarketplaceAccount } from "./actions";
 
 export default async function AdminUsersPage() {
   await requireAdmin();
@@ -13,6 +14,8 @@ export default async function AdminUsersPage() {
       name: true,
       role: true,
       emailVerified: true,
+      marketplaceSuspendedAt: true,
+      marketplaceSuspensionReason: true,
     },
   });
 
@@ -28,6 +31,7 @@ export default async function AdminUsersPage() {
               <th className="py-2">Nombre</th>
               <th className="py-2">Role</th>
               <th className="py-2">Verificado</th>
+              <th className="py-2">Moderacja konta</th>
             </tr>
           </thead>
           <tbody>
@@ -37,6 +41,18 @@ export default async function AdminUsersPage() {
                 <td className="py-2">{u.name ?? "-"}</td>
                 <td className="py-2">{u.role}</td>
                 <td className="py-2">{u.emailVerified ? "Sí" : "No"}</td>
+                <td className="py-2">{u.role === "USER" && <>
+                  {u.marketplaceSuspensionReason && <p className="text-xs">{u.marketplaceSuspensionReason}</p>}
+                  <form action={moderateMarketplaceAccount} className="space-y-2">
+                    <input type="hidden" name="userId" value={u.id} />
+                    {!u.marketplaceSuspendedAt && <label className="block text-xs">Powód zawieszenia
+                      <input name="reason" required maxLength={1000} className="block w-full rounded border p-1" />
+                    </label>}
+                    <button name="operation" value={u.marketplaceSuspendedAt ? "restore" : "suspend"} className="ui-btn text-xs">
+                      {u.marketplaceSuspendedAt ? "Przywróć konto" : "Zawieś konto"}
+                    </button>
+                  </form>
+                </>}</td>
               </tr>
             ))}
           </tbody>

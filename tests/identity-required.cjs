@@ -5,15 +5,24 @@ const verified=()=>({identityStatus:'verified',identityLivemode:false,identityVe
 const users={owner:verified(),renter:verified()};let current='renter',created=0,uploads=0,intents=0,mail=0,listingData;
 const listings={item:{id:'item',title:'Test',userId:'owner',pricePerDay:10,minimumRentalDays:3,fianza:null,available:true,isDraft:false,images:[{},{},{}],createdAt:new Date(),_count:{images:3}}};
 const booking={id:'booking',ownerId:'owner',renterId:'renter',listingId:'item',status:'AWAITING_PAYMENT',paymentStatus:'PENDING',paidAt:null,paymentDueAt:new Date(Date.now()+600000),rentAmountCents:3000,depositCents:0};
+const matchesState=(row,key,filter)=>filter===undefined || (filter===null ? !row[key] : filter.not===null ? !!row[key] : row[key]===filter);
+function matchesListing(row,where) {
+ return row && matchesState(row,'moderationBlockedAt',where.moderationBlockedAt) &&
+  (!where.user || matchesState(users[row.userId],'marketplaceSuspendedAt',where.user.marketplaceSuspendedAt));
+}
 const prisma={
- user:{findUnique:async({where})=>users[where.id]??null,findFirst:async()=>null},
- listing:{findUnique:async({where})=>listings[where.id]?{...listings[where.id],user:users.owner}:null,create:async({data})=>{created++;listingData=data;return {id:'new',title:data.title};},update:async({where,data})=>Object.assign(listings[where.id],data),findMany:async({where})=>Object.values(listings).filter(l=>(where.userId===undefined||l.userId===where.userId)&&(where.isDraft===undefined||l.isDraft===where.isDraft)&&(where.available===undefined||l.available===where.available))},
+ user:{findUnique:async({where})=>users[where.id]??null,findFirst:async()=>null,
+  updateMany:async({where,data})=>{const row=users[where.id];if(row?.role===where.role && matchesState(row,'marketplaceSuspendedAt',where.marketplaceSuspendedAt))Object.assign(row,data);}},
+ listing:{findUnique:async({where})=>matchesListing(listings[where.id],where)?{...listings[where.id],user:users.owner}:null,create:async({data})=>{created++;listingData=data;return {id:'new',title:data.title};},update:async({where,data})=>Object.assign(listings[where.id],data),
+  updateMany:async({where,data})=>{if(matchesListing(listings[where.id],where))Object.assign(listings[where.id],data);},
+  findMany:async({where})=>Object.values(listings).filter(l=>matchesListing(l,where)&&(where.userId===undefined||l.userId===where.userId)&&(where.isDraft===undefined||l.isDraft===where.isDraft)&&(where.available===undefined||l.available===where.available))},
  booking:{findUnique:async()=>booking,findFirst:async()=>null,findMany:async()=>[],update:async({data})=>Object.assign(booking,data),create:async()=>{throw Error('Unexpected booking write');}},
  review:{aggregate:async()=>({_avg:{rating:0},_count:{rating:0}})},
  conversation:{findUnique:async()=>null,create:async()=>{throw Error('Unexpected chat write');}},
- $queryRaw:async()=>[],
+ $queryRaw:async(parts,ids)=>parts.join('').includes('FOR SHARE') ? ids.values.map(id=>users[id]).filter(Boolean) : [],
 };prisma.$transaction=async fn=>fn(prisma);
-class Stripe {constructor(){this.paymentIntents={create:async()=>{intents++;return {id:'pi_test',client_secret:'test',amount:3000,currency:'pln',metadata:{bookingId:'booking'},status:'requires_payment_method'};},retrieve:async()=>{throw Error('Unexpected retrieve');}};}}
+const mockIntent={id:'pi_test',client_secret:'test',amount:3000,currency:'pln',metadata:{bookingId:'booking'},status:'requires_payment_method'};
+class Stripe {constructor(){this.paymentIntents={create:async()=>{intents++;return mockIntent;},retrieve:async id=>{assert.equal(id,mockIntent.id);return mockIntent;}};}}
 function redirect(url){throw Object.assign(new Error('Redirect'),{redirect:url});}
 const jsx=(type,props)=>({type,props});const cache={};
 function load(file){if(cache[file])return cache[file];const exports={};const code=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
@@ -34,7 +43,7 @@ function load(file){if(cache[file])return cache[file];const exports={};const cod
   if(id==='@/app/lib/bookingRestrictions')return {assertBookingAccountsAvailable:async()=>{}};
   if(id.startsWith('@/app/lib/'))return load(id.slice(2)+'.ts');
   if(id==='@/app/listing/actions')return load('app/listing/actions.ts');
-  if(id==='../_lib/requireAdmin')return {requireAdmin:async()=>{}};
+  if(id==='../_lib/requireAdmin')return {requireAdmin:async()=>{if(current!=='admin')redirect('/');return {user:{id:'admin'}};}};
   if(id==='./locationValidation')return load('app/listing/new/locationValidation.ts');
   if(id==='./listingValidation'||id==='./uploadListingPhotos')return load('app/listing/new/'+id.slice(2)+'.ts');
   if(id==='./_components/BookingForm'||id==='./PublishForm')return Object.assign(()=>{}, {PublishButton:()=>{}});
@@ -45,6 +54,11 @@ function load(file){if(cache[file])return cache[file];const exports={};const cod
 function findAction(node){if(!node||typeof node!=='object')return null;if(typeof node.props?.action==='function')return node.props.action;for(const n of [node.props?.children].flat(Infinity)){const result=findAction(n);if(result)return result;}return null;}
 function findProps(node,key){if(!node||typeof node!=='object')return null;if(node.props&&key in node.props)return node.props[key];for(const n of [node.props?.children].flat(Infinity)){const found=findProps(n,key);if(found)return found;}return null;}
 function hasText(node,value){return node===value||(Array.isArray(node)?node.some(child=>hasText(child,value)):!!node&&typeof node==='object'&&hasText(node.props?.children,value));}
+function descendants(node) {
+ if (Array.isArray(node)) return node.flatMap(descendants);
+ if (node && typeof node === 'object') return [node, ...descendants(node.props?.children)];
+ return [];
+}
 async function redirected(task,target){await assert.rejects(task,error=>error.redirect===target);}
 function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.entries({intent,title:'Test',description:'Opis',pricePerDay:'10',minimumRentalDays:'3',city:'Kraków',lat:'50',lng:'20',gender:'WOMAN',garmentType:'VESTIDO',size:'M',color:'CZARNY',material:'BAWELNA',estado:'NUEVO',metodoEnvio:'RECOGIDA_LOCAL'}))f.set(k,v);for(let i=0;i<3;i++)f.append('photos',new File(['photo'],'photo.jpg',{type:'image/jpeg'}));return f;}
 (async()=>{
@@ -78,7 +92,9 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  const firstAcceptedAt=listings.item.privateListerDeclaredAt;
  const adminToggle=load('app/admin/listings/actions.ts').adminToggleListingAvailable;
  const adminForm=new FormData();adminForm.set('listingId','item');adminForm.set('next','true');
+ current='admin';
  await assert.rejects(()=>adminToggle(adminForm),e=>e.message===declaration.PRIVATE_LISTER_DECLARATION_REQUIRED);
+ current='owner';
  assert.equal(listings.item.privateListerDeclaredAt,firstAcceptedAt);
  users.owner.identityStatus='unverified';toggle.set('availabilityIntent','deactivate');toggle.delete(declarationField);
  await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=inactive');assert.equal(listings.item.available,false);
@@ -126,7 +142,22 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  toggle.set(declarationField,declarationVersion);
  await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=declared');
  assert.equal(listings.item.available,true);assert.equal(listings.item.privateListerDeclaredById,'owner');
- current='renter';assert.equal(hasText(await detail(undefined),ownerLabel),true);
+ current='renter';
+ const renterDetail=await detail(undefined);
+ assert.equal(hasText(renterDetail,ownerLabel),true);
+ const anchor='czyszczenie-zwykle-zuzycie-i-uszkodzenia';
+ const renterNodes=descendants(renterDetail);
+ const noticeLink=renterNodes.findIndex(node=>node.props?.href===`/regulamin#${anchor}`);
+ const bookingForm=renterNodes.findIndex(node=>node.props?.occupiedRanges);
+ assert.ok(noticeLink>=0 && bookingForm>noticeLink);
+ assert.equal(renterNodes[noticeLink].props.children,'Zasady czyszczenia i zwrotu');
+ current='owner';
+ assert.ok(!descendants(await detail(undefined)).some(node=>node.props?.href===`/regulamin#${anchor}`));
+ const terms=load('app/regulamin/page.tsx').default();
+ const heading=descendants(terms).find(node=>node.props?.id===anchor);
+ assert.equal(heading?.type,'h3');
+ assert.equal(heading.props.children,'Czyszczenie, zwykłe zużycie i uszkodzenia');
+ current='renter';
  const findListing=prisma.listing.findUnique;
  let lockedReads=0;
  prisma.$transaction=async fn=>fn({...prisma,$queryRaw:async parts=>{assert.match(parts.join(''),/FOR UPDATE/);lockedReads++;},
@@ -167,5 +198,61 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  const legacyPublish=form();await assert.rejects(()=>actions.createListing(legacyPublish),e=>e.message===declaration.PRIVATE_LISTER_DECLARATION_REQUIRED);
  legacyPublish.set(declarationField,declarationVersion);
  await redirected(()=>actions.createListing(legacyPublish),'/listing');assert.equal(listingData.privateListerDeclaredById,'owner');
+
+ const { moderateListing }=load('app/admin/listings/actions.ts');
+ const { moderateMarketplaceAccount }=load('app/admin/users/actions.ts');
+ const moderation=load('app/lib/marketplaceModeration.ts');
+ const blockForm=new FormData();
+ blockForm.set('listingId','item');blockForm.set('operation','block');blockForm.set('reason','QA reason');
+ await redirected(()=>moderateListing(blockForm),'/'); // owner cannot moderate
+ current='admin';
+ await moderateListing(blockForm);
+ assert.ok(listings.item.moderationBlockedAt instanceof Date);
+ assert.equal(listings.item.moderationBlockedById,'admin');
+ assert.equal(listings.item.available,false);
+ const directParams={params:Promise.resolve({id:'item'})};
+ for (current of [null,'renter','owner']) {
+   await assert.rejects(()=>page.default(directParams), e=>e.notFound===true);
+   assert.equal((await page.generateMetadata(directParams)).title,'Ogłoszenie');
+ }
+ current='owner';
+ toggle.set('availabilityIntent','activate');
+ await assert.rejects(()=>actions.toggleListingAvailable(toggle), e=>e.message===moderation.MODERATED_LISTING);
+ assert.equal(listings.item.available,false);
+ current='renter';
+ assert.equal(findProps(await search({searchParams:Promise.resolve({tab:'all'})}),'listings').length,0);
+ current='admin';
+ blockForm.set('operation','unblock');
+ await moderateListing(blockForm);
+ assert.equal(listings.item.moderationBlockedAt,null);
+ assert.equal(listings.item.available,false); // lifting the block cannot publish the listing
+ current='owner';
+ await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=active');
+ const suspendForm=new FormData();
+ suspendForm.set('userId','renter');suspendForm.set('operation','suspend');suspendForm.set('reason','QA reason');
+ users.renter.role='USER';
+ await redirected(()=>moderateMarketplaceAccount(suspendForm),'/');
+ current='admin';
+ await moderateMarketplaceAccount(suspendForm);
+ assert.ok(users.renter.marketplaceSuspendedAt instanceof Date);
+ assert.equal(users.renter.marketplaceSuspendedById,'admin');
+ current='renter';
+ const detailWhileSuspended=await detail(undefined);
+ assert.ok(hasText(detailWhileSuspended,moderation.MARKETPLACE_SUSPENDED));
+ assert.equal(findProps(detailWhileSuspended,'occupiedRanges'),null);
+ await assert.rejects(()=>bookingActions.createBookingAction(requestForm),e=>e.message===moderation.MARKETPLACE_SUSPENDED);
+ await assert.rejects(()=>legacy.createBookingAction({...legacyInput,endDate:'2026-12-05'}),e=>e.message===moderation.MARKETPLACE_SUSPENDED);
+ res=await post({...apiListing,[declarationField]:declarationVersion});
+ assert.equal(res.status,403);assert.equal((await res.json()).code,'MARKETPLACE_SUSPENDED');
+ res=await post({...apiListing,isDraft:true});
+ assert.equal(res.status,200);assert.equal(listingData.available,false);
+
+ // Marketplace suspension does not change the existing booking payment workflow.
+ res=await pay();assert.equal(res.status,200);assert.equal(intents,1);
+ current='admin';
+ suspendForm.set('operation','restore');
+ await moderateMarketplaceAccount(suspendForm);
+ assert.equal(users.renter.marketplaceSuspendedAt,null);
+ console.log('PASS moderation: authorization, direct 404, metadata, owner reactivation blocked, suspension without disabling existing bookings.');
  console.log('PASS identity requirements: unverified owner/renter blocked before writes/uploads/payments; private draft saved without email and inaccessible to other users; verified publication and payment allowed; deactivation allowed; production rejects simulated identity; unsafe return URLs rejected. No network or database writes.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
