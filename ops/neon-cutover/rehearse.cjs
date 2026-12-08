@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Standalone CommonJS runner invoked directly by Node. Keep synchronous manifest loading and Prisma resolution relative to the rehearsal checkout. */
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
