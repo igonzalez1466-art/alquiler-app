@@ -2,11 +2,20 @@ import type { IncidentStage, Prisma } from "@prisma/client";
 import { sendMail } from "@/app/lib/mailer";
 import { prisma } from "@/app/lib/prisma";
 import { isIsolatedStaging } from "@/app/lib/stagingCancellationCron";
+import { isPilotReminderBooking, pilotReminderFilter } from "@/app/lib/pilotReminderAccess";
 
 const stages = ["DELIVERY", "RETURN"] as const;
 const hour = 60 * 60 * 1000;
 const pending = ["NOT_REQUESTED", "AWAITING_CONFIRMATION"] as const;
 const personal = "Odbiór osobisty";
+const reminderBooking = {
+  id: true,
+  bookingNumber: true,
+  ownerId: true,
+  renterId: true,
+  renter: { select: { email: true } },
+  owner: { select: { email: true } },
+} as const;
 
 export const personalHandoverStageLabel = {
   DELIVERY: "Przekazanie",
@@ -69,17 +78,22 @@ export async function listPersonalHandoverAlerts(now = new Date()) {
 
 export async function processPersonalHandoverReminders(now = new Date()) {
   const allowed = allowedRecipients();
+  const staging = isIsolatedStaging();
+  const pilot = staging ? undefined : pilotReminderFilter("PERSONAL_HANDOVER");
   const result = { sent: 0, failed: 0 };
-  if (!isIsolatedStaging() || !allowed.length) return result;
+  if (staging ? !allowed.length : !pilot) return result;
   if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
     throw new Error("Brak konfiguracji poczty dla przypomnień o odbiorze osobistym.");
   }
   const cutoff = new Date(now.getTime() - 24 * hour);
   for (const stage of stages) {
     const recipient = stage === "DELIVERY" ? "renter" : "owner";
-    const where: Prisma.BookingWhereInput = {
+    const eligibility: Prisma.BookingWhereInput = {
       ...pendingReceipt(stage, cutoff),
-      [recipient]: { email: { in: allowed, mode: "insensitive" } },
+      ...(staging ? { [recipient]: { email: { in: allowed, mode: "insensitive" } } } : pilot),
+    };
+    const where: Prisma.BookingWhereInput = {
+      ...eligibility,
       personalHandoverReminders: { none: { stage } },
     };
     const candidates = await prisma.booking.findMany({
@@ -93,21 +107,32 @@ export async function processPersonalHandoverReminders(now = new Date()) {
         await tx.$queryRaw`SELECT id FROM "Booking" WHERE id = ${id} FOR UPDATE`;
         const current = await tx.booking.findFirst({
           where: { id, ...where },
-          select: {
-            bookingNumber: true,
-            renter: { select: { email: true } },
-            owner: { select: { email: true } },
-          },
+          select: reminderBooking,
         });
         const email = current?.[recipient].email?.toLowerCase();
-        if (!current || !email || !allowed.includes(email)) return;
+        if (!current || !email || (staging ? !allowed.includes(email) :
+          !isPilotReminderBooking("PERSONAL_HANDOVER", current))) return;
         const claim = await tx.personalHandoverReminder.createMany({
           data: { bookingId: id, stage, claimedAt: now },
           skipDuplicates: true,
         });
-        if (claim.count) return { email, number: current.bookingNumber };
+        if (claim.count) return { email, number: current.bookingNumber, ownerId: current.ownerId, renterId: current.renterId };
       });
       if (!booking) continue;
+
+      if (!staging) {
+        const current = await prisma.booking.findFirst({
+          where: { id, ...eligibility },
+          select: reminderBooking,
+        });
+        if (!current || current.ownerId !== booking.ownerId || current.renterId !== booking.renterId ||
+          current[recipient]?.email?.toLowerCase() !== booking.email ||
+          !isPilotReminderBooking("PERSONAL_HANDOVER", current)) {
+          // There was no SMTP attempt, so the booking may be claimed again if reapproved.
+          await prisma.personalHandoverReminder.deleteMany({ where: { bookingId: id, stage, claimedAt: now, sentAt: null } });
+          continue;
+        }
+      }
 
       const label = personalHandoverStageLabel[stage];
       const url = new URL(`/bookings/${encodeURIComponent(id)}`, process.env.APP_URL).href;

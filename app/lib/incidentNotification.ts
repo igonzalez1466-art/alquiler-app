@@ -109,12 +109,34 @@ export async function queueIncidentEmail(tx: Prisma.TransactionClient, incident:
   }
 }
 
-/** SMTP failures do not roll back actions. Leases prevent concurrent workers sending the same event. */
+const reminderKeys = ["response_reminder:", "response_overdue:"]
+  .map(startsWith => ({ eventKey: { startsWith } }));
+
+type IncidentEmail = Prisma.IncidentNotificationGetPayload<{
+  include: { incident: { select: { bookingId: true } } };
+}>;
+
 export async function sendPendingIncidentEmails(bookingId?: string) {
+  await sendIncidentEmails({ NOT: { OR: reminderKeys }, ...(bookingId ? { incident: { bookingId } } : {}) });
+}
+
+export async function sendPendingIncidentReminderEmails(
+  bookingId: string,
+  eventKeys: string[],
+  authorize: (email: IncidentEmail) => Promise<boolean>,
+) {
+  await sendIncidentEmails({ OR: reminderKeys, eventKey: { in: eventKeys }, incident: { bookingId } }, authorize);
+}
+
+/** SMTP failures do not roll back actions. Leases prevent concurrent workers sending the same event. */
+async function sendIncidentEmails(
+  scope: Prisma.IncidentNotificationWhereInput,
+  authorize?: (email: IncidentEmail) => Promise<boolean>,
+) {
   try {
     const now = new Date();
     const pending = await prisma.incidentNotification.findMany({ where: { sentAt: null, nextAttemptAt: { lte: now },
-      OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }], ...(bookingId ? { incident: { bookingId } } : {}) },
+      OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }], AND: [scope] },
       include: { incident: { select: { bookingId: true } } }, orderBy: { createdAt: "asc" }, take: 10 });
     for (const email of pending) {
       const leaseUntil = new Date(Date.now() + 5 * 60000);
@@ -126,6 +148,7 @@ export async function sendPendingIncidentEmails(bookingId?: string) {
         const baseUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL || process.env.AUTH_URL;
         const url = `${baseUrl!.replace(/\/$/, "")}/account/incidents/${encodeURIComponent(email.incident.bookingId)}`;
         const bookingUrl = `${baseUrl!.replace(/\/$/, "")}/bookings/${encodeURIComponent(email.incident.bookingId)}#return-section`;
+        if (authorize && !(await authorize(email))) continue;
         await sendMail({ to: email.to, subject: email.subject, text: email.text.replaceAll("__INCIDENT_URL__", url).replaceAll("__INCIDENT_BOOKING_URL__", bookingUrl), html: email.html.replaceAll("__INCIDENT_URL__", escapeHtml(url)).replaceAll("__INCIDENT_BOOKING_URL__", escapeHtml(bookingUrl)) });
         await prisma.incidentNotification.updateMany({ where: { id: email.id, leaseUntil, sentAt: null }, data: { sentAt: new Date(), leaseUntil: null, lastError: null } });
       } catch {
