@@ -9,8 +9,9 @@ const root = path.resolve(__dirname, '..');
 const phone = '+48123456789';
 const otherPhone = '+48987654321';
 
-function fixture(onCheck = () => {}) {
+function fixture(onCheck = () => {}, deployment = {}) {
   const calls = [], invalidated = [], modules = new Map();
+  const env = { TWILIO_ACCOUNT_SID: 'fake', TWILIO_AUTH_TOKEN: 'fake', TWILIO_VERIFY_SERVICE_SID: 'fake', ...deployment };
   const account = { id: 'me', phone: null, phoneVerifiedAt: null, phoneVerificationTarget: null, phoneVerificationSentAt: null };
   const other = { id: 'other', phone: null };
   const prisma = {
@@ -56,7 +57,7 @@ function fixture(onCheck = () => {}) {
     });
     vm.runInNewContext(source.outputText, {
       exports, Date, Error, URLSearchParams, Buffer, console,
-      process: { env: { TWILIO_ACCOUNT_SID: 'fake', TWILIO_AUTH_TOKEN: 'fake', TWILIO_VERIFY_SERVICE_SID: 'fake' } },
+      process: { env },
       fetch: async (url, options) => {
         const checking = url.endsWith('/VerificationCheck');
         calls.push(checking ? 'twilio-check' : 'twilio-send');
@@ -75,8 +76,37 @@ function fixture(onCheck = () => {}) {
     modules.set(file, exports);
     return exports;
   }
-  return { account, other, calls, invalidated, load };
+  return { account, other, calls, invalidated, load, env };
 }
+
+test('PROD phone pilot requires an exact user ID before starting an SMS challenge', async () => {
+  for (const list of [undefined, '', ' , \t, ', 'me-other, other']) {
+    const { account, calls, load } = fixture(undefined, {
+      VERCEL_ENV: 'production', PROD_VERIFICATION_PILOT_USER_IDS: list,
+    });
+    const { startPhoneVerification } = load('app/account/phoneActions.ts');
+    assert.equal((await startPhoneVerification(phone)).ok, false);
+    assert.equal(account.phoneVerificationTarget, null);
+    assert.deepEqual(calls, []);
+  }
+  const { calls, load, env } = fixture(undefined, {
+    VERCEL_ENV: 'production', PROD_VERIFICATION_PILOT_USER_IDS: 'other, me ',
+  });
+  const { startPhoneVerification, confirmPhoneVerification } = load('app/account/phoneActions.ts');
+  assert.equal((await startPhoneVerification(phone)).ok, true);
+  assert.deepEqual(calls.splice(0), ['lookup', 'twilio-send', 'challenge']);
+  env.PROD_VERIFICATION_PILOT_USER_IDS = '';
+  assert.equal((await confirmPhoneVerification('123456')).ok, true);
+  assert.deepEqual(calls, ['twilio-check', 'confirm']);
+});
+
+test('STAGING phone requests still work with an empty PROD pilot list', async () => {
+  const { calls, load } = fixture(undefined, {
+    VERCEL_ENV: 'preview', APP_URL: 'https://stagingmojaszafa.eu', PROD_VERIFICATION_PILOT_USER_IDS: '',
+  });
+  assert.equal((await load('app/account/phoneActions.ts').startPhoneVerification(phone)).ok, true);
+  assert.deepEqual(calls, ['lookup', 'twilio-send', 'challenge']);
+});
 
 test('TEL-05 checks the normalized number before Twilio and preserves final uniqueness', async () => {
   const { account, other, calls, invalidated, load } = fixture();

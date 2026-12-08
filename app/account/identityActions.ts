@@ -2,6 +2,7 @@
 import { safeIdentityReturn } from "@/app/lib/identityRequirement";
 import { getSession } from "@/app/lib/auth";
 import { beginIdentity, syncIdentity } from "@/app/lib/identityVerification";
+import { verificationPilotDeniedMessage } from "@/app/lib/verificationPilot";
 import { revalidatePath } from "next/cache";
 
 export async function identityAction(operation: "start" | "refresh", returnTo?: string | null) {
@@ -16,6 +17,7 @@ export async function identityAction(operation: "start" | "refresh", returnTo?: 
   } catch (error) {
     // Log only allowlisted diagnostic identifiers, never the error or its message.
     const failure = error as { type?: string; name?: string; code?: string; statusCode?: number } | null;
+    if (failure?.code === "identity_pilot_denied") return { ok: false as const, message: verificationPilotDeniedMessage };
     const allowedTypes = ["IdentityValidationError", "Error", "TypeError", "RangeError", "StripeAuthenticationError", "StripePermissionError", "StripeInvalidRequestError", "StripeConnectionError", "StripeAPIError", "StripeRateLimitError", "PrismaClientKnownRequestError", "PrismaClientInitializationError", "PrismaClientValidationError"];
     const candidateType = failure?.type ?? failure?.name;
     const allowedCodes = ["identity_key_mode", "identity_session_mode", "identity_session_owner", "identity_session_options", "identity_disabled", "identity_return_url", "identity_retry_limit", "identity_redirect_url", "api_key_expired", "invalid_api_key", "permission_denied", "resource_missing", "parameter_unknown", "parameter_invalid_empty", "P1001", "P1002", "P2021", "P2022", "P2024", "P2028", "P2010"];

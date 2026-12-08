@@ -4,7 +4,7 @@ const env={STRIPE_IDENTITY_ENABLED:'true',STRIPE_IDENTITY_MODE:'test',STRIPE_IDE
 const state={id:'user1',identitySessionId:null,identityStatus:'unverified',identityLivemode:null,identityVerifiedAt:null,identityStartedAt:null,identityAttempt:0};
 const sessions=new Map();let created=0,lastParams,lastKey;
 const real=new RealStripe('sk_test_fake');
-class Stripe { constructor(){this.webhooks=real.webhooks;this.identity={verificationSessions:{retrieve:async id=>{if(!sessions.has(id))throw Error('missing');return {...sessions.get(id)};},create:async(params,options)=>{lastParams=params;lastKey=options.idempotencyKey;const item={id:'vs_'+(++created),livemode:false,status:'requires_input',url:'https://verify.stripe.com/test',...params};sessions.set(item.id,item);return item;}}};} }
+class Stripe { constructor(key){this.webhooks=real.webhooks;this.identity={verificationSessions:{retrieve:async id=>{if(!sessions.has(id))throw Error('missing');return {...sessions.get(id)};},create:async(params,options)=>{lastParams=params;lastKey=options.idempotencyKey;const item={id:'vs_'+(++created),livemode:key.startsWith('sk_live_'),status:'requires_input',url:'https://verify.stripe.com/test',...params};sessions.set(item.id,item);return item;}}};} }
 let queue=Promise.resolve();
 const tx={ $queryRaw:async()=>[],user:{findUniqueOrThrow:async()=>({...state}),update:async({data})=>{for(const[k,v]of Object.entries(data))state[k]=v&&typeof v==='object'&&'increment'in v?state[k]+v.increment:v;return {...state};}}};
 const prisma={$transaction:async fn=>{const previous=queue;let release;queue=new Promise(r=>release=r);await previous;try{return await fn(tx);}finally{release();}},user:{findUnique:async({where})=>where.identitySessionId===state.identitySessionId?{id:state.id}:null}};
@@ -58,5 +58,22 @@ const event=(type,id='vs_1',live=false)=>({id:'evt_test',object:'event',type,liv
  assert.equal(diagnostics.at(-1)[1].type,'unknown');assert.equal(diagnostics.at(-1)[1].code,'unknown');
  assert.equal(JSON.stringify(diagnostics).includes('PRIVATE_SECRET_VALUE'),false);
  prisma.$transaction=originalTransaction;
+ Object.assign(env,{VERCEL_ENV:'production',APP_URL:'https://mojaszafa.com',STRIPE_IDENTITY_MODE:'live',STRIPE_IDENTITY_SECRET_KEY:'sk_live_mock'});
+ Object.assign(state,{identitySessionId:null,identityStatus:'unverified',identityLivemode:null,identityVerifiedAt:null,identityStartedAt:null});
+ for(const list of [undefined, '', '  , , ', 'user10,another']){
+  env.PROD_VERIFICATION_PILOT_USER_IDS=list;
+  assert.match((await actions.identityAction('start')).message,/pilotażu/);
+  assert.equal(created,1);
+ }
+ env.PROD_VERIFICATION_PILOT_USER_IDS=' another, user1 ';
+ assert.equal((await actions.identityAction('start')).ok,true);
+ assert.equal(created,2);
+ env.PROD_VERIFICATION_PILOT_USER_IDS='';
+ assert.equal((await actions.identityAction('refresh')).ok,true);
+ sessions.get('vs_2').status='verified';
+ assert.equal((await route.POST(request(event('identity.verification_session.verified','vs_2',true)))).status,200);
+ assert.equal(state.identityStatus,'verified');
+ assert.equal(state.identityLivemode,true);
+ assert.equal(created,2);
  console.log('PASS Identity: authenticated actions, signed webhooks, session ownership/options/mode, repeated/out-of-order/unknown events, redaction, idempotent concurrent starts, retry throttling, sensitive-data exclusion and live-only badges. No network or database writes.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

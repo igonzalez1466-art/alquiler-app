@@ -1,5 +1,6 @@
 import Stripe from "stripe";
 import { prisma } from "@/app/lib/prisma";
+import { canStartVerification, verificationPilotDeniedMessage } from "@/app/lib/verificationPilot";
 
 function identityError(code: string, message: string) {
   return Object.assign(new Error(message), { name: "IdentityValidationError", code });
@@ -45,6 +46,7 @@ export async function syncIdentity(userId: string) {
   }, { timeout: 20000 });
 }
 export async function beginIdentity(userId: string, returnTo?: string | null) {
+  if (!canStartVerification(userId)) throw identityError("identity_pilot_denied", verificationPilotDeniedMessage);
   const config = identityConfig();
   if (!config.enabled) throw identityError("identity_disabled", "Weryfikacja tożsamości jest chwilowo niedostępna.");
   const base = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL;

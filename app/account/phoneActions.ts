@@ -5,6 +5,7 @@ import { getSession } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
 import { checkPhoneCode, isCanonicalPhone, maskPhone, normalizePhone, sendPhoneCode, verifiedPhone } from "@/app/lib/phoneVerification";
 import { revalidatePath } from "next/cache";
+import { canStartVerification, verificationPilotDeniedMessage } from "@/app/lib/verificationPilot";
 
 const RESEND_WAIT_MS = 30_000;
 const PHONE_IN_USE = "Ten numer telefonu jest już przypisany do innego konta.";
@@ -13,6 +14,7 @@ const CODE_EXPIRED = "Kod wygasł. Wyślij nowy kod.";
 export async function startPhoneVerification(rawPhone: string) {
   const session = await getSession();
   if (!session?.user?.id) return { ok: false as const, message: "Zaloguj się ponownie." };
+  if (!canStartVerification(session.user.id)) return { ok: false as const, message: verificationPilotDeniedMessage };
   let phone: string;
   try { phone = normalizePhone(rawPhone); }
   catch (error) { return { ok: false as const, message: userMessage(error, "Nieprawidłowy numer.") }; }
