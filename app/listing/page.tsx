@@ -176,6 +176,8 @@ export default async function ListingPage({
   if (tab === "all") {
     where.available = true;
     where.isDraft = false;
+    where.moderationBlockedAt = null;
+    where.user = { marketplaceSuspendedAt: null };
   }
 
   if (tab === "my") {
@@ -241,6 +243,7 @@ export default async function ListingPage({
       title: true,
       available: true,
       isDraft: true,
+      moderationBlockedAt: true,
       pricePerDay: true,
       city: true,
       postalCode: true,

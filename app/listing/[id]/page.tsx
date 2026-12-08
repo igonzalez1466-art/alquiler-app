@@ -17,6 +17,7 @@ import { startChatAction } from "./actions";
 import { toggleListingAvailable } from "@/app/listing/actions";
 import PrivateListerDeclarationField from "../PrivateListerDeclarationField";
 import { hasPrivateListerDeclaration, PRIVATE_LISTER_BOOKING_BLOCKED, PRIVATE_LISTER_DECLARATION_REQUIRED, privateListerDeclarationSelect } from "@/app/lib/privateListerDeclaration";
+import { MARKETPLACE_SUSPENDED } from "@/app/lib/marketplaceModeration";
 import SubmitButton from "@/app/components/ClaimActionButton";
 import type { Estado, MetodoEnvio } from "@prisma/client";
 
@@ -117,7 +118,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
 
   const [listing, session] = await Promise.all([
     prisma.listing.findUnique({
-      where: { id },
+      where: { id, moderationBlockedAt: null },
       select: {
         id: true,
         title: true,
@@ -128,7 +129,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
         postalCode: true,
         createdAt: true,
         userId: true,
-        user: { select: { id: true, name: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true } },
+        user: { select: { id: true, name: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true, marketplaceSuspendedAt: true } },
         estado: true,
         fianza: true,
         metodoEnvio: true,
@@ -152,23 +153,13 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
     }),
     getSession(),
   ]);
-  const renterAccount = session?.user?.id ? await prisma.user.findUnique({ where: { id: session.user.id }, select: { phone: true, phoneVerifiedAt: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true } }) : null;
+  const renterAccount = session?.user?.id ? await prisma.user.findUnique({ where: { id: session.user.id }, select: { phone: true, phoneVerifiedAt: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true, marketplaceSuspendedAt: true } }) : null;
   const phoneVerified = verifiedPhone(renterAccount) !== null;
   const identityVerified = hasRequiredIdentity(renterAccount);
 
-  if (!listing) {
-    return (
-      <div className="max-w-4xl mx-auto p-6">
-        <p>Ogłoszenie nie zostało znalezione.</p>
-        <Link href="/listing" className="text-blue-600 underline">
-          ← Wróć
-        </Link>
-      </div>
-    );
-  }
-
+  if (!listing) notFound();
   const isOwner = session?.user?.id === listing.userId;
-  if (listing.isDraft && !isOwner) notFound();
+  if (!isOwner && (listing.isDraft || listing.user.marketplaceSuspendedAt)) notFound();
   const ownerIdentityVerified = hasRequiredIdentity(listing.user);
   const ownerDeclared = hasPrivateListerDeclaration(listing);
 
@@ -208,7 +199,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
           ← Wróć do ogłoszeń
         </Link>
 
-        {!isOwner && listing.available && !listing.isDraft && (
+        {!isOwner && !renterAccount?.marketplaceSuspendedAt && listing.available && !listing.isDraft && (
           <form action={startChatAction}>
             <input type="hidden" name="listingId" value={listing.id} />
             <input type="hidden" name="ownerId" value={listing.userId} />
@@ -425,7 +416,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
                 </Link>
               </p>
               {ownerDeclared && <p className="mb-3 text-sm text-slate-700">Właściciel: osoba prywatna — na podstawie oświadczenia</p>}
-              {ownerDeclared ? <BookingForm
+              {renterAccount?.marketplaceSuspendedAt ? <p className="text-sm text-slate-700">{MARKETPLACE_SUSPENDED}</p> : ownerDeclared ? <BookingForm
                 listingId={listing.id}
                 isLoggedIn={!!session?.user?.id}
                 pricePerDay={listing.pricePerDay}
@@ -450,7 +441,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { id } = await params;
 
   const listing = await prisma.listing.findUnique({
-    where: { id },
+    where: { id, moderationBlockedAt: null, user: { marketplaceSuspendedAt: null } },
     select: { title: true, city: true, postalCode: true, isDraft: true },
   });
 

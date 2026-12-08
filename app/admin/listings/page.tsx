@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/app/lib/prisma";
 import { requireAdmin } from "../_lib/requireAdmin";
-import { adminToggleListingAvailable } from "./actions";
+import { moderateListing } from "./actions";
 
 export default async function AdminListingsPage() {
   await requireAdmin();
@@ -15,6 +15,8 @@ export default async function AdminListingsPage() {
       city: true,
       createdAt: true,
       available: true,
+      moderationBlockedAt: true,
+      moderationBlockReason: true,
       user: { select: { email: true, name: true } },
     },
   });
@@ -49,30 +51,26 @@ export default async function AdminListingsPage() {
                 </td>
 
                 <td className="py-2">
-                  <Link
+                  {!l.moderationBlockedAt && <Link
                     href={`/listing/${l.id}`}
                     className="text-indigo-600 hover:underline"
                   >
                     Abrir
-                  </Link>
+                  </Link>}
                 </td>
 
                 <td className="py-2 text-right">
-                  {l.available ? <form action={adminToggleListingAvailable} className="inline">
+                  <p>{l.moderationBlockedAt ? "Zablokowane" : l.available ? "Aktywne" : "Nieaktywne"}</p>
+                  {l.moderationBlockReason && <p className="text-xs text-gray-600">{l.moderationBlockReason}</p>}
+                  <form action={moderateListing} className="space-y-2">
                     <input type="hidden" name="listingId" value={l.id} />
-                    <input
-                      type="hidden"
-                      name="next"
-                      value="false"
-                    />
-                    <button
-                      type="submit"
-                      className="rounded-md px-3 py-1 text-xs font-medium border transition bg-green-50 text-green-700 border-green-200 hover:bg-green-100"
-                      title="Desactivar"
-                    >
-                      Activo
+                    {!l.moderationBlockedAt && <label className="block text-xs">Powód blokady
+                      <input name="reason" required maxLength={1000} className="block w-full rounded border p-1" />
+                    </label>}
+                    <button name="operation" value={l.moderationBlockedAt ? "unblock" : "block"} className="ui-btn text-xs">
+                      {l.moderationBlockedAt ? "Odblokuj ogłoszenie" : "Zablokuj ogłoszenie"}
                     </button>
-                  </form> : <span className="text-xs text-gray-600">Desactivado · activación por el propietario</span>}
+                  </form>
                 </td>
               </tr>
             ))}

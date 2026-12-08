@@ -11,7 +11,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ id
   const ownerId = (await getSession())?.user?.id;
   if (!ownerId) redirect(`/login?callbackUrl=${encodeURIComponent(path + "/edit")}`);
   const listing = await prisma.listing.findFirst({
-    where: { id, userId: ownerId, isDraft: false },
+    where: { id, userId: ownerId, isDraft: false, moderationBlockedAt: null },
     include: { images: { orderBy: { order: "asc" }, select: { id: true, url: true } } },
   });
   if (!listing) notFound();

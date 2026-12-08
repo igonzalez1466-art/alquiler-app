@@ -1,6 +1,7 @@
 "use server";
 
 import { hasPrivateListerDeclaration, privateListerDeclarationSelect } from "@/app/lib/privateListerDeclaration";
+import { assertMarketplaceAccountsActive } from "@/app/lib/marketplaceModeration";
 import { verifiedPhone } from "@/app/lib/phoneVerification";
 import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
 
@@ -100,12 +101,13 @@ export async function startChatAction(formData: FormData) {
 
   const conversation = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${listingId} FOR UPDATE`;
-    const listing = await tx.listing.findUnique({ where: { id: listingId }, select: { userId: true, isDraft: true, available: true } });
-    if (!listing || listing.isDraft || listing.userId !== ownerId) throw new Error("Nie znaleziono ogłoszenia.");
+    const listing = await tx.listing.findUnique({ where: { id: listingId }, select: { userId: true, isDraft: true, available: true, moderationBlockedAt: true } });
+    if (!listing || listing.isDraft || listing.moderationBlockedAt || listing.userId !== ownerId) throw new Error("Nie znaleziono ogłoszenia.");
 
     const existing = await tx.conversation.findFirst({ where: { listingId, buyerId: currentUserId, bookingId: null }, select: { id: true } });
     if (existing) return existing;
     if (!listing.available) throw new Error("To ogłoszenie jest niedostępne.");
+    await assertMarketplaceAccountsActive(tx, currentUserId, ownerId);
     return tx.conversation.create({ data: { listingId, buyerId: currentUserId, sellerId: ownerId }, select: { id: true } });
   });
 
@@ -183,6 +185,7 @@ export async function createBookingAction(
       userId: true,
       available: true,
       isDraft: true,
+      moderationBlockedAt: true,
       ...privateListerDeclarationSelect,
       user: {
         select: {
@@ -208,7 +211,7 @@ export async function createBookingAction(
 
   if (!await getRequiredIdentity(listing.userId)) redirect(`/listing/${listingId}?blad=tozsamosc-wlasciciela`);
 
-  if (listing.isDraft || listing.available === false) {
+  if (listing.isDraft || listing.available === false || listing.moderationBlockedAt) {
     redirect(
       `/listing/${listingId}?blad=ogloszenie-niedostepne`
     );
@@ -266,13 +269,15 @@ export async function createBookingAction(
     await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${listingId} FOR UPDATE`;
     const current = await tx.listing.findUnique({
       where: { id: listingId },
-      select: { userId: true, available: true, isDraft: true, pricePerDay: true, minimumRentalDays: true, ...privateListerDeclarationSelect },
+      select: { userId: true, available: true, isDraft: true, moderationBlockedAt: true,
+        pricePerDay: true, minimumRentalDays: true, ...privateListerDeclarationSelect },
     });
-    if (!current?.available || current.isDraft) redirect(`/listing/${listingId}?blad=ogloszenie-niedostepne`);
+    if (!current?.available || current.isDraft || current.moderationBlockedAt) redirect(`/listing/${listingId}?blad=ogloszenie-niedostepne`);
     if (current.userId !== listing.userId || !hasPrivateListerDeclaration(current)) redirect(`/listing/${listingId}?blad=oswiadczenie-wlasciciela`);
     if (current.pricePerDay !== listing.pricePerDay || current.minimumRentalDays !== listing.minimumRentalDays) {
       redirect(`/listing/${listingId}?blad=ogloszenie-zmienione`);
     }
+    await assertMarketplaceAccountsActive(tx, renterId, current.userId);
     const overlap = await tx.booking.findFirst({
       where: {
         listingId,

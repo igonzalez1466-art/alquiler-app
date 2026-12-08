@@ -6,7 +6,10 @@ function load(file){if(cache[file])return cache[file];const exports={};function 
  if(id==='react-dom')return{useFormStatus:()=>({pending:false})};if(id==='next/navigation')return{useRouter:()=>({push(){}})};if(id==='next/link')return{default:'Link'};
  if(id==='./ListingFieldErrors')return{ListingFieldError:'ListingFieldError'};if(id==='./BookingCalendar')return{default:'BookingCalendar'};if(id==='../actions')return{createBookingAction(){}};
  if(id==='@/app/lib/identityRequirement')return{getRequiredIdentity:async()=>true};
- if(id==='@/app/lib/prisma')return{prisma:{listing:{create:async({data})=>{saved=data;return data}}}};
+ if(id==='@/app/lib/prisma'){
+  const db={listing:{create:async({data})=>{saved=data;return data}},$queryRaw:async()=>[{marketplaceSuspendedAt:null}]};
+  return{prisma:{...db,$transaction:async fn=>fn(db)}};
+ }
  if(id==='next-auth/next')return{getServerSession:async()=>({user:{id:'owner'}})};if(id==='@/auth.config')return{authConfig:{}};if(id==='@/app/lib/features')return{DEPOSITS_ENABLED:false};
  if(id.startsWith('@/'))return load(id.slice(2)+'.ts');return require(id);
  }vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:req,Date,Intl,console,Number});return cache[file]=exports;}

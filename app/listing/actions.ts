@@ -8,6 +8,7 @@ import { authConfig } from "@/auth.config";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { sendMail } from "@/app/lib/mailer";
+import { assertMarketplaceAccountsActive, createMarketplaceListing, MODERATED_LISTING } from "@/app/lib/marketplaceModeration";
 import {
   hasPrivateListerDeclaration, PRIVATE_LISTER_DECLARATION_FIELD, PRIVATE_LISTER_DECLARATION_REQUIRED,
   privateListerDeclaration, privateListerDeclarationSelect,
@@ -41,19 +42,8 @@ export async function createListing(formData: FormData): Promise<void> {
   }
 
   // Crear anuncio
-  const listing = await prisma.listing.create({
-    data: {
-      title,
-      description: description || null,
-      pricePerDay, // ✅ obligatorio
-      available: true,
-      ...declaration,
-
-      // ✅ forma más limpia con Prisma (evita líos de CreateInput vs UncheckedCreateInput)
-      user: { connect: { id: uid } },
-    },
-    select: { id: true, title: true },
-  });
+  const listing = await createMarketplaceListing({ title, description: description || null, pricePerDay,
+    userId: uid, ...declaration }, false);
 
   // Email al propietario
   const owner = await prisma.user.findUnique({
@@ -112,10 +102,12 @@ export async function toggleListingAvailable(formData: FormData): Promise<void> 
     await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${listingId} FOR UPDATE`;
     const listing = await tx.listing.findUnique({
       where: { id: listingId },
-      select: { userId: true, available: true, isDraft: true, ...privateListerDeclarationSelect,
+      select: { userId: true, available: true, isDraft: true, moderationBlockedAt: true, ...privateListerDeclarationSelect,
         _count: { select: { images: true } } },
     });
     if (!listing || listing.userId !== uid) throw new Error("Brak uprawnień do ogłoszenia.");
+    if (listing.moderationBlockedAt) throw new Error(MODERATED_LISTING);
+    if (intent !== "deactivate") await assertMarketplaceAccountsActive(tx, uid);
     if (intent === "declare") {
       if (listing.isDraft || !listing.available) redirect(path);
       if (!hasPrivateListerDeclaration(listing)) {

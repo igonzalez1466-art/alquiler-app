@@ -11,7 +11,7 @@ export async function updatePublishedListing(listingId: string, formData: FormDa
   const ownerId = (await getSession())?.user?.id;
   const path = `/listing/${encodeURIComponent(listingId)}`;
   if (!ownerId) redirect(`/login?callbackUrl=${encodeURIComponent(path + "/edit")}`);
-  const where = { id: listingId, userId: ownerId, isDraft: false };
+  const where = { id: listingId, userId: ownerId, isDraft: false, moderationBlockedAt: null };
   const listing = await prisma.listing.findFirst({
     where,
     select: { title: true, metodoEnvio: true, fianza: true, images: { select: { id: true, order: true } } },

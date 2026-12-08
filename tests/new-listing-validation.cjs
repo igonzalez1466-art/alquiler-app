@@ -7,7 +7,7 @@ const cache = new Map();
 let uploads = 0, created = 0, saved, transitions = [], states = [];
 let sessionUser = 'owner', edited, invalidated = [];
 const published = {
-  id: 'published', userId: 'owner', title: 'Sukienka', available: false, isDraft: false,
+  id: 'published', userId: 'owner', title: 'Sukienka', available: false, isDraft: false, moderationBlockedAt: null,
   pricePerDay: 50, fianza: 10, metodoEnvio: 'RECOGIDA_LOCAL',
   images: [{ id: 'a', order: 0 }, { id: 'b', order: 1 }, { id: 'c', order: 2 }],
 };
@@ -41,7 +41,8 @@ prisma.listing.update = async ({ where, data }) => {
 prisma.booking = { updateMany: async ({ where, data }) => {
   for (const row of reserved) if (Object.entries(where).every(([key, value]) => row[key] === value)) Object.assign(row, data);
 } };
-prisma.$transaction = async fn => fn({ ...prisma, $queryRaw: async () => [] });
+prisma.$transaction = async fn => fn({ ...prisma, $queryRaw: async (parts, ids) =>
+  parts.join('').includes('FOR SHARE') ? ids.values.map(() => ({ marketplaceSuspendedAt: null })) : [] });
 function redirect(url) { const e = new Error(url); e.digest = 'NEXT_REDIRECT;' + url; throw e; }
 class BrowserFormData extends FormData {
   constructor(form) { super(); if (form?.data) for (const [key, value] of form.data) this.append(key, value); }
@@ -65,6 +66,8 @@ function load(file) {
     if (id === '@/app/lib/minimumRentalDays') return load('app/lib/minimumRentalDays.ts');
     if (id === '@/app/lib/listingAttributes') return load('app/lib/listingAttributes.ts');
     if (id === '@/app/lib/privateListerDeclaration') return load('app/lib/privateListerDeclaration.ts');
+    if (id === '@/app/lib/marketplaceModeration') return load('app/lib/marketplaceModeration.ts');
+    if (id === '@prisma/client') return require(id);
     if (id === '@/app/components/GarmentTypeFields') return 'GarmentTypeFields';
     if (id === '@/app/lib/features') return { DEPOSITS_ENABLED: false };
     if (id === '@vercel/blob') return { put: async () => { uploads++; return { url: 'https://example.test/photo.jpg' }; } };
