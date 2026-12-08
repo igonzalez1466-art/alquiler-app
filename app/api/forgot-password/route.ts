@@ -2,12 +2,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import { sendMail } from "@/app/lib/mailer"; // acepta {to, subject, html}
+import { authEmailLink } from "@/app/lib/authEmailLinks";
 import crypto from "crypto";
-
-function baseUrl() {
-  // Asegúrate que coincide con el puerto real (3000/3001)
-  return process.env.NEXTAUTH_URL ?? "http://localhost:3000";
-}
 
 export async function POST(req: Request) {
   try {
@@ -28,11 +24,10 @@ export async function POST(req: Request) {
       return NextResponse.json(generic);
     }
 
-    // Borra tokens previos de este email (evita colisiones/duplicados)
-    await prisma.verificationToken.deleteMany({ where: { identifier: email } });
-
-    // Crea token (1 hora)
     const token = crypto.randomBytes(32).toString("hex");
+    const resetUrl = authEmailLink("/reset-password", { token });
+    // Borra los tokens anteriores antes de guardar el nuevo token de una hora.
+    await prisma.verificationToken.deleteMany({ where: { identifier: email } });
     await prisma.verificationToken.create({
       data: {
         identifier: email,
@@ -40,9 +35,6 @@ export async function POST(req: Request) {
         expires: new Date(Date.now() + 1000 * 60 * 60),
       },
     });
-
-    const resetUrl = `${baseUrl()}/reset-password?token=${token}`;
-    console.log("FORGOT → resetUrl:", resetUrl);
 
     // Envía el correo (Mailtrap/Gmail según .env)
     await sendMail({
@@ -66,8 +58,8 @@ export async function POST(req: Request) {
 
     console.log("FORGOT → email sent to:", email);
     return NextResponse.json(generic);
-  } catch (err) {
-    console.error("FORGOT → error:", err);
+  } catch {
+    console.error("FORGOT → error");
     return NextResponse.json({ message: "Wystąpił błąd wewnętrzny. Spróbuj ponownie później" }, { status: 500 });
   }
 }

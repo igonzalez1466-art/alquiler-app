@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import bcrypt from "bcryptjs";
 import nodemailer from "nodemailer";
+import { authEmailLink } from "@/app/lib/authEmailLinks";
 
 function generateCode() {
   return Math.floor(100000 + Math.random() * 900000).toString(); // 6 dígitos
@@ -52,6 +53,7 @@ export async function POST(req: Request) {
     const passwordHash = await bcrypt.hash(pw, 10);
 
     const code = generateCode();
+    const verifyUrl = authEmailLink("/verify-email", { email: e, code });
     const codeHash = await bcrypt.hash(code, 10);
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 
@@ -74,18 +76,6 @@ export async function POST(req: Request) {
         { status: 500 }
       );
     }
-
-  const baseUrl =
-  process.env.VERCEL_ENV === "production"
-    ? (process.env.NEXT_PUBLIC_BASE_URL || `https://${process.env.VERCEL_URL}`)
-    : process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : "http://localhost:3000";
-
-
-    const verifyUrl = `${baseUrl}/verify-email?email=${encodeURIComponent(
-      user.email
-    )}&code=${encodeURIComponent(code)}`;
 
     const transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
@@ -126,17 +116,8 @@ export async function POST(req: Request) {
       },
       { status: 201 }
     );
-  } catch (err: unknown) {
-    const details = typeof err === "object" && err !== null
-      ? err as Partial<Record<"name" | "message" | "code" | "response" | "stack", unknown>>
-      : undefined;
-    console.error("REGISTER ERROR:", {
-      name: details?.name,
-      message: details?.message,
-      code: details?.code,
-      response: details?.response,
-      stack: details?.stack,
-    });
+  } catch {
+    console.error("REGISTER ERROR");
 
     return NextResponse.json(
       { error: "Błąd podczas rejestracji" },

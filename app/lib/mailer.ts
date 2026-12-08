@@ -78,7 +78,7 @@ export async function sendMail(opts: {
     console.log("[MAIL] sent OK id:", info.messageId);
     return info;
   } catch (err) {
-    console.error("[MAIL] send ERROR:", err);
+    console.error("[MAIL] send ERROR");
     // ✅ IMPORTANTÍSIMO: no tragar el error
     throw err;
   }

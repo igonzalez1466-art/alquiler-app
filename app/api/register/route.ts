@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
 import bcrypt from "bcryptjs";
 import nodemailer from "nodemailer";
+import { authEmailLink } from "@/app/lib/authEmailLinks";
 
 function generateCode() {
   return Math.floor(100000 + Math.random() * 900000).toString(); // 6 dígitos
@@ -55,6 +56,7 @@ export async function POST(req: Request) {
 
     // generar código
     const code = generateCode();
+    const verifyUrl = authEmailLink("/verify-email", { email: e, code });
     const codeHash = await bcrypt.hash(code, 10);
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000); // 15 min
 
@@ -79,12 +81,6 @@ export async function POST(req: Request) {
     }
 
     console.log("✅ Usuario creado, enviando email a:", user.email);
-
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
-
-    const verifyUrl = `${baseUrl}/verify-email?email=${encodeURIComponent(
-      user.email
-    )}&code=${encodeURIComponent(code)}`;
 
     const smtpPort = Number(process.env.SMTP_PORT) || 587;
 
@@ -130,8 +126,8 @@ export async function POST(req: Request) {
       },
       { status: 201 }
     );
-  } catch (err) {
-    console.error("REGISTER ERROR:", err);
+  } catch {
+    console.error("REGISTER ERROR");
     return NextResponse.json(
       { error: "Błąd podczas rejestracji" },
       { status: 500 }
