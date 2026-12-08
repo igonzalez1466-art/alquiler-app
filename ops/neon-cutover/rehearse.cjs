@@ -26,8 +26,9 @@ function exactBytes(entry, bytes) {
 }
 
 function verifyPackage() {
-  assert.deepEqual(manifest.batches.map(batch => batch.length), [8, 41]);
-  assert.equal(manifest.batches[1].at(-1).name, "20261208140000_private_lister_declaration");
+  assert.deepEqual(manifest.batches.map(batch => batch.length), [8, 42]);
+  assert.deepEqual(manifest.batches[1].slice(-2).map(entry => entry.name),
+    ["20261208140000_private_lister_declaration", "20261208160000_marketplace_moderation"]);
   const entries = [...manifest.baseline, ...manifest.batches.flat()];
   const names = entries.map(entry => entry.name);
   assert.deepEqual(names, [...new Set(names)].sort());
@@ -129,7 +130,16 @@ async function rehearse(files, pgBin) {
       assert.equal(current.privateListerDeclaredAt, null);
       assert.equal(current.privateListerDeclaredById, null);
       assert.equal(current.privateListerDeclarationVersion, null);
+      assert.equal(current.moderationBlockedAt, null);
+      assert.equal(current.moderationBlockedById, null);
+      assert.equal(current.moderationBlockReason, null);
     }
+  }
+  function checkAccountModeration(phase) {
+    const accounts = JSON.parse(query(phase, `SELECT json_agg(json_build_array(
+      id, "marketplaceSuspendedAt", "marketplaceSuspendedById", "marketplaceSuspensionReason"
+    ) ORDER BY id) FROM "User"`));
+    assert.deepEqual(accounts, [["owner", null, null, null], ["renter", null, null, null]]);
   }
 
   console.log("Evidence directory:", temp);
@@ -161,6 +171,7 @@ async function rehearse(files, pgBin) {
     prisma("batch-2", ["migrate", "deploy", "--schema", fullSchema]);
     journal(all, "full-journal");
     checkListings(listingsBefore, "listings-after-batch-2");
+    checkAccountModeration("account-moderation-after-batch-2");
     assert.deepEqual(JSON.parse(query("fixtures-after-batch-2", snapshot)), JSON.parse(before));
     assert.deepEqual(JSON.parse(query("bookings-after-batch-2", bookings)), expectedBookings);
     const emails = query("email-conversion", `SELECT json_agg(json_build_array(id, "emailVerified" IS NOT NULL) ORDER BY id) FROM "User"`);
@@ -171,7 +182,8 @@ async function rehearse(files, pgBin) {
     assert.match(second, /No pending migrations to apply/);
     journal(all, "second-pass-journal");
     checkListings(listingsBefore, "listings-after-second-pass");
-    console.log("PASS: 8 + 41 applied, all journal SHA-256 verified, synthetic listings preserved without declarations, empty schema diff, zero pending.");
+    checkAccountModeration("account-moderation-after-second-pass");
+    console.log("PASS: 8 + 42 applied, all journal SHA-256 verified, existing listings undeclared and unblocked, existing accounts unsuspended, empty schema diff, zero pending.");
   } finally {
     if (fs.existsSync(path.join(pgData, "postmaster.pid"))) {
       pg("stop", "pg_ctl", ["stop", "-D", pgData, "-m", "fast", "-w"]);
@@ -182,7 +194,7 @@ async function rehearse(files, pgBin) {
 (async () => {
   const files = verifyPackage();
   if (process.argv[2] === "--verify") {
-    console.log("PASS: baseline + 49 exact SHA-256, with LF and CRLF checkouts simulated.");
+    console.log("PASS: baseline + 50 exact SHA-256, with LF and CRLF checkouts simulated.");
     return;
   }
   assert.ok(path.isAbsolute(process.argv[2] ?? ""), "Pass the absolute path to the local PostgreSQL bin directory, or --verify.");

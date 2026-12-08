@@ -1,11 +1,11 @@
 {
   "baselineRevision": "300145ffe70d7d69562dd109274097c7a8cdf0f7",
   "rehearsalRevision": "b6d4ee8",
-  "candidateRevision": "5ad76ffaa1db0bf941e96276ae71cbf596a27f61",
+  "candidateRevision": "658d8d623f841949d5dad1b25ffa2d5997f99577",
   "prismaFiles": [
     {
       "source": "prisma/schema.prisma",
-      "sha256": "08e3601f4f5e5249e678b713b35e3edf43e4ecdd877edb628b4e2bfc3be5ed13"
+      "sha256": "3feaef7affd4cdbfb2cfa3722537e065d6999b9d320e852357530b023269aa76"
     },
     {
       "source": "prisma/migrations/migration_lock.toml",
@@ -373,6 +373,13 @@
         "source": "prisma/migrations/20261208140000_private_lister_declaration/migration.sql",
         "sha256": "638223fc9e2a82197e9c75f1ca34d6f2284ab686887efca5cdd942c6e79d4615",
         "lfSha256": "638223fc9e2a82197e9c75f1ca34d6f2284ab686887efca5cdd942c6e79d4615",
+        "eol": "lf"
+      },
+      {
+        "name": "20261208160000_marketplace_moderation",
+        "source": "prisma/migrations/20261208160000_marketplace_moderation/migration.sql",
+        "sha256": "14d378558aaf565f7b8426a197a9e35576682991f7e1bd84ed4088dfcc222f0e",
+        "lfSha256": "14d378558aaf565f7b8426a197a9e35576682991f7e1bd84ed4088dfcc222f0e",
         "eol": "lf"
       }
     ]
