@@ -16,7 +16,8 @@ function matches(value, filter) {
   if ("not" in filter) return value !== filter.not;
   if ("in" in filter) return filter.in.includes(filter.mode === "insensitive" ? value?.toLowerCase() : value);
   if ("none" in filter) return !value.some(item => matches(item, filter.none));
-  return Object.entries(filter).every(([key, nested]) => matches(value[key], nested));
+  return Object.entries(filter).every(([key, nested]) =>
+    key === "OR" ? nested.some(rule => matches(value, rule)) : matches(value[key], nested));
 }
 
 function fixture(envOverrides = {}) {
@@ -34,11 +35,13 @@ function fixture(envOverrides = {}) {
   const emails = [];
   const calls = [];
   let beforeClaim;
+  let afterClaim;
   let failMail = false;
   let tail = Promise.resolve();
   function add(overrides = {}) {
     const row = {
       id: String(rows.length + 1), bookingNumber: rows.length + 1,
+      ownerId: "owner", renterId: "renter",
       status: "CONFIRMED", paymentStatus: "PAID", cancelledAt: null, incidents: [],
       shippingStatus: "SHIPPED", deliveryConfirmationStatus: "AWAITING_CONFIRMATION",
       carrier: "Odbiór osobisty", shippedAt: dispatchedAt,
@@ -62,7 +65,13 @@ function fixture(envOverrides = {}) {
         const notices = rows.find(row => row.id === data.bookingId).personalHandoverReminders;
         if (notices.some(notice => notice.stage === data.stage)) return { count: 0 };
         notices.push(data);
+        afterClaim?.();
         return { count: 1 };
+      },
+      async deleteMany({ where }) {
+        const row = rows.find(row => row.id === where.bookingId);
+        row.personalHandoverReminders = row.personalHandoverReminders.filter(notice =>
+          notice.stage !== where.stage || +notice.claimedAt !== +where.claimedAt || notice.sentAt);
       },
       async update({ where, data }) {
         const { bookingId, stage } = where.bookingId_stage;
@@ -93,11 +102,76 @@ function fixture(envOverrides = {}) {
     "@/app/lib/mailer": { async sendMail(mail) { emails.push(mail); if (failMail) throw Error("SMTP timeout"); } },
   });
   modules["@/app/lib/stagingCancellationCron"] = load("app/lib/stagingCancellationCron.ts");
+  modules["@/app/lib/pilotReminderAccess"] = load("app/lib/pilotReminderAccess.ts");
   const service = modules["@/app/lib/personalHandoverReminders"] = load("app/lib/personalHandoverReminders.ts");
   const route = load("app/api/cron/personal-handover-reminders/route.ts");
-  return { ...service, ...route, add, emails, calls,
-    beforeClaim(callback) { beforeClaim = callback; }, failMail() { failMail = true; } };
+  return { ...service, ...route, add, emails, calls, env,
+    beforeClaim(callback) { beforeClaim = callback; },
+    afterClaim(callback) { afterClaim = callback; }, failMail() { failMail = true; } };
 }
+
+function productionPilot(overrides = {}) {
+  const database = "postgresql://example.invalid/production";
+  return fixture({
+    VERCEL_ENV: "production", APP_URL: "https://mojaszafa.com", DATABASE_URL: database,
+    PROD_REMINDER_DATABASE_URL_SHA256: createHash("sha256").update(database).digest("hex"),
+    PROD_PERSONAL_HANDOVER_REMINDERS_ENABLED: "true",
+    PROD_REMINDER_BOOKINGS: "1:owner:renter,2:owner:renter",
+    ...overrides,
+  });
+}
+
+test("PROD personal handover only sends to enrolled bookings with the approved participants", async () => {
+  const f = productionPilot();
+  f.add();
+  f.add({ ownerId: "replacement" });
+  f.add();
+  await f.processPersonalHandoverReminders(at(25));
+  await f.processPersonalHandoverReminders(at(25));
+  assert.deepEqual(f.emails.map(mail => mail.to), ["renter@gmail.com"]);
+  assert.match(f.emails[0].subject, /#1$/);
+});
+
+test("PROD personal handover defaults off and requires a nonempty allowlist and matching database", async () => {
+  for (const overrides of [
+    { PROD_PERSONAL_HANDOVER_REMINDERS_ENABLED: undefined },
+    { PROD_REMINDER_BOOKINGS: undefined },
+    { PROD_REMINDER_BOOKINGS: "" },
+    { PROD_REMINDER_DATABASE_URL_SHA256: "wrong" },
+  ]) {
+    const f = productionPilot(overrides);
+    f.add();
+    await f.processPersonalHandoverReminders(at(25));
+    assert.equal(f.calls.length, 0);
+    assert.equal(f.emails.length, 0);
+  }
+});
+
+test("PROD personal handover rechecks authorization under lock and before sending", async () => {
+  const locked = productionPilot();
+  const lockedBooking = locked.add();
+  locked.beforeClaim(() => { locked.env.PROD_REMINDER_BOOKINGS = ""; });
+  await locked.processPersonalHandoverReminders(at(25));
+  assert.equal(locked.env.PROD_REMINDER_BOOKINGS, "");
+  assert.equal(lockedBooking.personalHandoverReminders.length, 0);
+  assert.equal(locked.emails.length, 0);
+
+  const sending = productionPilot();
+  const sendingBooking = sending.add();
+  sending.afterClaim(() => { sending.env.PROD_REMINDER_BOOKINGS = ""; });
+  await sending.processPersonalHandoverReminders(at(25));
+  assert.equal(sending.env.PROD_REMINDER_BOOKINGS, "");
+  assert.equal(sendingBooking.personalHandoverReminders.length, 0);
+  assert.equal(sending.emails.length, 0);
+
+  const reassigned = productionPilot();
+  const reassignedBooking = reassigned.add();
+  reassigned.afterClaim(() => { reassignedBooking.renterId = "replacement"; });
+  await reassigned.processPersonalHandoverReminders(at(25));
+  assert.equal(reassignedBooking.renterId, "replacement");
+  assert.equal(reassignedBooking.personalHandoverReminders.length, 0);
+  assert.equal(reassigned.emails.length, 0);
+});
 
 const returnPending = {
   shippingStatus: "DELIVERED", deliveryConfirmationStatus: "CONFIRMED",
