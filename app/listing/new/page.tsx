@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { sendMail } from "@/app/lib/mailer";
 import { DEPOSITS_ENABLED } from "@/app/lib/features";
 import { PRIVATE_LISTER_DECLARATION_FIELD, PRIVATE_LISTER_DECLARATION_REQUIRED, privateListerDeclaration } from "@/app/lib/privateListerDeclaration";
+import { LISTING_TERMS_FIELD, LISTING_TERMS_REQUIRED, listingTermsAcceptance } from "@/app/lib/listingTerms";
 import { createMarketplaceListing, MARKETPLACE_SUSPENDED, MarketplaceSuspendedError } from "@/app/lib/marketplaceModeration";
 import ListingForm from "./ListingForm";
 import { readListingFields, readListingPhotos } from "./listingValidation";
@@ -51,6 +52,8 @@ export default async function NewListingPage({
     if (!isDraft && !await getRequiredIdentity(userId)) return { error: IDENTITY_REQUIRED_MESSAGE, verifyUrl: accountIdentityUrl("/listing/new") };
     const declaration = isDraft ? null : privateListerDeclaration(formData.get(PRIVATE_LISTER_DECLARATION_FIELD), userId);
     if (!isDraft && !declaration) return { error: PRIVATE_LISTER_DECLARATION_REQUIRED, field: PRIVATE_LISTER_DECLARATION_FIELD };
+    const terms = isDraft ? null : listingTermsAcceptance(formData.get(LISTING_TERMS_FIELD), userId);
+    if (!isDraft && !terms) return { error: LISTING_TERMS_REQUIRED, field: LISTING_TERMS_FIELD };
     if (!isDraft && (await prisma.user.findUnique({
       where: { id: userId }, select: { marketplaceSuspendedAt: true },
     }))?.marketplaceSuspendedAt) return { error: MARKETPLACE_SUSPENDED };
@@ -65,7 +68,7 @@ export default async function NewListingPage({
     /* ===== CREAR LISTING ===== */
 
     const listing = await createMarketplaceListing({
-      ...fields.values, ...declaration, userId, images: { create: uploadedImages },
+      ...fields.values, ...declaration, ...terms, userId, images: { create: uploadedImages },
     }, isDraft).catch(error => {
       if (error instanceof MarketplaceSuspendedError) return null;
       throw error;

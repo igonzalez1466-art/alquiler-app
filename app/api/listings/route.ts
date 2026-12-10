@@ -9,6 +9,7 @@ import { getServerSession } from "next-auth/next";
 import type { Session } from "next-auth";
 import { authConfig } from "@/auth.config";
 import { DEPOSITS_ENABLED } from "@/app/lib/features";
+import { LISTING_TERMS_REQUIRED, listingTermsAcceptance } from "@/app/lib/listingTerms";
 import { PRIVATE_LISTER_DECLARATION_REQUIRED, privateListerDeclaration } from "@/app/lib/privateListerDeclaration";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,7 @@ const listingSchema = z.object({
   otherSport: z.string().optional(),
   pregnancy: z.boolean().optional().default(false),
   isDraft: z.boolean().default(false),
+  listingTermsVersion: z.string().optional(),
   privateListerDeclarationVersion: z.string().optional(),
 }).superRefine((data, context) => {
   const otherFields = validateOtherListingFields(data);
@@ -58,14 +60,16 @@ export async function POST(req: Request) {
     }
 
     // 👉 valida el body
-    const { privateListerDeclarationVersion, isDraft, ...data } = listingSchema.parse(body);
+    const { privateListerDeclarationVersion, listingTermsVersion, isDraft, ...data } = listingSchema.parse(body);
     const declaration = isDraft ? null : privateListerDeclaration(privateListerDeclarationVersion, userId);
     if (!isDraft && !declaration) return NextResponse.json({ error: PRIVATE_LISTER_DECLARATION_REQUIRED, code: "PRIVATE_LISTER_DECLARATION_REQUIRED" }, { status: 400 });
+    const terms = isDraft ? null : listingTermsAcceptance(listingTermsVersion, userId);
+    if (!isDraft && !terms) return NextResponse.json({ error: LISTING_TERMS_REQUIRED, code: "LISTING_TERMS_REQUIRED" }, { status: 400 });
     const otherFields = validateOtherListingFields(data);
     if ("error" in otherFields) return NextResponse.json({ error: otherFields.error }, { status: 400 });
 
     const listing = await createMarketplaceListing({
-      ...data, ...otherFields.values, fianza: DEPOSITS_ENABLED ? data.fianza : null, userId, ...declaration,
+      ...data, ...otherFields.values, fianza: DEPOSITS_ENABLED ? data.fianza : null, userId, ...declaration, ...terms,
     }, isDraft);
 
     return NextResponse.json(listing);

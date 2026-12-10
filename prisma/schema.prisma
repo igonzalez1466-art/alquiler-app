@@ -136,6 +136,9 @@ model Listing {
   lng         Float?
   available   Boolean      @default(true)
   isDraft     Boolean      @default(false)
+  listingTermsAcceptedById String?
+  listingTermsAcceptedAt DateTime?
+  listingTermsAcceptedVersion String?
   privateListerDeclaredAt DateTime?
   privateListerDeclaredById String?
   privateListerDeclarationVersion String?

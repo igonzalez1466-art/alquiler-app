@@ -64,6 +64,9 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
 (async()=>{
  const gate=load('app/lib/identityRequirement.ts');
  const declaration=load('app/lib/privateListerDeclaration.ts');
+ const terms=load('app/lib/listingTerms.ts');
+ const termsField=terms.LISTING_TERMS_FIELD;
+ const termsVersion=terms.LISTING_TERMS_VERSION;
  const declarationField=declaration.PRIVATE_LISTER_DECLARATION_FIELD;
  const declarationVersion=declaration.PRIVATE_LISTER_DECLARATION_VERSION;
  assert.equal(gate.hasRequiredIdentity(users.owner),true);
@@ -78,6 +81,7 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  const denied=await publish(form());assert.ok(denied.error);assert.match(denied.verifyUrl,/#tozsamosc/);assert.equal(created,0);assert.equal(uploads,0);
  await redirected(()=>publish(form('draft')),'/listing/new');assert.equal(created,1);assert.equal(listingData.isDraft,true);assert.equal(listingData.available,false);assert.equal(uploads,3);assert.equal(mail,0);
  assert.equal(listingData.privateListerDeclaredAt,undefined);
+ assert.equal(listingData.listingTermsAcceptedAt,undefined);
  const api=load('app/api/listings/route.ts');const response=await api.POST(new Request('https://app/api/listings',{method:'POST',body:JSON.stringify({title:'Test',pricePerDay:10,isDraft:false})}));assert.equal(response.status,403);assert.equal((await response.json()).code,'IDENTITY_REQUIRED');assert.equal(created,1);
  const actions=load('app/listing/actions.ts');const toggle=new FormData();toggle.set('listingId','item');toggle.set('availabilityIntent','activate');listings.item.available=false;
  await redirected(()=>actions.toggleListingAvailable(toggle),gate.accountIdentityUrl('/listing/item'));assert.equal(listings.item.available,false);
@@ -85,10 +89,18 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=declaration-required');
  assert.equal(listings.item.available,false);assert.equal(listings.item.privateListerDeclaredAt,undefined);
  toggle.set(declarationField,declarationVersion);
+ await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=terms-required');
+ toggle.set(termsField,'superseded');
+ await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=terms-required');
+ assert.equal(listings.item.available,false);
+ toggle.set(termsField,termsVersion);
  current='renter';await assert.rejects(()=>actions.toggleListingAvailable(toggle),/Brak uprawnień/);
  current='owner';await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=active');
  assert.equal(listings.item.isDraft,false);assert.equal(listings.item.available,true);
  assert.equal(listings.item.privateListerDeclaredById,'owner');assert.equal(listings.item.privateListerDeclarationVersion,declarationVersion);
+ assert.equal(listings.item.listingTermsAcceptedById,'owner');
+ assert.equal(listings.item.listingTermsAcceptedVersion,termsVersion);
+ const firstTermsAcceptedAt=listings.item.listingTermsAcceptedAt;
  const firstAcceptedAt=listings.item.privateListerDeclaredAt;
  const adminToggle=load('app/admin/listings/actions.ts').adminToggleListingAvailable;
  const adminForm=new FormData();adminForm.set('listingId','item');adminForm.set('next','true');
@@ -111,6 +123,7 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=active');
  assert.ok(listings.item.privateListerDeclaredAt instanceof Date);
  assert.notEqual(listings.item.privateListerDeclaredAt,firstAcceptedAt);
+ assert.notEqual(listings.item.listingTermsAcceptedAt,firstTermsAcceptedAt);
  users.owner.identityStatus='unverified';
  listings.item.available=true;listings.item.isDraft=true;current='renter';
  const search=load('app/listing/page.tsx').default;
@@ -153,8 +166,8 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  assert.equal(renterNodes[noticeLink].props.children,'Zasady czyszczenia i zwrotu');
  current='owner';
  assert.ok(!descendants(await detail(undefined)).some(node=>node.props?.href===`/regulamin#${anchor}`));
- const terms=load('app/regulamin/page.tsx').default();
- const heading=descendants(terms).find(node=>node.props?.id===anchor);
+ const regulaminPage=load('app/regulamin/page.tsx').default();
+ const heading=descendants(regulaminPage).find(node=>node.props?.id===anchor);
  assert.equal(heading?.type,'h3');
  assert.equal(heading.props.children,'Czyszczenie, zwykłe zużycie i uszkodzenia');
  current='renter';
@@ -191,12 +204,21 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
    res=await post({...apiListing,privateListerDeclarationVersion:version,privateListerDeclaredById:'owner'});
    assert.equal(res.status,400);assert.equal((await res.json()).code,'PRIVATE_LISTER_DECLARATION_REQUIRED');
  }
- res=await post({...apiListing,[declarationField]:declarationVersion,privateListerDeclaredById:'other',privateListerDeclaredAt:'2020-01-01'});
+ for(const value of [undefined,'superseded']){
+   res=await post({...apiListing,[declarationField]:declarationVersion,[termsField]:value});
+   assert.equal(res.status,400);assert.equal((await res.json()).code,'LISTING_TERMS_REQUIRED');
+ }
+ res=await post({...apiListing,[declarationField]:declarationVersion,[termsField]:termsVersion,privateListerDeclaredById:'other',privateListerDeclaredAt:'2020-01-01',listingTermsAcceptedById:'other',listingTermsAcceptedAt:'2020-01-01'});
+ assert.equal(listingData.listingTermsAcceptedById,'owner');
+ assert.equal(listingData.listingTermsAcceptedVersion,termsVersion);
+ assert.notEqual(listingData.listingTermsAcceptedAt.toISOString().slice(0,10),'2020-01-01');
  assert.equal(res.status,200);assert.equal(listingData.privateListerDeclaredById,'owner');assert.notEqual(listingData.privateListerDeclaredAt.toISOString().slice(0,10),'2020-01-01');
  res=await post({...apiListing,isDraft:true,available:true,[declarationField]:declarationVersion});
  assert.equal(res.status,200);assert.equal(listingData.available,false);assert.equal(listingData.privateListerDeclaredAt,undefined);
  const legacyPublish=form();await assert.rejects(()=>actions.createListing(legacyPublish),e=>e.message===declaration.PRIVATE_LISTER_DECLARATION_REQUIRED);
  legacyPublish.set(declarationField,declarationVersion);
+ await assert.rejects(()=>actions.createListing(legacyPublish),e=>e.message===terms.LISTING_TERMS_REQUIRED);
+ legacyPublish.set(termsField,termsVersion);
  await redirected(()=>actions.createListing(legacyPublish),'/listing');assert.equal(listingData.privateListerDeclaredById,'owner');
 
  const { moderateListing }=load('app/admin/listings/actions.ts');
@@ -242,7 +264,7 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  assert.equal(findProps(detailWhileSuspended,'occupiedRanges'),null);
  await assert.rejects(()=>bookingActions.createBookingAction(requestForm),e=>e.message===moderation.MARKETPLACE_SUSPENDED);
  await assert.rejects(()=>legacy.createBookingAction({...legacyInput,endDate:'2026-12-05'}),e=>e.message===moderation.MARKETPLACE_SUSPENDED);
- res=await post({...apiListing,[declarationField]:declarationVersion});
+ res=await post({...apiListing,[declarationField]:declarationVersion,[termsField]:termsVersion});
  assert.equal(res.status,403);assert.equal((await res.json()).code,'MARKETPLACE_SUSPENDED');
  res=await post({...apiListing,isDraft:true});
  assert.equal(res.status,200);assert.equal(listingData.available,false);

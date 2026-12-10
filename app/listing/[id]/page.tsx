@@ -15,6 +15,8 @@ import { notFound } from "next/navigation";
 import BookingForm from "./_components/BookingForm";
 import { startChatAction } from "./actions";
 import { toggleListingAvailable } from "@/app/listing/actions";
+import ListingTermsField from "../ListingTermsField";
+import { LISTING_TERMS_REQUIRED } from "@/app/lib/listingTerms";
 import PrivateListerDeclarationField from "../PrivateListerDeclarationField";
 import { hasPrivateListerDeclaration, PRIVATE_LISTER_BOOKING_BLOCKED, PRIVATE_LISTER_DECLARATION_REQUIRED, privateListerDeclarationSelect } from "@/app/lib/privateListerDeclaration";
 import { MARKETPLACE_SUSPENDED } from "@/app/lib/marketplaceModeration";
@@ -342,6 +344,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
                 <strong>{listing.isDraft ? "Szkic — prywatny" : listing.available ? "Aktywne" : "Nieaktywne"}</strong>
               </div>
 
+              {sp.availability === "terms-required" && <p role="alert" className="text-sm text-red-700">{LISTING_TERMS_REQUIRED}</p>}
               {sp.availability === "declaration-required" && <p role="alert" className="text-sm text-red-700">{PRIVATE_LISTER_DECLARATION_REQUIRED}</p>}
               {sp.availability === "declared" && ownerDeclared && <p role="status" className="text-sm text-emerald-800">Oświadczenie zostało zapisane.</p>}
               {listing.available && !listing.isDraft && !ownerDeclared && (
@@ -355,7 +358,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
               <form action={toggleListingAvailable} className="space-y-3">
                 <input type="hidden" name="listingId" value={listing.id} />
                 <input type="hidden" name="availabilityIntent" value={listing.available ? "deactivate" : "activate"} />
-                {!listing.available && <PrivateListerDeclarationField required />}
+                {!listing.available && <><PrivateListerDeclarationField required /><ListingTermsField required /></>}
                 <SubmitButton
                   type="submit"
                   className={`px-4 py-2 rounded-lg text-white transition ${

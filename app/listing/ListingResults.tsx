@@ -4,6 +4,7 @@ import { useFormStatus } from "react-dom";
 import { toggleListingAvailable } from "./actions";
 import ListingPhotoGallery from "@/app/components/ListingPhotoGallery";
 import { sportLabel, accessoryLabel } from "@/app/lib/listingAttributes";
+import ListingTermsField from "./ListingTermsField";
 import PrivateListerDeclarationField from "./PrivateListerDeclarationField";
 const enumLabels: Record<string, string> = {
   // Gender
@@ -92,7 +93,7 @@ export default function ListingResults({ listings, showStatus = false, compact =
           <input type="hidden" name="listingId" value={l.id} />
           <input type="hidden" name="returnTo" value="my" />
           <input type="hidden" name="availabilityIntent" value={l.available ? "deactivate" : "activate"} />
-          {!l.available && <PrivateListerDeclarationField required />}
+          {!l.available && <><PrivateListerDeclarationField required /><ListingTermsField required /></>}
           <AvailabilityButton listing={l} />
         </form>
       </div>}

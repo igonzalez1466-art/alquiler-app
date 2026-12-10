@@ -32,7 +32,7 @@ const text=n=>Array.isArray(n)?n.map(text).join(' '):n&&typeof n==='object'?text
   states=['2026-11-01',end,true];cursor=0;const ui=Booking({listingId:'x',isLoggedIn:true,pricePerDay:50,minimumRentalDays:minimum,fianza:0,phoneVerified:true,identityVerified:true,ownerIdentityVerified:true,occupiedRanges:[]});
   assert.equal(nodes(ui).find(n=>n.type?.name==='BookingSubmitButton').props.disabled,blocked);if(blocked)assert(text(ui).includes('Minimalny okres wynajmu'));
  }
- const POST=load('app/api/listings/route.ts').POST;const body={title:'Sukienka',pricePerDay:50,estado:'USADO',metodoEnvio:'RECOGIDA_LOCAL',privateListerDeclarationVersion:load('app/lib/privateListerDeclaration.ts').PRIVATE_LISTER_DECLARATION_VERSION};
+ const POST=load('app/api/listings/route.ts').POST;const body={title:'Sukienka',pricePerDay:50,estado:'USADO',metodoEnvio:'RECOGIDA_LOCAL',listingTermsVersion:load('app/lib/listingTerms.ts').LISTING_TERMS_VERSION,privateListerDeclarationVersion:load('app/lib/privateListerDeclaration.ts').PRIVATE_LISTER_DECLARATION_VERSION};
  for(const value of [1,2,2.5,'',2147483648]){saved=null;const response=await POST({json:async()=>({...body,minimumRentalDays:value})});assert.equal(response.status,400);assert.equal(saved,null);}
  for(const value of [undefined,3,7,10]){const response=await POST({json:async()=>({...body,...(value===undefined?{}:{minimumRentalDays:value})})});assert.equal(response.status,200);assert.equal(saved.minimumRentalDays,value??3);}
  console.log('Minimum rental checks passed: choices, custom minimum, existing listing floor, booking duration validation and API enforcement.');

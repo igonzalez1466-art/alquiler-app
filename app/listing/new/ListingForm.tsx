@@ -8,6 +8,8 @@ import LocationField from "./LocationField";
 import MinimumRentalDaysField from "./MinimumRentalDaysField";
 import PhotosField from "./PhotosField";
 import PublishForm, { PublishButton, type PublishResult } from "./PublishForm";
+import ListingTermsField from "../ListingTermsField";
+import { LISTING_TERMS_FIELD } from "@/app/lib/listingTerms";
 import PrivateListerDeclarationField from "../PrivateListerDeclarationField";
 import { PRIVATE_LISTER_DECLARATION_FIELD } from "@/app/lib/privateListerDeclaration";
 
@@ -290,7 +292,14 @@ export default function ListingForm({ action, initial, identityVerified }: {
 
 </section>
 <div className="space-y-4 rounded-2xl border bg-white p-5 sm:p-6">
-  {!initial && <><PrivateListerDeclarationField /><ListingFieldError name={PRIVATE_LISTER_DECLARATION_FIELD} /></>}
+  {!initial && (
+    <>
+      <PrivateListerDeclarationField />
+      <ListingFieldError name={PRIVATE_LISTER_DECLARATION_FIELD} />
+      <ListingTermsField />
+      <ListingFieldError name={LISTING_TERMS_FIELD} />
+    </>
+  )}
   <PublishButton identityVerified={identityVerified} editing={!!initial} />
 </div>
       </PublishForm>

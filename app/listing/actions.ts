@@ -7,6 +7,7 @@ import type { Session } from "next-auth";
 import { authConfig } from "@/auth.config";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { LISTING_TERMS_FIELD, LISTING_TERMS_REQUIRED, listingTermsAcceptance } from "@/app/lib/listingTerms";
 import { sendMail } from "@/app/lib/mailer";
 import { assertMarketplaceAccountsActive, createMarketplaceListing, MODERATED_LISTING } from "@/app/lib/marketplaceModeration";
 import {
@@ -28,6 +29,8 @@ export async function createListing(formData: FormData): Promise<void> {
   if (!await getRequiredIdentity(uid)) redirect(accountIdentityUrl("/listing/new"));
   const declaration = privateListerDeclaration(formData.get(PRIVATE_LISTER_DECLARATION_FIELD), uid);
   if (!declaration) throw new Error(PRIVATE_LISTER_DECLARATION_REQUIRED);
+  const terms = listingTermsAcceptance(formData.get(LISTING_TERMS_FIELD), uid);
+  if (!terms) throw new Error(LISTING_TERMS_REQUIRED);
 
   const title = String(formData.get("title") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
@@ -43,7 +46,7 @@ export async function createListing(formData: FormData): Promise<void> {
 
   // Crear anuncio
   const listing = await createMarketplaceListing({ title, description: description || null, pricePerDay,
-    userId: uid, ...declaration }, false);
+    userId: uid, ...declaration, ...terms }, false);
 
   // Email al propietario
   const owner = await prisma.user.findUnique({
@@ -98,6 +101,9 @@ export async function toggleListingAvailable(formData: FormData): Promise<void> 
   if (intent !== "deactivate" && !await getRequiredIdentity(uid)) redirect(accountIdentityUrl(path));
   if (intent !== "deactivate" && !declaration) redirect(`${path}?availability=declaration-required`);
 
+  const terms = intent === "activate" ? listingTermsAcceptance(formData.get(LISTING_TERMS_FIELD), uid) : null;
+  if (intent === "activate" && !terms) redirect(`${path}?availability=terms-required`);
+
   const availability = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${listingId} FOR UPDATE`;
     const listing = await tx.listing.findUnique({
@@ -125,7 +131,7 @@ export async function toggleListingAvailable(formData: FormData): Promise<void> 
       if (listing.isDraft && listing._count.images < 3) throw new Error("Dodaj co najmniej 3 zdjęcia przed publikacją.");
       await tx.listing.update({
         where: { id: listingId },
-        data: { available: true, isDraft: false, ...declaration },
+        data: { available: true, isDraft: false, ...declaration, ...terms },
       });
     }
     return "active";
