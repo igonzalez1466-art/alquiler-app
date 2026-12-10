@@ -7,7 +7,7 @@ function load(file){if(cache[file])return cache[file];const exports={};function 
  if(id==='./ListingFieldErrors')return{ListingFieldError:'ListingFieldError'};if(id==='./BookingCalendar')return{default:'BookingCalendar'};if(id==='../actions')return{createBookingAction(){}};
  if(id==='@/app/lib/identityRequirement')return{getRequiredIdentity:async()=>true};
  if(id==='@/app/lib/prisma'){
-  const db={listing:{create:async({data})=>{saved=data;return data}},$queryRaw:async()=>[{marketplaceSuspendedAt:null}]};
+  const db={user:{findUnique:async()=>({phone:'+48123456789',phoneVerifiedAt:new Date()})},listing:{create:async({data})=>{saved=data;return data}},$queryRaw:async()=>[{marketplaceSuspendedAt:null}]};
   return{prisma:{...db,$transaction:async fn=>fn(db)}};
  }
  if(id==='next-auth/next')return{getServerSession:async()=>({user:{id:'owner'}})};if(id==='@/auth.config')return{authConfig:{}};if(id==='@/app/lib/features')return{DEPOSITS_ENABLED:false};

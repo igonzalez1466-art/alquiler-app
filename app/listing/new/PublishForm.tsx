@@ -83,7 +83,7 @@ export default function PublishForm({ action, children, className, editing }: {
       });
     }}>
       {children}
-      {error && <p ref={errorRef} role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}{verifyUrl && <> <Link href={verifyUrl} className="underline">Zweryfikuj tożsamość</Link></>}{uncertain && <> <Link href="/listing?tab=my" className="underline">Moje ogłoszenia</Link></>}</p>}
+      {error && <p ref={errorRef} role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}{verifyUrl && <> <Link href={verifyUrl} className="underline">Przejdź do weryfikacji</Link></>}{uncertain && <> <Link href="/listing?tab=my" className="underline">Moje ogłoszenia</Link></>}</p>}
     </form>
   </ListingErrorsContext.Provider></PublishingContext.Provider>;
 }

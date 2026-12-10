@@ -1,11 +1,27 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/app/lib/prisma";
+import { verifiedPhone } from "@/app/lib/phoneVerification";
 
 export const MODERATED_LISTING = "Ogłoszenie zostało zablokowane przez moderację.";
+export const LISTING_PHONE_REQUIRED = "Przed publikacją lub aktywacją ogłoszenia zweryfikuj numer telefonu w sekcji „Moje konto”.";
 export const MARKETPLACE_SUSPENDED = "Konto ma ograniczony dostęp do publikowania i nowych rezerwacji.";
 
 export class MarketplaceSuspendedError extends Error {
   constructor() { super(MARKETPLACE_SUSPENDED); }
+}
+
+export class ListingPhoneRequiredError extends Error {
+  constructor() { super(LISTING_PHONE_REQUIRED); }
+}
+
+export function listingPhoneVerificationUrl(path: string) {
+  return `/account?returnTo=${encodeURIComponent(path)}#telefon`;
+}
+
+export async function hasVerifiedListingPhone(userId: string, db: Pick<Prisma.TransactionClient, "user"> = prisma) {
+  return !!verifiedPhone(await db.user.findUnique({
+    where: { id: userId }, select: { phone: true, phoneVerifiedAt: true },
+  }));
 }
 
 export function moderationReason(formData: FormData) {
@@ -32,6 +48,7 @@ export async function createMarketplaceListing(data: Prisma.ListingUncheckedCrea
   if (isDraft) return prisma.listing.create({ data: listing });
   return prisma.$transaction(async tx => {
     await assertMarketplaceAccountsActive(tx, data.userId);
+    if (!await hasVerifiedListingPhone(data.userId, tx)) throw new ListingPhoneRequiredError();
     return tx.listing.create({ data: listing });
   });
 }

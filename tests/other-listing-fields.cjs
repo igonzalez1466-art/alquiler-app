@@ -5,7 +5,7 @@ function load(file){const exports={};function req(id){
  if(id==='react/jsx-runtime')return{jsx,jsxs:jsx};if(id==='react')return{useState:initial=>{const i=cursor++;if(!(i in states))states[i]=initial;return[states[i],value=>{states[i]=typeof value==='function'?value(states[i]):value}]}};
  if(id==='@/app/lib/identityRequirement')return{getRequiredIdentity:async()=>true};
  if(id==='@/app/lib/prisma'){
-  const db={listing:{create:async({data})=>{saved=data;return data}},$queryRaw:async()=>[{marketplaceSuspendedAt:null}]};
+  const db={user:{findUnique:async()=>({phone:'+48123456789',phoneVerifiedAt:new Date()})},listing:{create:async({data})=>{saved=data;return data}},$queryRaw:async()=>[{marketplaceSuspendedAt:null}]};
   return{prisma:{...db,$transaction:async fn=>fn(db)}};
  }
  if(id==='next-auth/next')return{getServerSession:async()=>user?{user:{id:user}}:null};if(id==='@/auth.config')return{authConfig:{}};

@@ -79,6 +79,7 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  current='owner';users.owner.identityStatus='unverified';
  const newPage=load('app/listing/new/page.tsx').default;const publish=findAction(await newPage({searchParams:Promise.resolve({})}));assert.ok(publish);
  const denied=await publish(form());assert.ok(denied.error);assert.match(denied.verifyUrl,/#tozsamosc/);assert.equal(created,0);assert.equal(uploads,0);
+ users.owner.phoneVerifiedAt=null;
  await redirected(()=>publish(form('draft')),'/listing/new');assert.equal(created,1);assert.equal(listingData.isDraft,true);assert.equal(listingData.available,false);assert.equal(uploads,3);assert.equal(mail,0);
  assert.equal(listingData.privateListerDeclaredAt,undefined);
  assert.equal(listingData.listingTermsAcceptedAt,undefined);
@@ -95,7 +96,12 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  assert.equal(listings.item.available,false);
  toggle.set(termsField,termsVersion);
  current='renter';await assert.rejects(()=>actions.toggleListingAvailable(toggle),/Brak uprawnień/);
- current='owner';await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=active');
+ current='owner';users.owner.phoneVerifiedAt=null;
+ await redirected(()=>actions.toggleListingAvailable(toggle),'/account?returnTo=%2Flisting%2Fitem#telefon');
+ assert.equal(listings.item.isDraft,true);assert.equal(listings.item.available,false);
+ assert.equal(listings.item.listingTermsAcceptedAt,undefined);
+ users.owner=verified();
+ await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=active');
  assert.equal(listings.item.isDraft,false);assert.equal(listings.item.available,true);
  assert.equal(listings.item.privateListerDeclaredById,'owner');assert.equal(listings.item.privateListerDeclarationVersion,declarationVersion);
  assert.equal(listings.item.listingTermsAcceptedById,'owner');
@@ -120,6 +126,10 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  assert.equal(listings.item.available,false);
  assert.equal(listings.item.privateListerDeclaredAt,firstAcceptedAt);
  toggle.set(declarationField,declarationVersion);
+ users.owner.phone='123456789';
+ await redirected(()=>actions.toggleListingAvailable(toggle),'/account?returnTo=%2Flisting%2Fitem#telefon');
+ assert.equal(listings.item.available,false);assert.equal(listings.item.listingTermsAcceptedAt,firstTermsAcceptedAt);
+ users.owner=verified();
  await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=active');
  assert.ok(listings.item.privateListerDeclaredAt instanceof Date);
  assert.notEqual(listings.item.privateListerDeclaredAt,firstAcceptedAt);
@@ -208,17 +218,29 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
    res=await post({...apiListing,[declarationField]:declarationVersion,[termsField]:value});
    assert.equal(res.status,400);assert.equal((await res.json()).code,'LISTING_TERMS_REQUIRED');
  }
+ const writesBeforePhoneCheck=created;
+ for(const invalidPhone of [{phone:null},{phoneVerifiedAt:null},{phone:'123456789'}]){
+   users.owner={...verified(),...invalidPhone};
+   res=await post({...apiListing,[declarationField]:declarationVersion,[termsField]:termsVersion,phoneVerifiedAt:new Date()});
+   assert.equal(res.status,403);
+   assert.equal((await res.json()).code,'PHONE_VERIFICATION_REQUIRED');
+   assert.equal(created,writesBeforePhoneCheck);
+ }
+ users.owner=verified();
  res=await post({...apiListing,[declarationField]:declarationVersion,[termsField]:termsVersion,privateListerDeclaredById:'other',privateListerDeclaredAt:'2020-01-01',listingTermsAcceptedById:'other',listingTermsAcceptedAt:'2020-01-01'});
  assert.equal(listingData.listingTermsAcceptedById,'owner');
  assert.equal(listingData.listingTermsAcceptedVersion,termsVersion);
  assert.notEqual(listingData.listingTermsAcceptedAt.toISOString().slice(0,10),'2020-01-01');
  assert.equal(res.status,200);assert.equal(listingData.privateListerDeclaredById,'owner');assert.notEqual(listingData.privateListerDeclaredAt.toISOString().slice(0,10),'2020-01-01');
+ users.owner.phoneVerifiedAt=null;
  res=await post({...apiListing,isDraft:true,available:true,[declarationField]:declarationVersion});
  assert.equal(res.status,200);assert.equal(listingData.available,false);assert.equal(listingData.privateListerDeclaredAt,undefined);
  const legacyPublish=form();await assert.rejects(()=>actions.createListing(legacyPublish),e=>e.message===declaration.PRIVATE_LISTER_DECLARATION_REQUIRED);
  legacyPublish.set(declarationField,declarationVersion);
  await assert.rejects(()=>actions.createListing(legacyPublish),e=>e.message===terms.LISTING_TERMS_REQUIRED);
  legacyPublish.set(termsField,termsVersion);
+ await redirected(()=>actions.createListing(legacyPublish),'/account?returnTo=%2Flisting%2Fnew#telefon');
+ users.owner=verified();
  await redirected(()=>actions.createListing(legacyPublish),'/listing');assert.equal(listingData.privateListerDeclaredById,'owner');
 
  const { moderateListing }=load('app/admin/listings/actions.ts');

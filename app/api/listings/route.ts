@@ -1,7 +1,10 @@
 import { accountIdentityUrl, getRequiredIdentity, IDENTITY_REQUIRED_MESSAGE } from "@/app/lib/identityRequirement";
 import { MINIMUM_RENTAL_DAYS, MAXIMUM_RENTAL_DAYS } from "@/app/lib/minimumRentalDays";
 import { NextResponse } from "next/server";
-import { createMarketplaceListing, MarketplaceSuspendedError } from "@/app/lib/marketplaceModeration";
+import {
+  createMarketplaceListing, LISTING_PHONE_REQUIRED, ListingPhoneRequiredError,
+  listingPhoneVerificationUrl, MarketplaceSuspendedError,
+} from "@/app/lib/marketplaceModeration";
 import { Estado, Gender, MetodoEnvio, GarmentType } from "@prisma/client";
 import { isSportCode, isAccessoryCode, validateOtherListingFields } from "@/app/lib/listingAttributes";
 import { z } from "zod";
@@ -74,6 +77,10 @@ export async function POST(req: Request) {
 
     return NextResponse.json(listing);
   } catch (err) {
+    if (err instanceof ListingPhoneRequiredError) {
+      return NextResponse.json({ error: LISTING_PHONE_REQUIRED, code: "PHONE_VERIFICATION_REQUIRED",
+        verifyUrl: listingPhoneVerificationUrl("/listing/new") }, { status: 403 });
+    }
     if (err instanceof MarketplaceSuspendedError) {
       return NextResponse.json({ error: err.message, code: "MARKETPLACE_SUSPENDED" }, { status: 403 });
     }

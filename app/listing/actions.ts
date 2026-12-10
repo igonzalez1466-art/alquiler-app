@@ -9,7 +9,10 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { LISTING_TERMS_FIELD, LISTING_TERMS_REQUIRED, listingTermsAcceptance } from "@/app/lib/listingTerms";
 import { sendMail } from "@/app/lib/mailer";
-import { assertMarketplaceAccountsActive, createMarketplaceListing, MODERATED_LISTING } from "@/app/lib/marketplaceModeration";
+import {
+  assertMarketplaceAccountsActive, createMarketplaceListing, hasVerifiedListingPhone,
+  ListingPhoneRequiredError, listingPhoneVerificationUrl, MODERATED_LISTING,
+} from "@/app/lib/marketplaceModeration";
 import {
   hasPrivateListerDeclaration, PRIVATE_LISTER_DECLARATION_FIELD, PRIVATE_LISTER_DECLARATION_REQUIRED,
   privateListerDeclaration, privateListerDeclarationSelect,
@@ -46,7 +49,10 @@ export async function createListing(formData: FormData): Promise<void> {
 
   // Crear anuncio
   const listing = await createMarketplaceListing({ title, description: description || null, pricePerDay,
-    userId: uid, ...declaration, ...terms }, false);
+    userId: uid, ...declaration, ...terms }, false).catch(error => {
+    if (error instanceof ListingPhoneRequiredError) redirect(listingPhoneVerificationUrl("/listing/new"));
+    throw error;
+  });
 
   // Email al propietario
   const owner = await prisma.user.findUnique({
@@ -128,6 +134,7 @@ export async function toggleListingAvailable(formData: FormData): Promise<void> 
       return "inactive";
     }
     if (listing.isDraft || !listing.available) {
+      if (!await hasVerifiedListingPhone(uid, tx)) redirect(listingPhoneVerificationUrl(path));
       if (listing.isDraft && listing._count.images < 3) throw new Error("Dodaj co najmniej 3 zdjęcia przed publikacją.");
       await tx.listing.update({
         where: { id: listingId },

@@ -7,7 +7,10 @@ import { sendMail } from "@/app/lib/mailer";
 import { DEPOSITS_ENABLED } from "@/app/lib/features";
 import { PRIVATE_LISTER_DECLARATION_FIELD, PRIVATE_LISTER_DECLARATION_REQUIRED, privateListerDeclaration } from "@/app/lib/privateListerDeclaration";
 import { LISTING_TERMS_FIELD, LISTING_TERMS_REQUIRED, listingTermsAcceptance } from "@/app/lib/listingTerms";
-import { createMarketplaceListing, MARKETPLACE_SUSPENDED, MarketplaceSuspendedError } from "@/app/lib/marketplaceModeration";
+import {
+  createMarketplaceListing, hasVerifiedListingPhone, LISTING_PHONE_REQUIRED, ListingPhoneRequiredError,
+  listingPhoneVerificationUrl, MARKETPLACE_SUSPENDED, MarketplaceSuspendedError,
+} from "@/app/lib/marketplaceModeration";
 import ListingForm from "./ListingForm";
 import { readListingFields, readListingPhotos } from "./listingValidation";
 import { uploadListingPhotos } from "./uploadListingPhotos";
@@ -50,6 +53,9 @@ export default async function NewListingPage({
 
     const isDraft = formData.get("intent") === "draft";
     if (!isDraft && !await getRequiredIdentity(userId)) return { error: IDENTITY_REQUIRED_MESSAGE, verifyUrl: accountIdentityUrl("/listing/new") };
+    if (!isDraft && !await hasVerifiedListingPhone(userId)) {
+      return { error: LISTING_PHONE_REQUIRED, verifyUrl: listingPhoneVerificationUrl("/listing/new") };
+    }
     const declaration = isDraft ? null : privateListerDeclaration(formData.get(PRIVATE_LISTER_DECLARATION_FIELD), userId);
     if (!isDraft && !declaration) return { error: PRIVATE_LISTER_DECLARATION_REQUIRED, field: PRIVATE_LISTER_DECLARATION_FIELD };
     const terms = isDraft ? null : listingTermsAcceptance(formData.get(LISTING_TERMS_FIELD), userId);
@@ -70,10 +76,13 @@ export default async function NewListingPage({
     const listing = await createMarketplaceListing({
       ...fields.values, ...declaration, ...terms, userId, images: { create: uploadedImages },
     }, isDraft).catch(error => {
-      if (error instanceof MarketplaceSuspendedError) return null;
+      if (error instanceof MarketplaceSuspendedError || error instanceof ListingPhoneRequiredError) return error;
       throw error;
     });
-    if (!listing) return { error: MARKETPLACE_SUSPENDED };
+    if (listing instanceof MarketplaceSuspendedError) return { error: MARKETPLACE_SUSPENDED };
+    if (listing instanceof ListingPhoneRequiredError) {
+      return { error: LISTING_PHONE_REQUIRED, verifyUrl: listingPhoneVerificationUrl("/listing/new") };
+    }
 
     if (isDraft) redirect(`/listing/${listing.id}`);
 

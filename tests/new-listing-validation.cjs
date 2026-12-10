@@ -28,7 +28,8 @@ const react = {
   useState: initial => { const slot = states.length; states.push(initial); return [initial, value => { states[slot] = value; }]; },
   useTransition: () => [false, fn => { transitions.push(fn()); }],
 };
-const prisma = { listing: { create: async ({ data }) => { created++; saved = data; return { id: 'new', title: data.title }; } }, user: { findUnique: async () => ({ email: null }) } };
+let contact = { phone: '+48123456789', phoneVerifiedAt: new Date() };
+const prisma = { listing: { create: async ({ data }) => { created++; saved = data; return { id: 'new', title: data.title }; } }, user: { findUnique: async () => ({ email: null, ...contact }) } };
 prisma.listing.findFirst = async ({ where }) => Object.entries(where).every(([key, value]) => published[key] === value) ? published : null;
 prisma.listing.update = async ({ where, data }) => {
   assert.equal(await prisma.listing.findFirst({ where }), published);
@@ -59,6 +60,7 @@ function load(file) {
     if (id === 'next/navigation') return { redirect, notFound() { throw Error('not found'); } };
     if (id === 'next/cache') return { revalidatePath: p => invalidated.push(p) };
     if (id === '@/app/lib/identityRequirement') return { getRequiredIdentity: async () => true, accountIdentityUrl: () => '/account#tozsamosc', IDENTITY_REQUIRED_MESSAGE: 'Zweryfikuj tożsamość.' };
+    if (id === '@/app/lib/phoneVerification') return load('app/lib/phoneVerification.ts');
     if (id === '@/app/lib/prisma') return { prisma };
     if (id === '@/app/lib/auth') return { getSession: async () => sessionUser ? { user: { id: sessionUser } } : null };
     if (id === '@/app/lib/mailer') return { sendMail: async () => { throw Error('Unexpected email'); } };
@@ -128,6 +130,11 @@ function form(changes = {}) {
     const result = await action(form(invalid)); assert.equal(result.error, location.LOCATION_MESSAGE);
   }
   assert.equal(uploads, 0); assert.equal(created, 0);
+  contact = { phone: '+48123456789', phoneVerifiedAt: null };
+  const unverified = await action(form({ city: 'Warszawa', lat: '52', lng: '21' }));
+  assert.equal(unverified.verifyUrl, '/account?returnTo=%2Flisting%2Fnew#telefon');
+  assert.equal(uploads, 0); assert.equal(created, 0);
+  contact.phoneVerifiedAt = new Date();
   const data = form();
   let resets = 0, prevented = 0;
   const original = Array.from(data);
