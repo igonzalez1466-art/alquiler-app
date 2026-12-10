@@ -2,14 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Script from "next/script";
-
-const STORAGE_KEY = "cookie-consent-v2";
-
-interface CookieConsent {
-  status: "accepted" | "rejected" | "custom";
-  analytics: boolean;
-  marketing: boolean;
-}
+import { applyAnalyticsConsent, CONSENT_CHANGE_EVENT, CONSENT_STORAGE_KEY, readCookieConsent } from "@/app/lib/cookieConsent";
 
 export default function AnalyticsLoader() {
   const [allowed, setAllowed] = useState(false);
@@ -17,23 +10,21 @@ export default function AnalyticsLoader() {
   const gaId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-
-      if (!saved) {
-        setAllowed(false);
-        return;
-      }
-
-      const parsed: CookieConsent = JSON.parse(saved);
-      setAllowed(parsed.analytics === true);
-    } catch (error) {
-      console.warn(
-        "Error leyendo el consentimiento para Analytics:",
-        error,
-      );
-      setAllowed(false);
-    }
+    const update = () => {
+      const analytics = readCookieConsent()?.analytics === true;
+      applyAnalyticsConsent(analytics);
+      setAllowed(analytics);
+    };
+    const syncTab = (event: StorageEvent) => {
+      if (event.key === null || event.key === CONSENT_STORAGE_KEY) update();
+    };
+    update();
+    window.addEventListener(CONSENT_CHANGE_EVENT, update);
+    window.addEventListener("storage", syncTab);
+    return () => {
+      window.removeEventListener(CONSENT_CHANGE_EVENT, update);
+      window.removeEventListener("storage", syncTab);
+    };
   }, []);
 
   if (!allowed || !gaId) {
