@@ -3,21 +3,13 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 
-const STORAGE_KEY = "cookie-consent-v2";
-
-type ConsentStatus = "accepted" | "rejected" | "custom";
-
-interface CookieConsent {
-  status: ConsentStatus;
-  analytics: boolean;
-  marketing: boolean;
-}
+import { readCookieConsent, saveCookieConsent } from "@/app/lib/cookieConsent";
 
 export default function CookieBanner() {
   const [visible, setVisible] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [analytics, setAnalytics] = useState(true);
-  const [marketing, setMarketing] = useState(true);
+  const [analytics, setAnalytics] = useState(false);
+  const [marketing, setMarketing] = useState(false);
 
   const pathname = usePathname();
 
@@ -31,35 +23,23 @@ export default function CookieBanner() {
       return;
     }
 
-    try {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-
-      if (!saved) {
-        // usuario nuevo → mostrar banner
-        setVisible(true);
-        return;
-      }
-
-      const parsed: CookieConsent = JSON.parse(saved);
-
-      if (!parsed.status) {
-        setVisible(true);
-      } else {
-        setVisible(false);
-      }
-    } catch (e) {
-      console.warn("Error leyendo cookie consent", e);
-      setVisible(true);
-    }
+    setVisible(!readCookieConsent());
   }, [pathname]);
+
+  const openSettings = () => {
+    const saved = readCookieConsent();
+    setAnalytics(saved?.analytics ?? false);
+    setMarketing(saved?.marketing ?? false);
+    setShowSettings(true);
+    setVisible(true);
+  };
 
   // permitir que el footer abra de nuevo la configuración
   useEffect(() => {
     const handler = () => {
       // solo lo mostramos si NO estamos en /polityka-cookies
       if (pathname !== "/polityka-cookies") {
-        setShowSettings(true);
-        setVisible(true);
+        openSettings();
       }
     };
 
@@ -67,24 +47,18 @@ export default function CookieBanner() {
     return () => window.removeEventListener("open-cookie-settings", handler);
   }, [pathname]);
 
-  const saveConsent = (data: CookieConsent) => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    }
-  };
-
   const handleAcceptAll = () => {
-    saveConsent({ status: "accepted", analytics: true, marketing: true });
+    saveCookieConsent({ status: "accepted", analytics: true, marketing: true });
     setVisible(false);
   };
 
   const handleRejectAll = () => {
-    saveConsent({ status: "rejected", analytics: false, marketing: false });
+    saveCookieConsent({ status: "rejected", analytics: false, marketing: false });
     setVisible(false);
   };
 
   const handleSaveSettings = () => {
-    saveConsent({ status: "custom", analytics, marketing });
+    saveCookieConsent({ status: "custom", analytics, marketing });
     setVisible(false);
   };
 
@@ -114,7 +88,7 @@ export default function CookieBanner() {
             <div className="flex flex-col items-center gap-3 md:flex-row md:justify-between">
               <button
                 className="text-sm font-semibold underline"
-                onClick={() => setShowSettings(true)}
+                onClick={openSettings}
               >
                 Ustawienia plików cookie
               </button>
