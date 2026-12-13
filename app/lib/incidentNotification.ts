@@ -69,7 +69,7 @@ export async function queueIncidentEmail(tx: Prisma.TransactionClient, incident:
     const bookingUrl = baseUrl ? `${baseUrl.replace(/\/$/, "")}/bookings/${encodeURIComponent(b.id)}#return-section` : "__INCIDENT_BOOKING_URL__";
     const greeting = `Cześć${recipient.name ? " " + recipient.name : ""}!`;
     const footer = "Pozdrawiamy,\nZespół MojaSzafa\n\nTa wiadomość została wysłana automatycznie — prosimy na nią nie odpowiadać.";
-    const fullText = `${greeting}\n\n${text}\n\nOtwórz zgłoszenie: ${url}${fullCancellation ? "\n\nOtwórz rezerwację — zwrot: " + bookingUrl : ""}\n\n${footer}`;
+    const fullText = `${greeting}\n\n${text}\n\nOtwórz zgłoszenie: ${url}${returnInstructions ? "\n\nOtwórz rezerwację — zwrot: " + bookingUrl : ""}\n\n${footer}`;
     const details = [
       ["Rezerwacja", `#${b.bookingNumber ?? b.id}`], ["Przedmiot", b.listing.title],
       ["Etap", incident.stage === "DELIVERY" ? "Dostawa" : "Zwrot"], ["Powód", incidentReasons[incident.reason]],
