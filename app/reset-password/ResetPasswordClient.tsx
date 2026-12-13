@@ -2,28 +2,17 @@
 "use client";
 import { userMessage } from "@/app/lib/userMessage";
 
-import { useSearchParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-export default function ResetPasswordClient() {
-  const params = useSearchParams();
+export default function ResetPasswordClient({ token }: { token: string }) {
   const router = useRouter();
-  const token = params.get("token") || "";
 
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-
-  if (!token) {
-    return (
-      <div className="max-w-sm mx-auto mt-10">
-        <h1 className="text-xl font-bold mb-2">Resetowanie hasła</h1>
-        <p className="text-red-600">Link do resetowania hasła jest nieprawidłowy. Poproś o nowy link.</p>
-      </div>
-    );
-  }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
