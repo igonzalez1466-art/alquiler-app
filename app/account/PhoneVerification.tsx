@@ -16,7 +16,7 @@ export default function PhoneVerification({ verified, maskedPhone, returnTo }: {
   function run(task: () => Promise<void>) { setError(""); setMessage(""); startTransition(async () => { await task(); }); }
   return <section id="telefon" className="scroll-mt-24 border-t border-slate-100 p-5 sm:p-6" aria-labelledby="phone-title">
     <div className="flex items-center justify-between gap-3"><h3 id="phone-title" className="flex items-center gap-2 font-semibold text-slate-900"><AccountIcon name="phone" className="h-4 w-4 text-slate-400" />Numer telefonu</h3><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${verified ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"}`}>{verified ? "Zweryfikowany" : "Do weryfikacji"}</span></div>
-    <p className="mt-3 text-sm leading-6 text-slate-500">{verified ? maskedPhone : "Zweryfikuj numer, aby rezerwować i akceptować rezerwacje."}</p>
+    <p className="mt-3 text-sm leading-6 text-slate-500">{verified ? maskedPhone : "Zweryfikuj numer telefonu, aby publikować i ponownie aktywować ogłoszenia oraz składać i akceptować rezerwacje."}</p>
     <details open={!verified} className="mt-4 rounded-xl border border-slate-200 bg-slate-50/50">
       <summary className="cursor-pointer p-3 text-sm font-semibold text-violet-700">{verified ? "Zmień numer telefonu" : "Dodaj i zweryfikuj numer"}</summary>
       <div className="space-y-4 px-4 pb-4">

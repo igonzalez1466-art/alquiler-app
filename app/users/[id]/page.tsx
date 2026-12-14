@@ -2,6 +2,7 @@
 import { prisma } from "@/app/lib/prisma";
 import Link from "next/link";
 import IdentityBadge from "@/app/components/IdentityBadge";
+import { verifiedPhone } from "@/app/lib/phoneVerification";
 import Image from "next/image";
 import { getServerSession } from "next-auth/next";
 import type { Session } from "next-auth";
@@ -46,7 +47,7 @@ export default async function UserProfile({ params }: PageProps) {
 
   const user = await prisma.user.findUnique({
     where: { id },
-    select: { id: true, name: true, email: true, image: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true },
+    select: { id: true, name: true, email: true, image: true, phone: true, phoneVerifiedAt: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true },
   });
 
   if (!user) {
@@ -134,7 +135,18 @@ export default async function UserProfile({ params }: PageProps) {
 
         <div>
           <h1 className="text-2xl font-bold">{user.name ?? "Użytkownik"}</h1>
-          <IdentityBadge user={user} />
+          <div className="flex flex-wrap gap-2">
+            {verifiedPhone(user) && (
+              <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
+                ✓ Numer telefonu zweryfikowany
+              </span>
+            )}
+            <IdentityBadge user={{
+              identityStatus: user.identityStatus,
+              identityVerifiedAt: user.identityVerifiedAt,
+              identityLivemode: user.identityLivemode,
+            }} />
+          </div>
 
           {/* ✅ Recomendado: NO mostrar email si no es tu perfil */}
           {isMe ? (
