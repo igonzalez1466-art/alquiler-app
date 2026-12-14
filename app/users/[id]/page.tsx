@@ -1,6 +1,7 @@
 // app/users/[id]/page.tsx
 import { prisma } from "@/app/lib/prisma";
 import Link from "next/link";
+import { reportHref } from "@/app/lib/marketplaceReports";
 import IdentityBadge from "@/app/components/IdentityBadge";
 import { verifiedPhone } from "@/app/lib/phoneVerification";
 import Image from "next/image";
@@ -152,7 +153,10 @@ export default async function UserProfile({ params }: PageProps) {
           {isMe ? (
             <p className="text-gray-600 text-sm">{user.email ?? "—"}</p>
           ) : (
-            <p className="text-gray-600 text-sm">Profil użytkownika</p>
+            <div className="mt-1">
+              <p className="text-gray-600 text-sm">Profil użytkownika</p>
+              <Link href={reportHref("USER", user.id)} className="text-sm text-slate-600 underline">Zgłoś użytkownika</Link>
+            </div>
           )}
         </div>
       </div>

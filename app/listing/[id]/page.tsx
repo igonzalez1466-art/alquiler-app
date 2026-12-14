@@ -7,6 +7,7 @@ import { sportLabel, accessoryLabel } from "@/app/lib/listingAttributes";
 import { DEPOSITS_ENABLED } from "@/app/lib/features";
 import ListingPhotoGallery from "@/app/components/ListingPhotoGallery";
 import Link from "next/link";
+import { reportHref } from "@/app/lib/marketplaceReports";
 import IdentityBadge from "@/app/components/IdentityBadge";
 import type { Metadata } from "next";
 import { getSession } from "@/app/lib/auth";
@@ -272,6 +273,11 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
                 </span>{" "}
                 ({new Date(listing.createdAt).toLocaleDateString("pl-PL")})
                 {listing.user && <IdentityBadge user={listing.user} />}
+                {!isOwner && (
+                  <div className="mt-2">
+                    <Link href={reportHref("LISTING", listing.id)} className="text-sm text-slate-600 underline">Zgłoś ogłoszenie</Link>
+                  </div>
+                )}
                 {ownerCount > 0 && (
                   <>
                     {" • "}★ {ownerAvg.toFixed(1)} ({ownerCount} {plOceny(ownerCount)})

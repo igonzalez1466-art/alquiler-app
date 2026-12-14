@@ -2,7 +2,7 @@ const production = "https://mojaszafa.com";
 const staging = "https://stagingmojaszafa.eu";
 const qaPayout = "https://mojaszafa-qa-payout-git-staging-inigos-projects-7b8237e1.vercel.app";
 
-function authEmailOrigin() {
+export function authEmailOrigin() {
   const { VERCEL_ENV, NEXTAUTH_URL, APP_URL, NEXT_PUBLIC_BASE_URL } = process.env;
   if (VERCEL_ENV === "production") return production;
   if (VERCEL_ENV === "preview") {

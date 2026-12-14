@@ -822,3 +822,26 @@ model IncidentNotification {
   @@index([sentAt, nextAttemptAt])
   @@index([incidentId, createdAt])
 }
+
+enum MarketplaceReportTarget {
+  USER
+  LISTING
+}
+
+model MarketplaceReport {
+  id          String                  @id @default(cuid())
+  reporterId  String
+  targetType  MarketplaceReportTarget
+  targetId    String
+  bookingNumber Int?
+  reason      String
+  description String
+  createdAt   DateTime                @default(now())
+  reviewedAt  DateTime?
+  reviewerId  String?
+  outcome     String?
+  noticeSentAt DateTime?
+
+  @@index([reporterId, createdAt])
+  @@index([reviewedAt, createdAt, id])
+}
