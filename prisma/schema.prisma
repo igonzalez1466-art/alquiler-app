@@ -102,6 +102,7 @@ model User {
   marketplaceSuspendedAt DateTime?
   marketplaceSuspendedById String?
   marketplaceSuspensionReason String?
+  marketplaceSuspensionUserReason String?
   role Role @default(USER)
 
   accounts            Account[]

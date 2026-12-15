@@ -24,7 +24,7 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
   const returnTo = safeIdentityReturn(params?.returnTo);
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { id: true, name: true, email: true, stripeAccountId: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true, phone: true, phoneVerifiedAt: true, preferredInpostPointCode: true, preferredInpostPointAddress: true },
+    select: { id: true, name: true, email: true, marketplaceSuspendedAt: true, marketplaceSuspensionUserReason: true, stripeAccountId: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true, phone: true, phoneVerifiedAt: true, preferredInpostPointCode: true, preferredInpostPointAddress: true },
   });
   if (!user) redirect("/login?callbackUrl=/account");
 
@@ -58,6 +58,7 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
   const identityReady = hasRequiredIdentity(user);
   const phone = verifiedPhone(user);
   const phoneReady = phone !== null;
+  const suspended = user.marketplaceSuspendedAt !== null;
   const ready = identityReady && phoneReady;
   const completed = Number(identityReady) + Number(phoneReady);
   const initials = (user.name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("") || user.email?.[0] || "M").toUpperCase();
@@ -82,16 +83,33 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
           </div>
           <p className="mt-5 max-w-md text-sm leading-6 text-slate-500">Zarządzaj weryfikacją, dostawą i wypłatami. Wszystko, czego potrzebujesz do wynajmu, w jednym miejscu.</p>
         </div>
-        <div className={`rounded-2xl border p-5 ${ready && !identity.testMode ? "border-emerald-200 bg-emerald-50/80" : ready ? "border-violet-200 bg-violet-50/80" : "border-slate-200 bg-slate-50/90"}`}>
-          <div className="flex items-center justify-between gap-3"><span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Status konta</span><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600">{completed}/2 ukończone</span></div>
-          <h2 className="mt-3 text-lg font-semibold text-slate-900">{ready ? identity.testMode ? "Konto gotowe w trybie testowym" : "Możesz publikować i rezerwować" : !identityReady ? "Zacznij od weryfikacji tożsamości" : "Jeszcze tylko numer telefonu"}</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-600">{ready ? identity.testMode ? "Weryfikacja jest symulowana. Możesz sprawdzić publikację i rezerwacje w środowisku testowym." : "Weryfikacje zostały ukończone. Wystaw przedmiot albo znajdź coś dla siebie." : !identityReady ? "Zweryfikuj tożsamość, aby publikować ogłoszenia i wysyłać prośby o rezerwację." : "Możesz już publikować. Zweryfikuj telefon, aby również rezerwować i akceptować rezerwacje."}</p>
-          <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-200" aria-hidden="true"><div className="h-full rounded-full bg-violet-600" style={{ width: `${completed * 50}%` }} /></div>
-          <div className="mt-5 flex flex-wrap gap-2">
-            <Link href={ready ? returnTo || "/listing/new" : !identityReady ? "#tozsamosc" : "#telefon"} className="ui-btn ui-btn-primary">{ready ? returnTo ? "Wróć i kontynuuj" : "Wystaw przedmiot" : !identityReady ? "Zweryfikuj tożsamość" : "Zweryfikuj telefon"}<AccountIcon name="arrow" className="h-4 w-4" /></Link>
-            {ready && <Link href="/listing" className="ui-btn">Przeglądaj ogłoszenia</Link>}
+        {suspended ? (
+          <section aria-labelledby="marketplace-suspension-title" className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+            <h2 id="marketplace-suspension-title" className="text-lg font-semibold text-slate-900">Ograniczenia konta</h2>
+            {user.marketplaceSuspensionUserReason && (
+              <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-700">
+                <strong>Powód decyzji: </strong>{user.marketplaceSuspensionUserReason}
+              </p>
+            )}
+            <p className="mt-2 text-sm leading-6 text-slate-700">Moderacja wstrzymała publikowanie i ponowne aktywowanie ogłoszeń oraz możliwość zawierania nowych rezerwacji i przyjmowania próśb o rezerwację.</p>
+            <p className="mt-2 text-sm leading-6 text-slate-700">Nadal możesz korzystać ze swoich trwających rezerwacji. Jeśli chcesz wyjaśnić decyzję lub poprosić o jej ponowne rozpatrzenie, skontaktuj się z nami.</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link href="/bookings" className="ui-btn">Moje rezerwacje</Link>
+              <Link href="/contact" className="ui-btn">Kontakt z obsługą</Link>
+            </div>
+          </section>
+        ) : (
+          <div className={`rounded-2xl border p-5 ${ready && !identity.testMode ? "border-emerald-200 bg-emerald-50/80" : ready ? "border-violet-200 bg-violet-50/80" : "border-slate-200 bg-slate-50/90"}`}>
+            <div className="flex items-center justify-between gap-3"><span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Status konta</span><span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600">{completed}/2 ukończone</span></div>
+            <h2 className="mt-3 text-lg font-semibold text-slate-900">{ready ? identity.testMode ? "Konto gotowe w trybie testowym" : "Możesz publikować i rezerwować" : !identityReady ? "Zacznij od weryfikacji tożsamości" : "Jeszcze tylko numer telefonu"}</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">{ready ? identity.testMode ? "Weryfikacja jest symulowana. Możesz sprawdzić publikację i rezerwacje w środowisku testowym." : "Weryfikacje zostały ukończone. Wystaw przedmiot albo znajdź coś dla siebie." : !identityReady ? "Zweryfikuj tożsamość, aby publikować ogłoszenia i wysyłać prośby o rezerwację." : "Zweryfikuj numer telefonu, aby publikować i ponownie aktywować ogłoszenia oraz składać i akceptować rezerwacje."}</p>
+            <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-200" aria-hidden="true"><div className="h-full rounded-full bg-violet-600" style={{ width: `${completed * 50}%` }} /></div>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Link href={ready ? returnTo || "/listing/new" : !identityReady ? "#tozsamosc" : "#telefon"} className="ui-btn ui-btn-primary">{ready ? returnTo ? "Wróć i kontynuuj" : "Wystaw przedmiot" : !identityReady ? "Zweryfikuj tożsamość" : "Zweryfikuj telefon"}<AccountIcon name="arrow" className="h-4 w-4" /></Link>
+              {ready && <Link href="/listing" className="ui-btn">Przeglądaj ogłoszenia</Link>}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </header>
 

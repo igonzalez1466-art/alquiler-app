@@ -45,8 +45,12 @@ export default async function AdminUsersPage() {
                   {u.marketplaceSuspensionReason && <p className="text-xs">{u.marketplaceSuspensionReason}</p>}
                   <form action={moderateMarketplaceAccount} className="space-y-2">
                     <input type="hidden" name="userId" value={u.id} />
-                    {!u.marketplaceSuspendedAt && <label className="block text-xs">Powód zawieszenia
+                    {!u.marketplaceSuspendedAt && <label className="block text-xs">Notatka wewnętrzna — powód zawieszenia
                       <input name="reason" required maxLength={1000} className="block w-full rounded border p-1" />
+                    </label>}
+                    {!u.marketplaceSuspendedAt && <label className="block text-xs">Powód przekazywany użytkownikowi
+                      <textarea name="userReason" required maxLength={1000} rows={3} className="block w-full rounded border p-1" />
+                      <span className="block text-slate-600">Nie wpisuj danych zgłaszającego ani informacji poufnych.</span>
                     </label>}
                     <button name="operation" value={u.marketplaceSuspendedAt ? "restore" : "suspend"} className="ui-btn text-xs">
                       {u.marketplaceSuspendedAt ? "Przywróć konto" : "Zawieś konto"}
