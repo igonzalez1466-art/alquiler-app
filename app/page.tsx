@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { SKI_CATALOG_LABEL, SKI_CATALOG_URL } from "./lib/skiCatalog";
 
 const steps = [
   { number: "01", title: "Wybierz", text: "Znajdź ubranie, sprawdź szczegóły i wybierz termin." },
@@ -28,6 +29,17 @@ export default function Home() {
             <Link href="/jak-to-dziala" className="ui-btn sm:col-span-2">Jak to działa? →</Link>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="home-ski" className="grid overflow-hidden rounded-3xl border border-sky-100 bg-sky-50 sm:grid-cols-2">
+      <div className="relative min-h-44 sm:min-h-64">
+        <Image src="/ski-season.webp" alt="" fill sizes="(max-width: 639px) 100vw, 50vw" className="object-cover" />
+      </div>
+      <div className="self-center p-6 sm:p-9">
+        <h2 id="home-ski" className="text-2xl font-bold text-slate-950 sm:text-3xl">{SKI_CATALOG_LABEL}</h2>
+        <p className="mt-2 text-sm leading-6 text-slate-700">Wypożycz kurtkę, spodnie lub komplet przed wyjazdem na stok.</p>
+        <Link href={SKI_CATALOG_URL} className="ui-btn ui-btn-primary mt-5 w-full sm:w-auto">Zobacz odzież narciarską →</Link>
       </div>
     </section>
 

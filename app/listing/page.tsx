@@ -8,6 +8,7 @@ import { getServerSession } from "next-auth";
 import { authConfig } from "@/auth.config";
 import { redirect } from "next/navigation";
 import ListingFilters from "./ListingFilters";
+import { SKI_CATALOG_LABEL, SKI_CATALOG_URL, SKI_SPORT } from "../lib/skiCatalog";
 
 import { isSportCode, isAccessoryCode } from "@/app/lib/listingAttributes";
 
@@ -288,13 +289,15 @@ export default async function ListingPage({
     }));
 
   const filterValues = {tab, status: tab === "my" ? status : "", sort, q, city, marca, gender: gender ?? "", sport, pregnancy: pregnancy ? "1" : "", garmentType: garmentType ?? "", accessoryType: accessoryType ?? "", size, color: color ?? "", materials: material ?? "", min: min === undefined ? "" : String(min), max: max === undefined ? "" : String(max)};
+  const isSkiCatalog = tab === "all" && sport === SKI_SPORT;
   return <div className="mx-auto max-w-7xl space-y-6 pb-8">
     <header className="flex flex-wrap items-end justify-between gap-4">
-      <div><p className="text-xs font-semibold uppercase tracking-widest text-violet-700">{tab === "my" ? "Twoja szafa" : "Odkryj coś dla siebie"}</p><h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">{tab === "my" ? "Moje ogłoszenia" : "Znajdź swój następny look"}</h1><p className="mt-2 text-sm text-slate-500">{tab === "my" ? "Zarządzaj publikacjami i przygotuj nowe ogłoszenia." : "Wypożycz na wyjątkową okazję. Znajdź coś w swojej okolicy."}</p></div>
+      <div><p className="text-xs font-semibold uppercase tracking-widest text-violet-700">{tab === "my" ? "Twoja szafa" : "Odkryj coś dla siebie"}</p><h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">{isSkiCatalog ? SKI_CATALOG_LABEL : tab === "my" ? "Moje ogłoszenia" : "Znajdź swój następny look"}</h1><p className="mt-2 text-sm text-slate-500">{tab === "my" ? "Zarządzaj publikacjami i przygotuj nowe ogłoszenia." : "Wypożycz na wyjątkową okazję. Znajdź coś w swojej okolicy."}</p></div>
       <Link href="/listing/new" className="ui-btn ui-btn-primary">+ Dodaj ogłoszenie</Link>
     </header>
     <nav className="flex flex-wrap gap-2" aria-label="Ogłoszenia">
-      <Link href="/listing" aria-current={tab === "all" ? "page" : undefined} className={"ui-btn " + (tab === "all" ? "bg-violet-50 text-violet-800 border-violet-200" : "bg-white")}>Wszystkie ogłoszenia</Link>
+      <Link href="/listing" aria-current={tab === "all" && !isSkiCatalog ? "page" : undefined} className={"ui-btn " + (tab === "all" && !isSkiCatalog ? "bg-violet-50 text-violet-800 border-violet-200" : "bg-white")}>Wszystkie ogłoszenia</Link>
+      <Link href={SKI_CATALOG_URL} aria-current={isSkiCatalog ? "page" : undefined} className={"ui-btn " + (isSkiCatalog ? "bg-violet-50 text-violet-800 border-violet-200" : "bg-white")}>{SKI_CATALOG_LABEL}</Link>
       <Link href="/listing?tab=my" aria-current={tab === "my" ? "page" : undefined} className={"ui-btn " + (tab === "my" ? "bg-violet-50 text-violet-800 border-violet-200" : "bg-white")}>Moje ogłoszenia</Link>
     </nav>
     {tab === "my" && <nav className="flex gap-2 border-b border-slate-200" aria-label="Status ogłoszeń">{[["all","Wszystkie"],["published","Opublikowane"],["drafts","Szkice"]].map(([value,label])=><Link key={value} href={"/listing?tab=my&status="+value} aria-current={status === value ? "page" : undefined} className={"border-b-2 px-4 py-3 text-sm font-semibold " + (status === value ? "border-violet-600 text-violet-700" : "border-transparent text-slate-500")}>{label}</Link>)}</nav>}
@@ -304,3 +307,4 @@ export default async function ListingPage({
     <ListingExplorer listings={listings} markers={markers} showStatus={tab === "my"} />
   </div>;
 }
+
