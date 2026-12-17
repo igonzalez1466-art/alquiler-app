@@ -1,3 +1,4 @@
+import { isSzukamEnabled } from "@/app/lib/szukamEnvironment";
 import { verifiedPhone } from "@/app/lib/phoneVerification";
 import { blockingBookingDates } from "@/app/lib/approvalExpiry";
 import { effectiveMinimumRentalDays } from "@/app/lib/minimumRentalDays";
@@ -14,7 +15,7 @@ import { getSession } from "@/app/lib/auth";
 import { accountIdentityUrl, hasRequiredIdentity, OWNER_IDENTITY_REQUIRED_MESSAGE } from "@/app/lib/identityRequirement";
 import { notFound } from "next/navigation";
 import BookingForm from "./_components/BookingForm";
-import { isSzukamEnabled, isSzukamListing, szukamRentCents } from "@/app/lib/szukam";
+import { isSzukamListing, szukamRentCents } from "@/app/lib/szukam";
 import { startChatAction } from "./actions";
 import { toggleListingAvailable } from "@/app/listing/actions";
 import ListingTermsField from "../ListingTermsField";

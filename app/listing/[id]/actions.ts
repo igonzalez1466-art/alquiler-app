@@ -1,5 +1,7 @@
 "use server";
 
+import { isSzukamEnabled } from "@/app/lib/szukamEnvironment";
+
 import { hasPrivateListerDeclaration, privateListerDeclarationSelect } from "@/app/lib/privateListerDeclaration";
 import { assertMarketplaceAccountsActive } from "@/app/lib/marketplaceModeration";
 import { verifiedPhone } from "@/app/lib/phoneVerification";
@@ -19,7 +21,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { sendMail } from "@/app/lib/mailer";
 import { DEPOSITS_ENABLED } from "@/app/lib/features";
-import { isSzukamEnabled, isSzukamListing, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
+import { isSzukamListing, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
 
 // 1500 basis points = 15 %

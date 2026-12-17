@@ -1,10 +1,11 @@
+import { isSzukamEnabled } from "@/app/lib/szukamEnvironment";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getServerSession } from "next-auth/next";
 import { authConfig } from "@/auth.config";
 import { prisma } from "@/app/lib/prisma";
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
-import { isSzukamEnabled, isSzukamListing, PERSONAL_PICKUP, SZUKAM_CITY, SZUKAM_DISTRICTS, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
+import { isSzukamListing, PERSONAL_PICKUP, SZUKAM_CITY, SZUKAM_DISTRICTS, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
 import { publishSzukamRequest } from "./actions";
 import OfferForm from "./OfferForm";
 

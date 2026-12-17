@@ -5,9 +5,6 @@ export const SZUKAM_CITY = "Wrocław";
 export const SZUKAM_DISTRICTS = ["Krzyki", "Śródmieście", "Stare Miasto", "Fabryczna", "Psie Pole"] as const;
 export const PERSONAL_PICKUP = "Odbiór osobisty";
 
-export function isSzukamEnabled() {
-  return process.env.NODE_ENV === "development" && !process.env.VERCEL;
-}
 
 export function szukamDate(value: string) {
   const date = new Date(value + "T00:00:00Z");

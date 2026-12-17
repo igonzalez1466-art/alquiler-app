@@ -1,5 +1,7 @@
 "use server";
 
+import { isSzukamEnabled } from "@/app/lib/szukamEnvironment";
+
 import { getServerSession } from "next-auth/next";
 import { redirect, notFound } from "next/navigation";
 import { authConfig } from "@/auth.config";
@@ -9,7 +11,7 @@ import { blockingBookingDates } from "@/app/lib/approvalExpiry";
 import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
 import { prisma } from "@/app/lib/prisma";
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
-import { isSzukamEnabled, isSzukamListing, SZUKAM_DISTRICTS, szukamDate, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
+import { isSzukamListing, SZUKAM_DISTRICTS, szukamDate, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
 
 async function participant() {
   if (!isSzukamEnabled()) notFound();

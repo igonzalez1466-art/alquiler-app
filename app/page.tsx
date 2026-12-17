@@ -1,7 +1,7 @@
+import { isSzukamEnabled } from "@/app/lib/szukamEnvironment";
 import Image from "next/image";
 import Link from "next/link";
 import { SKI_CATALOG_LABEL, SKI_CATALOG_URL } from "./lib/skiCatalog";
-import { isSzukamEnabled } from "./lib/szukam";
 
 const steps = [
   { number: "01", title: "Wybierz", text: "Znajdź ubranie, sprawdź szczegóły i wybierz termin." },
