@@ -259,6 +259,7 @@ export default async function BookingPage({
       // Entrega
       shippingStatus: true,
       carrier: true,
+      szukamOffer: {select: {pickupFrom: true, pickupTo: true, request: {select: {district: true}}}},
       trackingNumber: true,
       shippedAt: true,
       deliveredAt: true,
@@ -337,7 +338,7 @@ export default async function BookingPage({
   const isRenter =
     !!userId && booking.renterId === userId;
   if (!isOwner && !isRenter) return notFound();
-  const defaultDeliveryPoint = await assignDefaultDeliveryPoint(booking.id);
+  const defaultDeliveryPoint = booking.szukamOffer ? null : await assignDefaultDeliveryPoint(booking.id);
   if (defaultDeliveryPoint) {
     booking.deliveryInpostPointCode = defaultDeliveryPoint.deliveryInpostPointCode;
     booking.deliveryInpostPointAddress = defaultDeliveryPoint.deliveryInpostPointAddress;
@@ -544,6 +545,9 @@ export default async function BookingPage({
       </div>
 
       <BookingActionFeedback bookingId={id} />
+      {booking.szukamOffer && <p className="surface-card p-4">
+        Odbiór osobisty · {booking.szukamOffer.request.district}, Wrocław · {booking.szukamOffer.pickupFrom}–{booking.szukamOffer.pickupTo}
+      </p>}
       {/* INFORMACIÓN GENERAL */}
 
       <section className="surface-card p-5 sm:p-6 space-y-3">
@@ -561,7 +565,9 @@ export default async function BookingPage({
             </Link>
 
             <div className="text-sm text-gray-600 mt-1">
-              {fmt(booking.startDate)} — {fmt(booking.endDate)}
+              {booking.szukamOffer
+                ? `${formatCalendarDate(rentalCalendarDate(booking.startDate))} — ${formatCalendarDate(rentalCalendarDate(booking.endDate))}`
+                : <>{fmt(booking.startDate)} — {fmt(booking.endDate)}</>}
             </div>
 
             <div className="text-sm text-gray-500">
@@ -813,7 +819,7 @@ export default async function BookingPage({
                   </span>
                 </div>
               )}
-              <p className="text-xs text-gray-600">Przy wysyłce InPost koszt etykiety nie jest wliczony w płatność za rezerwację. Osoba nadająca przesyłkę opłaca ją bezpośrednio w InPost.</p>
+              {!booking.szukamOffer && <p className="text-xs text-gray-600">Przy wysyłce InPost koszt etykiety nie jest wliczony w płatność za rezerwację. Osoba nadająca przesyłkę opłaca ją bezpośrednio w InPost.</p>}
             </div>
           </section>}
 
@@ -903,7 +909,7 @@ export default async function BookingPage({
 
                 </div>
 
-                {(isOwner || isRenter) && booking.carrier !== "Odbiór osobisty" && <InpostDestination
+                {!booking.szukamOffer && (isOwner || isRenter) && booking.carrier !== "Odbiór osobisty" && <InpostDestination
                   bookingId={id}
                   stage="DELIVERY"
                   isRecipient={isRenter}
@@ -937,6 +943,7 @@ export default async function BookingPage({
                 {canOwnerEditShipping && !deliveryLocked && dispatchWindowOpen && (
                   <ShippingForm
                     bookingId={id}
+                    personalOnly={!!booking.szukamOffer}
                     initial={{
                       shippingStatus: booking.shippingStatus,
                       carrier: booking.carrier,
@@ -1021,7 +1028,7 @@ export default async function BookingPage({
 
                 </div>
 
-                {(isOwner || isRenter) && booking.returnCarrier !== "Odbiór osobisty" && <InpostDestination
+                {!booking.szukamOffer && (isOwner || isRenter) && booking.returnCarrier !== "Odbiór osobisty" && <InpostDestination
                   bookingId={id}
                   stage="RETURN"
                   isRecipient={isOwner}
@@ -1061,6 +1068,7 @@ export default async function BookingPage({
                 {canRenterEditReturn && (
                   <ReturnForm
                     bookingId={id}
+                    personalOnly={!!booking.szukamOffer}
                     locked={returnLocked}
                     initial={{
                       returnStatus: booking.returnStatus,

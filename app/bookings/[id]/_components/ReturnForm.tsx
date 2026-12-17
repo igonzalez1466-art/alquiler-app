@@ -7,6 +7,7 @@ import { updateReturnAction } from "../_actions/updateReturnAction";
 import { announceBookingAction } from "@/app/lib/bookingActionFeedback";
 
 type Props = {
+  personalOnly?: boolean;
   bookingId: string;
   locked: boolean; // true si zwrot zakończony (CONFIRMED / AUTO_CONFIRMED)
   initial: {
@@ -16,7 +17,7 @@ type Props = {
   };
 };
 
-export default function ReturnForm({ bookingId, locked, initial }: Props) {
+export default function ReturnForm({ bookingId, locked, initial, personalOnly }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const submitting = useRef(false);
@@ -55,6 +56,7 @@ export default function ReturnForm({ bookingId, locked, initial }: Props) {
         initialCarrier={initial.returnCarrier}
         initialTracking={initial.returnTrackingNumber}
         trackingName="returnTrackingNumber"
+        personalOnly={personalOnly}
         disabled={disabled}
       />
 

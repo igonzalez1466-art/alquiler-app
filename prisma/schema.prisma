@@ -72,6 +72,7 @@ model PlatformPayoutTransition {
 }
 
 model User {
+  szukamRequests SzukamRequest[]
   id                    String    @id @default(cuid())
   name                  String?
   email                 String?   @unique
@@ -121,6 +122,7 @@ model User {
 }
 
 model Listing {
+  szukamOffers SzukamOffer[]
   id          String       @id @default(cuid())
   title       String
   description String?
@@ -178,6 +180,36 @@ model Listing {
   @@index([color])
   @@index([garmentType])
   @@index([accessoryType])
+}
+
+model SzukamRequest {
+  id String @id @default(cuid())
+  renterId String
+  renter User @relation(fields: [renterId], references: [id], onDelete: Cascade)
+  title String @db.VarChar(120)
+  district String @db.VarChar(30)
+  startDate DateTime @db.Date
+  endDate DateTime @db.Date
+  createdAt DateTime @default(now())
+  offers SzukamOffer[]
+
+  @@index([startDate, createdAt])
+  @@index([renterId])
+}
+
+model SzukamOffer {
+  id String @id @default(cuid())
+  requestId String
+  request SzukamRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  listingId String
+  listing Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  pickupFrom String @db.VarChar(5)
+  pickupTo String @db.VarChar(5)
+  rentAmountCents Int
+  booking Booking?
+
+  @@unique([requestId, listingId])
+  @@index([listingId])
 }
 
 model Image {
@@ -316,6 +348,8 @@ model StripeDisputeNotice {
 }
 
 model Booking {
+  szukamOfferId String? @unique
+  szukamOffer SzukamOffer? @relation(fields: [szukamOfferId], references: [id], onDelete: Restrict)
   stripeDisputes StripeDispute[]
   personalHandoverReminders PersonalHandoverReminder[]
   incidents Incident[]

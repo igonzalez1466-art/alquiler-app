@@ -19,6 +19,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { sendMail } from "@/app/lib/mailer";
 import { DEPOSITS_ENABLED } from "@/app/lib/features";
+import { isSzukamEnabled, isSzukamListing, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
+import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
 
 // 1500 basis points = 15 %
 const PLATFORM_FEE_RATE = 1500;
@@ -146,6 +148,11 @@ export async function createBookingAction(
 
   const endStr =
     formData.get("endDate")?.toString();
+  const szukamOfferId = formData.get("szukamOfferId")?.toString();
+  const bookingErrorUrl = szukamOfferId
+    ? `/listing/${listingId}?szukam=${encodeURIComponent(szukamOfferId)}&blad=`
+    : `/listing/${listingId}?blad=`;
+  if (szukamOfferId && !isSzukamEnabled()) redirect("/listing");
 
   if (!listingId || !startStr || !endStr) {
     redirect(
@@ -269,13 +276,26 @@ export async function createBookingAction(
     await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${listingId} FOR UPDATE`;
     const current = await tx.listing.findUnique({
       where: { id: listingId },
-      select: { userId: true, available: true, isDraft: true, moderationBlockedAt: true,
-        pricePerDay: true, minimumRentalDays: true, ...privateListerDeclarationSelect },
+      select: szukamListingSelect,
     });
     if (!current?.available || current.isDraft || current.moderationBlockedAt) redirect(`/listing/${listingId}?blad=ogloszenie-niedostepne`);
     if (current.userId !== listing.userId || !hasPrivateListerDeclaration(current)) redirect(`/listing/${listingId}?blad=oswiadczenie-wlasciciela`);
     if (current.pricePerDay !== listing.pricePerDay || current.minimumRentalDays !== listing.minimumRentalDays) {
-      redirect(`/listing/${listingId}?blad=ogloszenie-zmienione`);
+      redirect(bookingErrorUrl + "ogloszenie-zmienione");
+    }
+    if (szukamOfferId) {
+      const offer = await tx.szukamOffer.findUnique({
+        where: {id: szukamOfferId},
+        include: {request: true, booking: {select: {id: true}}},
+      });
+      if (!offer || offer.listingId !== listingId || offer.request.renterId !== renterId) redirect("/szukam?error=offer");
+      if (offer.booking) redirect(`/bookings/${offer.booking.id}`);
+      if (!isSzukamListing(current) ||
+          startStr !== offer.request.startDate.toISOString().slice(0, 10) ||
+          endStr !== offer.request.endDate.toISOString().slice(0, 10) ||
+          startStr < warsawCalendarDate(new Date()) ||
+          szukamRentCents(current.pricePerDay, current.minimumRentalDays, offer.request.startDate, offer.request.endDate) !== offer.rentAmountCents ||
+          rentAmountCents !== offer.rentAmountCents) redirect("/szukam?error=offer");
     }
     await assertMarketplaceAccountsActive(tx, renterId, current.userId);
     const overlap = await tx.booking.findFirst({
@@ -291,7 +311,7 @@ export async function createBookingAction(
 
     if (overlap) {
       redirect(
-        `/listing/${listingId}?blad=termin-jest-zajety`
+        bookingErrorUrl + "termin-jest-zajety"
       );
     }
 
@@ -309,6 +329,7 @@ export async function createBookingAction(
         platformFeeCents,
         ownerPayoutCents,
         depositCents,
+        ...(szukamOfferId ? {szukamOfferId} : {}),
       },
       select: {
         id: true,
@@ -331,6 +352,8 @@ export async function createBookingAction(
 
     return newBooking;
   });
+
+  if (szukamOfferId) redirect(`/bookings/${booking.id}`);
 
   const renter = await prisma.user.findUnique({
     where: {

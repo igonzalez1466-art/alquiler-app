@@ -52,6 +52,7 @@ export async function updateReturnAction(formData: FormData) {
     select: {
       id: true,
       bookingNumber: true,
+      szukamOfferId: true,
       status: true,
       paymentStatus: true,
       depositCents: true,
@@ -95,6 +96,7 @@ export async function updateReturnAction(formData: FormData) {
   });
 
   if (!booking) throw new Error("Rezerwacja nie istnieje");
+  if (booking.szukamOfferId && returnCarrier !== "Odbiór osobisty") throw new Error("Ta rezerwacja wymaga zwrotu osobistego.");
 
   if (booking.renterId !== userId) {
     throw new Error("Brak uprawnień (tylko najemca)");

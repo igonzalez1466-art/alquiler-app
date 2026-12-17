@@ -32,6 +32,25 @@ const text=n=>Array.isArray(n)?n.map(text).join(' '):n&&typeof n==='object'?text
   states=['2026-11-01',end,true];cursor=0;const ui=Booking({listingId:'x',isLoggedIn:true,pricePerDay:50,minimumRentalDays:minimum,fianza:0,phoneVerified:true,identityVerified:true,ownerIdentityVerified:true,occupiedRanges:[]});
   assert.equal(nodes(ui).find(n=>n.type?.name==='BookingSubmitButton').props.disabled,blocked);if(blocked)assert(text(ui).includes('Minimalny okres wynajmu'));
  }
+ const szukam=load('app/lib/szukam.ts');
+ const start=szukam.szukamDate('2099-12-18'), end=szukam.szukamDate('2099-12-20');
+ assert.equal(szukam.szukamDate('2099-02-29'),null);
+ assert.equal(szukam.szukamRentCents(45,3,start,end),13500);
+ assert.equal(szukam.szukamRentCents(45,4,start,end),null);
+ const localListing={city:'Wrocław',metodoEnvio:'RECOGIDA_LOCAL',available:true,isDraft:false,userId:'owner',privateListerDeclaredAt:new Date(),privateListerDeclaredById:'owner',privateListerDeclarationVersion:'2026-12-08'};
+ assert(szukam.isSzukamListing(localListing));
+ assert(!szukam.isSzukamListing({...localListing,city:'Poznań'}));
+ const inpostListing={...localListing,metodoEnvio:'MENSAJERIA'};
+ assert(szukam.isSzukamListing(inpostListing));
+ assert.equal(inpostListing.metodoEnvio,'MENSAJERIA');
+ assert(!szukam.isSzukamListing({...localListing,privateListerDeclaredAt:null}));
+ states=[];cursor=0;
+ const localForm=Booking({listingId:'x',isLoggedIn:true,pricePerDay:45,minimumRentalDays:3,fianza:0,phoneVerified:true,identityVerified:true,ownerIdentityVerified:true,occupiedRanges:[],localPickup:{offerId:'offer',district:'Krzyki',pickupFrom:'19:00',pickupTo:'20:00',startDate:'2099-12-18',endDate:'2099-12-20'}});
+ assert.equal(nodes(localForm).find(n=>n.props?.name==='szukamOfferId').props.value,'offer');
+ assert(!nodes(localForm).some(n=>n.type==='BookingCalendar'));
+ assert.match(text(localForm),/135\s+zł/);
+ assert.match(text(localForm),/Krzyki\s*,\s*Wrocław\s*·\s*19:00\s*–\s*20:00/);
+ assert.doesNotMatch(text(localForm),/InPost/);
  const POST=load('app/api/listings/route.ts').POST;const body={title:'Sukienka',pricePerDay:50,estado:'USADO',metodoEnvio:'RECOGIDA_LOCAL',listingTermsVersion:load('app/lib/listingTerms.ts').LISTING_TERMS_VERSION,privateListerDeclarationVersion:load('app/lib/privateListerDeclaration.ts').PRIVATE_LISTER_DECLARATION_VERSION};
  for(const value of [1,2,2.5,'',2147483648]){saved=null;const response=await POST({json:async()=>({...body,minimumRentalDays:value})});assert.equal(response.status,400);assert.equal(saved,null);}
  for(const value of [undefined,3,7,10]){const response=await POST({json:async()=>({...body,...(value===undefined?{}:{minimumRentalDays:value})})});assert.equal(response.status,200);assert.equal(saved.minimumRentalDays,value??3);}

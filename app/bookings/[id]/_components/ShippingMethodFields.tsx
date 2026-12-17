@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { isInpost } from "@/app/lib/inpostTracking";
 
-export default function ShippingMethodFields({ initialCarrier, initialTracking, trackingName, disabled }: {
+export default function ShippingMethodFields({ initialCarrier, initialTracking, trackingName, disabled, personalOnly }: {
+  personalOnly?: boolean;
   initialCarrier: string | null;
   initialTracking: string | null;
   trackingName: string;
@@ -12,6 +13,11 @@ export default function ShippingMethodFields({ initialCarrier, initialTracking, 
   const [method, setMethod] = useState(isInpost(initialCarrier) ? "INPOST" :
     initialCarrier === "Odbiór osobisty" ? "PERSONAL" : "");
   const [tracking, setTracking] = useState(isInpost(initialCarrier) ? (initialTracking ?? "").replace(/\s/g, "") : "");
+
+  if (personalOnly) return <p className="text-sm text-gray-600">
+    Odbiór osobisty
+    <input type="hidden" name="deliveryMethod" value="PERSONAL" />
+  </p>;
 
   return <div className="space-y-3">
     <p className="text-sm text-gray-600">Wybierz sposób przekazania przedmiotu. Potwierdź dopiero po wysłaniu lub przekazaniu go osobiście.</p>

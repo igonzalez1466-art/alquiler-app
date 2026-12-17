@@ -54,6 +54,7 @@ export async function updateShippingAction(formData: FormData) {
     select: {
       id: true,
       bookingNumber: true,
+      szukamOfferId: true,
       status: true,
       shippingStatus: true,
       paymentStatus: true,
@@ -92,6 +93,7 @@ export async function updateShippingAction(formData: FormData) {
   });
 
   if (!booking) throw new Error("Rezerwacja nie istnieje");
+  if (booking.szukamOfferId && carrier !== "Odbiór osobisty") throw new Error("Ta rezerwacja wymaga odbioru osobistego.");
 
   // solo owner
   if (booking.ownerId !== userId) {

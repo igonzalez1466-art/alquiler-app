@@ -1,0 +1,73 @@
+"use server";
+
+import { getServerSession } from "next-auth/next";
+import { redirect, notFound } from "next/navigation";
+import { authConfig } from "@/auth.config";
+import { assertMarketplaceAccountsActive } from "@/app/lib/marketplaceModeration";
+import { assertBookingAccountsAvailable } from "@/app/lib/bookingRestrictions";
+import { blockingBookingDates } from "@/app/lib/approvalExpiry";
+import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
+import { prisma } from "@/app/lib/prisma";
+import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
+import { isSzukamEnabled, isSzukamListing, SZUKAM_DISTRICTS, szukamDate, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
+
+async function participant() {
+  if (!isSzukamEnabled()) notFound();
+  const session = await getServerSession(authConfig);
+  if (!session?.user?.id) redirect("/login?callbackUrl=%2Fszukam");
+  await assertBookingAccountsAvailable(session.user.id);
+  return session.user.id;
+}
+
+export async function publishSzukamRequest(form: FormData) {
+  const renterId = await participant();
+  const title = String(form.get("title") ?? "").trim();
+  const district = SZUKAM_DISTRICTS.find(value => value === form.get("district"));
+  const start = String(form.get("startDate") ?? "");
+  const startDate = szukamDate(start);
+  const endDate = szukamDate(String(form.get("endDate") ?? ""));
+  if (!title || title.length > 120 || !district || !startDate || !endDate ||
+      start < warsawCalendarDate(new Date()) || endDate < startDate) {
+    redirect("/szukam?error=request");
+  }
+  await prisma.$transaction(async tx => {
+    await assertMarketplaceAccountsActive(tx, renterId);
+    await tx.szukamRequest.create({data: {renterId, title, district, startDate, endDate}});
+  });
+  redirect("/szukam");
+}
+
+export async function submitSzukamOffer(form: FormData) {
+  const ownerId = await participant();
+  if (form.get("personalPickup") !== "yes") redirect("/szukam?error=pickup");
+  const requestId = String(form.get("requestId") ?? "");
+  const listingId = String(form.get("listingId") ?? "");
+  const pickupFrom = String(form.get("pickupFrom") ?? "");
+  const pickupTo = String(form.get("pickupTo") ?? "");
+  const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  if (!time.test(pickupFrom) || !time.test(pickupTo) || pickupTo <= pickupFrom) redirect("/szukam?error=offer");
+
+  await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${listingId} FOR UPDATE`;
+    const listing = await tx.listing.findUnique({where: {id: listingId}, select: szukamListingSelect});
+    const request = await tx.szukamRequest.findUnique({where: {id: requestId}});
+    if (!listing || listing.userId !== ownerId || !isSzukamListing(listing) ||
+        !request || request.renterId === ownerId ||
+        request.startDate.toISOString().slice(0, 10) < warsawCalendarDate(new Date())) {
+      redirect("/szukam?error=offer");
+    }
+    await assertMarketplaceAccountsActive(tx, ownerId, request.renterId);
+    const rentAmountCents = szukamRentCents(listing.pricePerDay, listing.minimumRentalDays, request.startDate, request.endDate);
+    if (rentAmountCents === null || await tx.booking.findFirst({
+      where: {listingId, ...blockingBookingDates(), ...shippingOverlapWhere(request.startDate, request.endDate)},
+      select: {id: true},
+    })) redirect("/szukam?error=offer");
+
+    await tx.szukamOffer.upsert({
+      where: {requestId_listingId: {requestId, listingId}},
+      create: {requestId, listingId, pickupFrom, pickupTo, rentAmountCents},
+      update: {},
+    });
+  });
+  redirect("/szukam");
+}

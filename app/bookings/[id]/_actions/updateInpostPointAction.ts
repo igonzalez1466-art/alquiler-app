@@ -15,6 +15,11 @@ export async function updateInpostPointAction(formData: FormData) {
   if (!bookingId || (stage !== "DELIVERY" && stage !== "RETURN")) {
     throw new Error("Nieprawidłowa rezerwacja lub etap wysyłki.");
   }
+  const booking = await prisma.booking.findFirst({
+    where: {id: bookingId, ...(stage === "DELIVERY" ? {renterId: userId} : {ownerId: userId}), szukamOfferId: null},
+    select: {id: true},
+  });
+  if (!booking) throw new Error("Punkt InPost jest niedostępny dla tej rezerwacji.");
   const point = readInpostPoint(formData);
   const pointAddress = (await fetchInpostPointAddress(point.code)) ?? point.address;
 
@@ -23,6 +28,7 @@ export async function updateInpostPointAction(formData: FormData) {
         where: {
           id: bookingId,
           renterId: userId,
+          szukamOfferId: null,
           status: { not: "CANCELLED" },
           paymentStatus: "PAID",
           shippingStatus: { in: ["PENDING", "READY"] },
@@ -36,6 +42,7 @@ export async function updateInpostPointAction(formData: FormData) {
         where: {
           id: bookingId,
           ownerId: userId,
+          szukamOfferId: null,
           OR: [{ status: { not: "CANCELLED" }, paymentStatus: "PAID" }, cancelledIncidentReturnWhere()],
           returnStatus: { in: ["PENDING", "READY"] },
         },

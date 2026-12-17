@@ -10,6 +10,7 @@ import { useFormStatus } from "react-dom";
 import Link from "next/link";
 import { createBookingAction } from "../actions";
 import BookingCalendar from "./BookingCalendar";
+import { PERSONAL_PICKUP, SZUKAM_CITY } from "@/app/lib/szukam";
 
 function BookingSubmitButton({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus();
@@ -36,6 +37,7 @@ export default function BookingForm({
   identityVerified,
   ownerIdentityVerified,
   occupiedRanges,
+  localPickup,
 }: {
   listingId: string;
   isLoggedIn: boolean;
@@ -46,13 +48,15 @@ export default function BookingForm({
   identityVerified: boolean;
   ownerIdentityVerified: boolean;
   occupiedRanges: { start: string; end: string }[];
+  localPickup?: {offerId: string; district: string; pickupFrom: string; pickupTo: string; startDate: string; endDate: string};
 }) {
   const minimumRentalDays = effectiveMinimumRentalDays(listingMinimumRentalDays);
   const router = useRouter();
   const today = warsawCalendarDate(new Date());
 
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const [startDate, setStartDate] = useState(localPickup?.startDate ?? "");
+  const [endDate, setEndDate] = useState(localPickup?.endDate ?? "");
+  const returnTo = `/listing/${listingId}${localPickup ? `?szukam=${encodeURIComponent(localPickup.offerId)}` : ""}`;
 
   // ✅ NUEVO: aceptar condiciones
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -88,7 +92,7 @@ export default function BookingForm({
     if (d <= 0) return { error: "Nieprawidłowy zakres dat." as const };
 
     if (d < minimumRentalDays) return { error: `Minimalny okres wynajmu: ${minimumRentalDays} dni. Wybierz dłuższy okres.` };
-    const rentTotal = d * pricePerDay;
+    const rentTotal = d * Math.round(pricePerDay * 100) / 100;
     const deposit = Math.max(0, Number.isFinite(fianza) ? Math.trunc(fianza) : 0);
     const total = rentTotal + deposit;
 
@@ -123,13 +127,13 @@ export default function BookingForm({
     );
   }
 
-  if (!identityVerified) return <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 space-y-3"><p>Przed wysłaniem prośby o rezerwację zweryfikuj tożsamość.</p><Link href={`/account?returnTo=${encodeURIComponent(`/listing/${listingId}`)}#tozsamosc`} className="ui-btn ui-btn-primary">Zweryfikuj tożsamość</Link></div>;
+  if (!identityVerified) return <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 space-y-3"><p>Przed wysłaniem prośby o rezerwację zweryfikuj tożsamość.</p><Link href={`/account?returnTo=${encodeURIComponent(returnTo)}#tozsamosc`} className="ui-btn ui-btn-primary">Zweryfikuj tożsamość</Link></div>;
   if (!ownerIdentityVerified) return <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Właściciel musi zweryfikować tożsamość, zanim będzie można zarezerwować ten przedmiot.</p>;
 
   if (!phoneVerified) {
     return <div className="rounded border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 space-y-2">
       <p>Przed wysłaniem prośby o rezerwację zweryfikuj numer telefonu.</p>
-      <Link href={`/account?returnTo=${encodeURIComponent(`/listing/${listingId}`)}#telefon`} className="inline-block rounded bg-zinc-900 px-4 py-2 font-semibold text-white">Zweryfikuj numer telefonu</Link>
+      <Link href={`/account?returnTo=${encodeURIComponent(returnTo)}#telefon`} className="inline-block rounded bg-zinc-900 px-4 py-2 font-semibold text-white">Zweryfikuj numer telefonu</Link>
     </div>;
   }
 
@@ -138,13 +142,16 @@ export default function BookingForm({
       <input type="hidden" name="listingId" value={listingId} />
 
       <p className="text-sm text-gray-600">Minimalny okres wynajmu: <strong>{minimumRentalDays} {minimumRentalDays === 1 ? "dzień" : "dni"}</strong>. Liczymy dzień rozpoczęcia i zakończenia.</p>
-      <BookingCalendar
+      {localPickup ? <>
+        <input type="hidden" name="szukamOfferId" value={localPickup.offerId} />
+        <p>{PERSONAL_PICKUP} · {localPickup.district}, {SZUKAM_CITY} · {localPickup.pickupFrom}–{localPickup.pickupTo}</p>
+      </> : <BookingCalendar
         today={today}
         occupiedRanges={occupiedRanges}
         startDate={startDate}
         endDate={endDate}
         onChange={(start, end) => { setStartDate(start); setEndDate(end); }}
-      />
+      />}
       <input type="hidden" name="startDate" value={startDate} />
       <input type="hidden" name="endDate" value={endDate} />
 
@@ -234,7 +241,7 @@ export default function BookingForm({
                   </span>
                 </div>
 
-                <p className="text-xs text-gray-600">Wysyłka InPost nie jest wliczona w tę kwotę. Osoba nadająca przesyłkę opłaca etykietę bezpośrednio w InPost.</p>
+                {!localPickup && <p className="text-xs text-gray-600">Wysyłka InPost nie jest wliczona w tę kwotę. Osoba nadająca przesyłkę opłaca etykietę bezpośrednio w InPost.</p>}
                 {fianza > 0 && <div className="rounded-lg bg-gray-50 border px-3 py-2 text-xs text-gray-700">
                   Kaucja jest zwrotna zgodnie z warunkami (po zwrocie produktu i
                   potwierdzeniu braku uszkodzeń).
@@ -273,6 +280,7 @@ export default function BookingForm({
         disabled={
           days < minimumRentalDays ||
           selectedRangeOccupied ||
+          (!!localPickup && startDate < today) ||
           (!!summary && "error" in summary) ||
           !acceptedTerms
         }

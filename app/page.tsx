@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { SKI_CATALOG_LABEL, SKI_CATALOG_URL } from "./lib/skiCatalog";
+import { isSzukamEnabled } from "./lib/szukam";
 
 const steps = [
   { number: "01", title: "Wybierz", text: "Znajdź ubranie, sprawdź szczegóły i wybierz termin." },
@@ -27,6 +28,7 @@ export default function Home() {
             <Link href="/listing" className="ui-btn ui-btn-primary">Wypożycz ubranie →</Link>
             <Link href="/listing/new" className="ui-btn border-violet-300 text-violet-700">Wystaw ubranie</Link>
             <Link href="/jak-to-dziala" className="ui-btn sm:col-span-2">Jak to działa? →</Link>
+            {isSzukamEnabled() && <Link href="/szukam" className="ui-btn sm:col-span-2">Szukam · Wrocław →</Link>}
           </div>
         </div>
       </div>

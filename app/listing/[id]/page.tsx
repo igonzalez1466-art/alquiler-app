@@ -14,6 +14,7 @@ import { getSession } from "@/app/lib/auth";
 import { accountIdentityUrl, hasRequiredIdentity, OWNER_IDENTITY_REQUIRED_MESSAGE } from "@/app/lib/identityRequirement";
 import { notFound } from "next/navigation";
 import BookingForm from "./_components/BookingForm";
+import { isSzukamEnabled, isSzukamListing, szukamRentCents } from "@/app/lib/szukam";
 import { startChatAction } from "./actions";
 import { toggleListingAvailable } from "@/app/listing/actions";
 import ListingTermsField from "../ListingTermsField";
@@ -28,7 +29,7 @@ import type { Estado, MetodoEnvio } from "@prisma/client";
 
 type PageProps = {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ blad?: string; availability?: string; edited?: string }>;
+  searchParams?: Promise<{ blad?: string; availability?: string; edited?: string; szukam?: string }>;
 };
 
 /* ===================== LABELS ===================== */
@@ -160,6 +161,22 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
   const phoneVerified = verifiedPhone(renterAccount) !== null;
   const identityVerified = hasRequiredIdentity(renterAccount);
 
+  const szukamId = isSzukamEnabled() && typeof sp.szukam === "string" ? sp.szukam : null;
+  const offer = szukamId && session?.user?.id ? await prisma.szukamOffer.findFirst({
+    where: {id: szukamId, listingId: id, request: {renterId: session.user.id}, booking: null},
+    include: {request: true},
+  }) : null;
+  const localPickup = offer && listing && isSzukamListing(listing) &&
+    szukamRentCents(listing.pricePerDay, listing.minimumRentalDays, offer.request.startDate, offer.request.endDate) === offer.rentAmountCents
+    ? {
+      offerId: offer.id,
+      district: offer.request.district,
+      pickupFrom: offer.pickupFrom,
+      pickupTo: offer.pickupTo,
+      startDate: offer.request.startDate.toISOString().slice(0, 10),
+      endDate: offer.request.endDate.toISOString().slice(0, 10),
+    } : undefined;
+
   if (!listing) notFound();
   const isOwner = session?.user?.id === listing.userId;
   if (!isOwner && (listing.isDraft || listing.user.marketplaceSuspendedAt)) notFound();
@@ -256,7 +273,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
 
                 <div className="flex flex-wrap gap-2">
                   {listing.estado && pill(`Stan: ${estadoLabels[listing.estado]}`)}
-                  {listing.metodoEnvio && pill(`Preferowana dostawa: ${envioLabels[listing.metodoEnvio]}`)}
+                  {!localPickup && listing.metodoEnvio && pill(`Preferowana dostawa: ${envioLabels[listing.metodoEnvio]}`)}
                   {pill(
                     listing.isDraft ? "Szkic — prywatny" : listing.available ? "Aktywne" : "Nieaktywne",
                     listing.available
@@ -406,9 +423,9 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
             {DEPOSITS_ENABLED && <p className="mt-3 text-xs text-gray-600">
               Kaucja jest zwrotna zgodnie z warunkami (po zwrocie produktu i potwierdzeniu braku uszkodzeń).
             </p>}
-            <p className="mt-2 text-xs text-gray-600">
+            {!localPickup && <p className="mt-2 text-xs text-gray-600">
               Jeśli wybierzecie wysyłkę InPost, koszt etykiety nie jest wliczony w cenę najmu. Osoba nadająca przesyłkę opłaca ją bezpośrednio w InPost.
-            </p>
+            </p>}
           </section>
 
           {/* Booking (only not owner) */}
@@ -425,7 +442,10 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
                 </Link>
               </p>
               {ownerDeclared && <p className="mb-3 text-sm text-slate-700">Właściciel: osoba prywatna — na podstawie oświadczenia</p>}
-              {renterAccount?.marketplaceSuspendedAt ? <p className="text-sm text-slate-700">{MARKETPLACE_SUSPENDED}</p> : ownerDeclared ? <BookingForm
+              {renterAccount?.marketplaceSuspendedAt ? <p className="text-sm text-slate-700">{MARKETPLACE_SUSPENDED}</p> : szukamId && session?.user?.id && !localPickup
+                ? <p>Oferta jest niedostępna. <Link href="/szukam">Wróć do Szukam</Link></p>
+                : ownerDeclared ? <BookingForm
+                key={localPickup?.offerId ?? listing.id}
                 listingId={listing.id}
                 isLoggedIn={!!session?.user?.id}
                 pricePerDay={listing.pricePerDay}
@@ -435,6 +455,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
                 identityVerified={identityVerified}
                 ownerIdentityVerified={ownerIdentityVerified}
                 occupiedRanges={occupiedRanges}
+                localPickup={localPickup}
               /> : <p className="text-sm text-slate-700">{PRIVATE_LISTER_BOOKING_BLOCKED}</p>}
             </section>
           )}
