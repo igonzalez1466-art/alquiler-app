@@ -29,6 +29,7 @@ const nodeImports = {
 const componentPath = "app/bookings/[id]/_components/";
 const actionPath = "app/bookings/[id]/_actions/";
 const shippingMethod = load("app/lib/shippingMethod.ts");
+const deliveryPolicy = load("app/lib/deliveryPolicy.ts");
 
 function nodes(value) {
   if (Array.isArray(value)) return value.flatMap(nodes);
@@ -36,8 +37,8 @@ function nodes(value) {
 }
 
 for (const stage of [
-  { form: "ShippingForm", action: "updateShippingAction", status: "shippingStatus", tracking: "trackingNumber", error: /odbioru osobistego/ },
-  { form: "ReturnForm", action: "updateReturnAction", status: "returnStatus", tracking: "returnTrackingNumber", error: /zwrotu osobistego/ },
+  { form: "ShippingForm", action: "updateShippingAction", status: "shippingStatus", tracking: "trackingNumber", error: /zgodny z rezerwacją/ },
+  { form: "ReturnForm", action: "updateReturnAction", status: "returnStatus", tracking: "returnTrackingNumber", error: /zgodny z rezerwacją/ },
 ]) {
   test(stage.form + " displays only personal handover for a Szukam booking", () => {
     const Fields = load(componentPath + "ShippingMethodFields.tsx", {
@@ -77,6 +78,7 @@ for (const stage of [
       "@/app/lib/incidentPolicy": {},
       "@/app/lib/renterCancellationPolicy": {},
       "@/app/lib/shippingMethod": shippingMethod,
+      "@/app/lib/deliveryPolicy": deliveryPolicy,
       "@/app/lib/inpostTracking": {},
     })[stage.action];
     const form = new FormData();

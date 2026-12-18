@@ -3,14 +3,15 @@
 import { useState } from "react";
 import { isInpost } from "@/app/lib/inpostTracking";
 
-export default function ShippingMethodFields({ initialCarrier, initialTracking, trackingName, disabled, personalOnly }: {
+export default function ShippingMethodFields({ initialCarrier, initialTracking, trackingName, disabled, personalOnly, inpostOnly }: {
   personalOnly?: boolean;
+  inpostOnly?: boolean;
   initialCarrier: string | null;
   initialTracking: string | null;
   trackingName: string;
   disabled: boolean;
 }) {
-  const [method, setMethod] = useState(isInpost(initialCarrier) ? "INPOST" :
+  const [method, setMethod] = useState(inpostOnly || isInpost(initialCarrier) ? "INPOST" :
     initialCarrier === "Odbiór osobisty" ? "PERSONAL" : "");
   const [tracking, setTracking] = useState(isInpost(initialCarrier) ? (initialTracking ?? "").replace(/\s/g, "") : "");
 
@@ -20,14 +21,14 @@ export default function ShippingMethodFields({ initialCarrier, initialTracking, 
   </p>;
 
   return <div className="space-y-3">
-    <p className="text-sm text-gray-600">Wybierz sposób przekazania przedmiotu. Potwierdź dopiero po wysłaniu lub przekazaniu go osobiście.</p>
+    <p className="text-sm text-gray-600">{inpostOnly ? "Uzgodniona metoda: InPost. Potwierdź dopiero po nadaniu przesyłki." : "Wybierz sposób przekazania przedmiotu. Potwierdź dopiero po wysłaniu lub przekazaniu go osobiście."}</p>
     <label className="block text-sm text-gray-600">
       Sposób przekazania
-      <select name="deliveryMethod" value={method} onChange={(event) => setMethod(event.target.value)} required disabled={disabled} className="mt-1 border border-slate-300 rounded-xl px-3 py-2.5 w-full disabled:bg-gray-100">
+      {inpostOnly ? <><span className="block">InPost</span><input type="hidden" name="deliveryMethod" value="INPOST" /></> : <select name="deliveryMethod" value={method} onChange={(event) => setMethod(event.target.value)} required disabled={disabled} className="mt-1 border border-slate-300 rounded-xl px-3 py-2.5 w-full disabled:bg-gray-100">
         <option value="" disabled>Wybierz sposób przekazania</option>
         <option value="INPOST">InPost</option>
         <option value="PERSONAL">Odbiór osobisty</option>
-      </select>
+      </select>}
     </label>
     {method === "INPOST" && <div className="space-y-3">
       <div className="rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-950 space-y-3">

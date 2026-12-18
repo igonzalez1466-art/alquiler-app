@@ -1,4 +1,6 @@
 "use server";
+
+import { assertExceptionApproval, bookingDeliverySelection, type DeliveryMethod } from "@/app/lib/deliveryPolicy";
 import { verifiedPhone } from "@/app/lib/phoneVerification";
 import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
 
@@ -93,6 +95,8 @@ export async function createBookingAction(input: {
   listingId: string;
   startDate: string;
   endDate: string;
+  agreedDeliveryMethod?: DeliveryMethod;
+  deliveryExceptionRequested?: boolean;
 }) {
   const session = (await getServerSession(
     authConfig
@@ -179,13 +183,14 @@ export async function createBookingAction(input: {
     const current = await tx.listing.findUnique({
       where: { id: input.listingId },
       select: { userId: true, available: true, isDraft: true, moderationBlockedAt: true,
-        pricePerDay: true, minimumRentalDays: true, ...privateListerDeclarationSelect },
+        pricePerDay: true, minimumRentalDays: true, metodoEnvio: true, ...privateListerDeclarationSelect },
     });
     if (!current?.available || current.isDraft || current.moderationBlockedAt) throw new Error("Ten przedmiot nie jest obecnie dostępny do rezerwacji.");
     if (current.userId !== listing.userId || !hasPrivateListerDeclaration(current)) throw new Error(PRIVATE_LISTER_BOOKING_BLOCKED);
     if (current.pricePerDay !== listing.pricePerDay || current.minimumRentalDays !== listing.minimumRentalDays) {
       throw new Error("Warunki ogłoszenia się zmieniły. Sprawdź aktualną cenę i minimalny okres wynajmu.");
     }
+    const delivery = bookingDeliverySelection(current.metodoEnvio, input.agreedDeliveryMethod, input.deliveryExceptionRequested === true, false);
     await assertMarketplaceAccountsActive(tx, renterId, current.userId);
     const overlapping = await tx.booking.findFirst({
       where: {
@@ -213,6 +218,7 @@ export async function createBookingAction(input: {
         platformFeeCents,
         ownerPayoutCents,
         depositCents,
+        ...delivery,
       },
       include: {
         renter: true,
@@ -317,7 +323,8 @@ export async function createBookingAction(input: {
 ============================================ */
 
 export async function approveBookingAction(
-  bookingId: string
+  bookingId: string,
+  acceptedExceptionMethod?: DeliveryMethod
 ) {
   const session = (await getServerSession(
     authConfig
@@ -347,7 +354,7 @@ export async function approveBookingAction(
     throw new Error("Nie znaleziono rezerwacji.");
   }
 
-  if (booking.listing.userId !== userId) {
+  if (booking.ownerId !== userId || booking.listing.userId !== userId) {
     throw new Error("Brak uprawnień.");
   }
 
@@ -356,6 +363,7 @@ export async function approveBookingAction(
     throw new Error("Przed zaakceptowaniem rezerwacji zweryfikuj numer telefonu w sekcji „Moje konto”.");
   }
 
+  assertExceptionApproval(booking, acceptedExceptionMethod);
   if (booking.status !== "PENDING") {
     throw new Error("Ta rezerwacja została już przetworzona.");
   }
@@ -422,6 +430,7 @@ export async function approveBookingAction(
         status: "AWAITING_PAYMENT",
         paymentStatus: "PENDING",
         paymentDueAt,
+        ...(booking.deliveryExceptionRequested ? { deliveryExceptionAcceptedAt: new Date(approvedAt), deliveryExceptionAcceptedById: userId } : {}),
         cancelledAt: null,
         amountCents: rentAmountCents,
         pricePerDayCents,
@@ -486,6 +495,7 @@ export async function approveBookingAction(
             </p>
 
             <p><strong>Numer rezerwacji:</strong> ${ref}</p>
+            ${booking.agreedDeliveryMethod ? `<p><strong>Przekazanie i zwrot:</strong> ${booking.agreedDeliveryMethod === "PERSONAL" ? "Odbiór osobisty" : "InPost"}${booking.deliveryExceptionRequested ? " — zaakceptowany wyjątek" : ""}</p>` : ""}
 
             <p>
               <strong>Daty:</strong>
@@ -545,7 +555,7 @@ export async function approveBookingAction(
           ${emailSignature()}
         </div>
       `,
-    });
+    }).catch(() => console.error("[BOOKING] Approval notification failed", booking.id));
   }
 
   if (booking.listing.user?.email) {
@@ -569,6 +579,7 @@ export async function approveBookingAction(
             </p>
 
             <p><strong>Numer rezerwacji:</strong> ${ref}</p>
+            ${booking.agreedDeliveryMethod ? `<p><strong>Przekazanie i zwrot:</strong> ${booking.agreedDeliveryMethod === "PERSONAL" ? "Odbiór osobisty" : "InPost"}${booking.deliveryExceptionRequested ? " — zaakceptowany wyjątek" : ""}</p>` : ""}
 
             <p>
               <strong>Klient:</strong>
@@ -617,7 +628,7 @@ export async function approveBookingAction(
           ${emailSignature()}
         </div>
       `,
-    });
+    }).catch(() => console.error("[BOOKING] Approval notification failed", booking.id));
   }
 
   revalidatePath("/bookings");

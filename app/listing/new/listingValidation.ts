@@ -12,8 +12,9 @@ export const CONDITION_OPTIONS = [
 ] as const satisfies ReadonlyArray<{ value: Estado; label: string }>;
 
 export const DELIVERY_OPTIONS = [
-  { value: "RECOGIDA_LOCAL", label: "Odbiór osobisty" },
-  { value: "ENVIO_CORREOS", label: "Wysyłka" },
+  { value: "RECOGIDA_LOCAL", label: "Tylko odbiór osobisty" },
+  { value: "ENVIO_CORREOS", label: "Tylko InPost" },
+  { value: "BOTH", label: "Odbiór osobisty lub InPost" },
 ] as const satisfies ReadonlyArray<{ value: MetodoEnvio; label: string }>;
 
 export const COLORS = [
@@ -169,7 +170,7 @@ export function readListingFields(formData: FormData, fixed?: { title: string; m
     (option) => option.value === formData.get("metodoEnvio")
   )?.value;
   if (!estado) return { error: "Wybierz aktualny stan przedmiotu.", field: "estado" };
-  if (!metodoEnvio) return { error: "Wybierz preferowaną formę dostawy.", field: "metodoEnvio" };
+  if (!metodoEnvio) return { error: "Wybierz dozwolony sposób przekazania.", field: "metodoEnvio" };
   return { values: {
     title,
     description: description || null,

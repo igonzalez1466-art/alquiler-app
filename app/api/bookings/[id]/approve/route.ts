@@ -43,7 +43,9 @@ export async function PATCH(
   }
 
   try {
-    await approveBookingAction(id);
+    const body = await _request.json().catch(() => null);
+    const method = body?.acceptedExceptionMethod;
+    await approveBookingAction(id, method === "PERSONAL" || method === "INPOST" ? method : undefined);
   } catch {
     return new NextResponse(
       "Nie udało się zakończyć akceptacji. Odśwież rezerwację, aby sprawdzić jej stan.",

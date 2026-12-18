@@ -20,7 +20,7 @@ export function szukamRentCents(pricePerDay: number, minimumDays: number, start:
 
 export const szukamListingSelect = {
   userId: true, city: true, available: true, isDraft: true, moderationBlockedAt: true,
-  pricePerDay: true, minimumRentalDays: true,
+  pricePerDay: true, minimumRentalDays: true, metodoEnvio: true,
   ...privateListerDeclarationSelect,
 } as const;
 

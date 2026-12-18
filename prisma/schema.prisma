@@ -349,6 +349,10 @@ model StripeDisputeNotice {
 
 model Booking {
   szukamOfferId String? @unique
+  agreedDeliveryMethod BookingDeliveryMethod?
+  deliveryExceptionRequested Boolean @default(false)
+  deliveryExceptionAcceptedAt DateTime?
+  deliveryExceptionAcceptedById String?
   szukamOffer SzukamOffer? @relation(fields: [szukamOfferId], references: [id], onDelete: Restrict)
   stripeDisputes StripeDispute[]
   personalHandoverReminders PersonalHandoverReminder[]
@@ -587,6 +591,12 @@ enum MetodoEnvio {
   ENVIO_CORREOS
   MENSAJERIA
   OTRO
+  BOTH
+}
+
+enum BookingDeliveryMethod {
+  PERSONAL
+  INPOST
 }
 
 enum Gender {

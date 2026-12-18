@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/app/lib/auth";
 import { prisma } from "@/app/lib/prisma";
-import { readListingFields, readListingPhotos } from "../../new/listingValidation";
+import { DELIVERY_OPTIONS, readListingFields, readListingPhotos } from "../../new/listingValidation";
 import { uploadListingPhotos } from "../../new/uploadListingPhotos";
 
 export async function updatePublishedListing(listingId: string, formData: FormData) {
@@ -18,7 +18,10 @@ export async function updatePublishedListing(listingId: string, formData: FormDa
   });
   if (!listing) notFound();
 
-  const fields = readListingFields(formData, listing);
+  const requestedPolicy = formData.get("newDeliveryPolicy");
+  const policy = requestedPolicy === null ? listing.metodoEnvio : DELIVERY_OPTIONS.find(option => option.value === requestedPolicy)?.value;
+  if (!policy) return { error: "Wybierz dozwolony sposób przekazania.", field: "metodoEnvio" };
+  const fields = readListingFields(formData, {...listing, metodoEnvio: policy});
   if (fields.error !== undefined) return fields;
 
   const conflict = { error: "Zdjęcia zostały zmienione. Odśwież ogłoszenie i spróbuj ponownie.", field: "photos" };
@@ -52,7 +55,7 @@ export async function updatePublishedListing(listingId: string, formData: FormDa
     const lastOrder = Math.max(-1, ...current.images.filter(photo => kept.has(photo.id)).map(photo => photo.order));
     await tx.listing.update({
       where,
-      data: { description, pricePerDay, minimumRentalDays, marca, city, postalCode, country, lat, lng,
+      data: { metodoEnvio: fields.values.metodoEnvio, description, pricePerDay, minimumRentalDays, marca, city, postalCode, country, lat, lng,
         gender, sport, pregnancy, size, color, garmentType, accessoryType, otherGarmentType,
         otherAccessoryType, otherSport, materials, estado,
         images: {

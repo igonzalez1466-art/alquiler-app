@@ -1,5 +1,7 @@
 "use server";
 
+import { bookingDeliverySelection } from "@/app/lib/deliveryPolicy";
+
 import { isSzukamEnabled, isSzukamStagingEnabled } from "@/app/lib/szukamEnvironment";
 
 import { hasPrivateListerDeclaration, privateListerDeclarationSelect } from "@/app/lib/privateListerDeclaration";
@@ -299,6 +301,7 @@ export async function createBookingAction(
           szukamRentCents(current.pricePerDay, current.minimumRentalDays, offer.request.startDate, offer.request.endDate) !== offer.rentAmountCents ||
           rentAmountCents !== offer.rentAmountCents) redirect("/szukam?error=offer");
     }
+    const delivery = bookingDeliverySelection(current.metodoEnvio, formData.get("agreedDeliveryMethod"), formData.get("deliveryExceptionRequested") === "true", !!szukamOfferId);
     await assertMarketplaceAccountsActive(tx, renterId, current.userId);
     const overlap = await tx.booking.findFirst({
       where: {
@@ -331,6 +334,7 @@ export async function createBookingAction(
         platformFeeCents,
         ownerPayoutCents,
         depositCents,
+        ...delivery,
         ...(szukamOfferId ? {szukamOfferId} : {}),
       },
       select: {

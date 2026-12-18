@@ -10,9 +10,10 @@ import { useFormStatus } from "react-dom";
 import Link from "next/link";
 import { createBookingAction } from "../actions";
 import BookingCalendar from "./BookingCalendar";
+import { allowedDeliveryMethods, deliveryMethodLabel, type DeliveryMethod, type ListingDeliveryPolicy } from "@/app/lib/deliveryPolicy";
 import { PERSONAL_PICKUP, SZUKAM_CITY } from "@/app/lib/szukam";
 
-function BookingSubmitButton({ disabled }: { disabled: boolean }) {
+function BookingSubmitButton({ disabled, exception }: { disabled: boolean; exception?: boolean }) {
   const { pending } = useFormStatus();
   return (
     <button
@@ -22,13 +23,14 @@ function BookingSubmitButton({ disabled }: { disabled: boolean }) {
       aria-busy={pending}
     >
       {pending && <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
-      {pending ? "Wysyłanie prośby…" : "Zarezerwuj"}
+      {pending ? "Wysyłanie prośby…" : exception ? "Wyślij prośbę o wyjątek" : "Zarezerwuj"}
     </button>
   );
 }
 
 export default function BookingForm({
   listingId,
+  deliveryPolicy,
   isLoggedIn,
   pricePerDay,
   minimumRentalDays: listingMinimumRentalDays,
@@ -40,6 +42,7 @@ export default function BookingForm({
   localPickup,
 }: {
   listingId: string;
+  deliveryPolicy: ListingDeliveryPolicy;
   isLoggedIn: boolean;
   pricePerDay: number;
   minimumRentalDays: number;
@@ -60,6 +63,9 @@ export default function BookingForm({
 
   // ✅ NUEVO: aceptar condiciones
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const allowed = allowedDeliveryMethods(deliveryPolicy);
+  const [method, setMethod] = useState<DeliveryMethod>(allowed[0]);
+  const [exception, setException] = useState(false);
 
   const getDays = useCallback(() => {
     if (!startDate || !endDate) return 0;
@@ -140,6 +146,12 @@ export default function BookingForm({
   return (
     <form action={createBookingAction} className="space-y-4">
       <input type="hidden" name="listingId" value={listingId} />
+      {localPickup ? <input type="hidden" name="agreedDeliveryMethod" value="PERSONAL" /> : <fieldset className="space-y-2 rounded-xl border p-3">
+        <legend className="font-semibold">Przekazanie i zwrot</legend>
+        <select name="agreedDeliveryMethod" value={method} onChange={event => { setMethod(event.target.value as DeliveryMethod); }} className="w-full rounded border p-2">{(exception ? ["PERSONAL", "INPOST"] as DeliveryMethod[] : allowed).map(value => <option key={value} value={value}>{deliveryMethodLabel(value)}</option>)}</select>
+        {allowed.length === 1 && <label className="flex gap-2 text-sm"><input type="checkbox" checked={exception} onChange={event => { setException(event.target.checked); setMethod(event.target.checked ? (allowed[0] === "PERSONAL" ? "INPOST" : "PERSONAL") : allowed[0]); }} />Poproś o inną formę dostawy</label>}
+        {exception && !allowed.includes(method) && <><input type="hidden" name="deliveryExceptionRequested" value="true" /><p className="text-sm">Właściciel musi zaakceptować wyjątek dla tej rezerwacji.</p></>}
+      </fieldset>}
 
       <p className="text-sm text-gray-600">Minimalny okres wynajmu: <strong>{minimumRentalDays} {minimumRentalDays === 1 ? "dzień" : "dni"}</strong>. Liczymy dzień rozpoczęcia i zakończenia.</p>
       {localPickup ? <>
@@ -277,6 +289,7 @@ export default function BookingForm({
 
       {/* ===== SUBMIT ===== */}
       <BookingSubmitButton
+        exception={!localPickup && exception && !allowed.includes(method)}
         disabled={
           days < minimumRentalDays ||
           selectedRangeOccupied ||

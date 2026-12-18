@@ -210,7 +210,7 @@ export default async function BookingPage({
     where: { id },
     select: {
       id: true,
-      bookingNumber: true,
+      bookingNumber: true, agreedDeliveryMethod: true, deliveryExceptionRequested: true, deliveryExceptionAcceptedAt: true,
       listingId: true,
       renterId: true,
       ownerId: true,
@@ -522,10 +522,10 @@ export default async function BookingPage({
           : "bg-gray-100 text-gray-800 border-gray-200";
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="max-w-4xl min-w-0 mx-auto space-y-6">
       {/* HEADER */}
 
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold">
             Szczegóły rezerwacji
@@ -628,6 +628,7 @@ export default async function BookingPage({
         </section>
       )}
 
+      {booking.agreedDeliveryMethod && <section className="surface-card p-4 space-y-2"><h2 className="font-semibold">Sposób przekazania i zwrotu</h2><p>{booking.agreedDeliveryMethod === "PERSONAL" ? "Odbiór osobisty" : "InPost"}</p>{booking.deliveryExceptionRequested && <p>{booking.deliveryExceptionAcceptedAt ? "Wyjątek zaakceptowany przez właściciela" : "Prośba o wyjątek — oczekuje na akceptację właściciela"}</p>}</section>}
       {awaitingApproval && (
         <section
           id="approval-actions"
@@ -943,7 +944,8 @@ export default async function BookingPage({
                 {canOwnerEditShipping && !deliveryLocked && dispatchWindowOpen && (
                   <ShippingForm
                     bookingId={id}
-                    personalOnly={!!booking.szukamOffer}
+                    personalOnly={!!booking.szukamOffer || booking.agreedDeliveryMethod === "PERSONAL"}
+                    inpostOnly={!booking.szukamOffer && booking.agreedDeliveryMethod === "INPOST"}
                     initial={{
                       shippingStatus: booking.shippingStatus,
                       carrier: booking.carrier,
@@ -1068,7 +1070,8 @@ export default async function BookingPage({
                 {canRenterEditReturn && (
                   <ReturnForm
                     bookingId={id}
-                    personalOnly={!!booking.szukamOffer}
+                    personalOnly={!!booking.szukamOffer || booking.agreedDeliveryMethod === "PERSONAL"}
+                    inpostOnly={!booking.szukamOffer && booking.agreedDeliveryMethod === "INPOST"}
                     locked={returnLocked}
                     initial={{
                       returnStatus: booking.returnStatus,
@@ -1238,7 +1241,7 @@ export default async function BookingPage({
           </h2>
 
           <div className="flex gap-3">
-            <ApproveButton bookingId={id} phoneVerified={ownerPhone !== null} />
+            <ApproveButton bookingId={id} phoneVerified={ownerPhone !== null} exceptionMethod={booking.deliveryExceptionRequested ? booking.agreedDeliveryMethod ?? undefined : undefined} />
             <RejectButton bookingId={id} />
           </div>
         </section>

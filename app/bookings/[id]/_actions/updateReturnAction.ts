@@ -1,4 +1,5 @@
 "use server";
+import { assertAgreedCarrier } from "@/app/lib/deliveryPolicy";
 
 import { canReturnCancelledIncidentBooking, cancelledIncidentReturnWhere } from "@/app/lib/cancelledIncidentReturn";
 import { prisma } from "@/app/lib/prisma";
@@ -52,7 +53,7 @@ export async function updateReturnAction(formData: FormData) {
     select: {
       id: true,
       bookingNumber: true,
-      szukamOfferId: true,
+      szukamOfferId: true, agreedDeliveryMethod: true,
       status: true,
       paymentStatus: true,
       depositCents: true,
@@ -96,7 +97,7 @@ export async function updateReturnAction(formData: FormData) {
   });
 
   if (!booking) throw new Error("Rezerwacja nie istnieje");
-  if (booking.szukamOfferId && returnCarrier !== "Odbiór osobisty") throw new Error("Ta rezerwacja wymaga zwrotu osobistego.");
+  assertAgreedCarrier(booking.agreedDeliveryMethod, !!booking.szukamOfferId, returnCarrier);
 
   if (booking.renterId !== userId) {
     throw new Error("Brak uprawnień (tylko najemca)");

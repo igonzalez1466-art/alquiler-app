@@ -3,7 +3,7 @@ const root=path.resolve(__dirname,'..');
 const env={APP_URL:'https://stagingmojaszafa.eu',STRIPE_IDENTITY_MODE:'test',STRIPE_IDENTITY_ENABLED:'true',STRIPE_IDENTITY_SECRET_KEY:'sk_test_fake',STRIPE_SECRET_KEY:'sk_test_fake'};
 const verified=()=>({identityStatus:'verified',identityLivemode:false,identityVerifiedAt:new Date(),phoneVerifiedAt:new Date(),phone:"+48123456789",email:null});
 const users={owner:verified(),renter:verified()};let current='renter',created=0,uploads=0,intents=0,mail=0,listingData;
-const listings={item:{id:'item',title:'Test',userId:'owner',pricePerDay:10,minimumRentalDays:3,fianza:null,available:true,isDraft:false,images:[{},{},{}],createdAt:new Date(),_count:{images:3}}};
+const listings={item:{id:'item',title:'Test',userId:'owner',metodoEnvio:'RECOGIDA_LOCAL',pricePerDay:10,minimumRentalDays:3,fianza:null,available:true,isDraft:false,images:[{},{},{}],createdAt:new Date(),_count:{images:3}}};
 const booking={id:'booking',ownerId:'owner',renterId:'renter',listingId:'item',status:'AWAITING_PAYMENT',paymentStatus:'PENDING',paidAt:null,paymentDueAt:new Date(Date.now()+600000),rentAmountCents:3000,depositCents:0};
 const matchesState=(row,key,filter)=>filter===undefined || (filter===null ? !row[key] : filter.not===null ? !!row[key] : row[key]===filter);
 function matchesListing(row,where) {

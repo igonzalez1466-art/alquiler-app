@@ -276,17 +276,17 @@ export default function ListingForm({ action, initial, identityVerified }: {
               </select>
 <ListingFieldError name="estado" />
             </div>
-            {!initial && <div>
-              <label className={labelBase} htmlFor="metodoEnvio">Preferowana forma dostawy</label>
-              <select id="metodoEnvio" name="metodoEnvio" required defaultValue="" className={`${inputBase} mt-1`}>
+            <div>
+              <label className={labelBase} htmlFor="metodoEnvio">Dozwolone sposoby przekazania</label>
+              <select id="metodoEnvio" name={initial ? "newDeliveryPolicy" : "metodoEnvio"} required defaultValue={initial?.metodoEnvio === "MENSAJERIA" ? "ENVIO_CORREOS" : initial?.metodoEnvio === "OTRO" ? "BOTH" : initial?.metodoEnvio ?? ""} className={`${inputBase} mt-1`}>
                 <option value="" disabled>Wybierz formę dostawy</option>
                 {DELIVERY_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>{option.label}</option>
                 ))}
               </select>
 <ListingFieldError name="metodoEnvio" />
-              <p className="mt-2 text-xs text-gray-500">Szczegóły i koszty dostawy uzgodnij z najemcą przed akceptacją rezerwacji.</p>
-            </div>}
+              <p className="mt-2 text-xs text-gray-500">Wyjątek dla konkretnej rezerwacji wymaga Twojej akceptacji.</p>
+            </div>
           </div>
         </div>
 

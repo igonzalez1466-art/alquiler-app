@@ -5,7 +5,7 @@ import {
   createMarketplaceListing, LISTING_PHONE_REQUIRED, ListingPhoneRequiredError,
   listingPhoneVerificationUrl, MarketplaceSuspendedError,
 } from "@/app/lib/marketplaceModeration";
-import { Estado, Gender, MetodoEnvio, GarmentType } from "@prisma/client";
+import { Estado, Gender, GarmentType } from "@prisma/client";
 import { isSportCode, isAccessoryCode, validateOtherListingFields } from "@/app/lib/listingAttributes";
 import { z } from "zod";
 import { getServerSession } from "next-auth/next";
@@ -26,7 +26,7 @@ const listingSchema = z.object({
   city: z.string().optional(),
   estado: z.nativeEnum(Estado),
   fianza: z.coerce.number().int().min(0).optional(),
-  metodoEnvio: z.nativeEnum(MetodoEnvio),
+  metodoEnvio: z.enum(["RECOGIDA_LOCAL", "ENVIO_CORREOS", "BOTH"]),
   gender: z.nativeEnum(Gender).optional(),
   garmentType: z.nativeEnum(GarmentType).optional(),
   accessoryType: z.string().refine(isAccessoryCode, "Wybierz rodzaj akcesorium").optional(),

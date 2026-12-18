@@ -8,6 +8,7 @@ import { announceBookingAction } from "@/app/lib/bookingActionFeedback";
 
 type Props = {
   personalOnly?: boolean;
+  inpostOnly?: boolean;
   bookingId: string;
   locked: boolean; // true si zwrot zakończony (CONFIRMED / AUTO_CONFIRMED)
   initial: {
@@ -17,7 +18,7 @@ type Props = {
   };
 };
 
-export default function ReturnForm({ bookingId, locked, initial, personalOnly }: Props) {
+export default function ReturnForm({ bookingId, locked, initial, personalOnly, inpostOnly }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const submitting = useRef(false);
@@ -57,6 +58,7 @@ export default function ReturnForm({ bookingId, locked, initial, personalOnly }:
         initialTracking={initial.returnTrackingNumber}
         trackingName="returnTrackingNumber"
         personalOnly={personalOnly}
+        inpostOnly={inpostOnly}
         disabled={disabled}
       />
 

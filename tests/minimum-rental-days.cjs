@@ -29,7 +29,7 @@ const text=n=>Array.isArray(n)?n.map(text).join(' '):n&&typeof n==='object'?text
  tree=render();assert.equal(tree.find(n=>n.props?.name==='minimumRentalDays').props.value,'10');
  const Booking=load('app/listing/[id]/_components/BookingForm.tsx').default;
  for(const [minimum,end,blocked] of [[1,'2026-11-02',true],[3,'2026-11-03',false],[7,'2026-11-06',true],[7,'2026-11-07',false]]){
-  states=['2026-11-01',end,true];cursor=0;const ui=Booking({listingId:'x',isLoggedIn:true,pricePerDay:50,minimumRentalDays:minimum,fianza:0,phoneVerified:true,identityVerified:true,ownerIdentityVerified:true,occupiedRanges:[]});
+  states=['2026-11-01',end,true];cursor=0;const ui=Booking({listingId:'x',deliveryPolicy:'RECOGIDA_LOCAL',isLoggedIn:true,pricePerDay:50,minimumRentalDays:minimum,fianza:0,phoneVerified:true,identityVerified:true,ownerIdentityVerified:true,occupiedRanges:[]});
   assert.equal(nodes(ui).find(n=>n.type?.name==='BookingSubmitButton').props.disabled,blocked);if(blocked)assert(text(ui).includes('Minimalny okres wynajmu'));
  }
  const szukam=load('app/lib/szukam.ts');
@@ -45,7 +45,7 @@ const text=n=>Array.isArray(n)?n.map(text).join(' '):n&&typeof n==='object'?text
  assert.equal(inpostListing.metodoEnvio,'MENSAJERIA');
  assert(!szukam.isSzukamListing({...localListing,privateListerDeclaredAt:null}));
  states=[];cursor=0;
- const localForm=Booking({listingId:'x',isLoggedIn:true,pricePerDay:45,minimumRentalDays:3,fianza:0,phoneVerified:true,identityVerified:true,ownerIdentityVerified:true,occupiedRanges:[],localPickup:{offerId:'offer',district:'Krzyki',pickupFrom:'19:00',pickupTo:'20:00',startDate:'2099-12-18',endDate:'2099-12-20'}});
+ const localForm=Booking({listingId:'x',deliveryPolicy:'RECOGIDA_LOCAL',isLoggedIn:true,pricePerDay:45,minimumRentalDays:3,fianza:0,phoneVerified:true,identityVerified:true,ownerIdentityVerified:true,occupiedRanges:[],localPickup:{offerId:'offer',district:'Krzyki',pickupFrom:'19:00',pickupTo:'20:00',startDate:'2099-12-18',endDate:'2099-12-20'}});
  assert.equal(nodes(localForm).find(n=>n.props?.name==='szukamOfferId').props.value,'offer');
  assert(!nodes(localForm).some(n=>n.type==='BookingCalendar'));
  assert.match(text(localForm),/135\s+zł/);

@@ -9,6 +9,7 @@ import { updateShippingAction } from "../_actions/updateShippingAction";
 
 type Props = {
   personalOnly?: boolean;
+  inpostOnly?: boolean;
   bookingId: string;
   initial: {
     shippingStatus: string;
@@ -19,7 +20,7 @@ type Props = {
   };
 };
 
-export default function ShippingForm({ bookingId, initial, personalOnly }: Props) {
+export default function ShippingForm({ bookingId, initial, personalOnly, inpostOnly }: Props) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -65,6 +66,7 @@ export default function ShippingForm({ bookingId, initial, personalOnly }: Props
         initialTracking={initial.trackingNumber}
         trackingName="trackingNumber"
         personalOnly={personalOnly}
+        inpostOnly={inpostOnly}
         disabled={loading}
       />
 

@@ -72,10 +72,11 @@ const estadoLabels: Record<Estado, string> = {
 };
 
 const envioLabels: Record<MetodoEnvio, string> = {
-  RECOGIDA_LOCAL: "Odbiór osobisty",
-  ENVIO_CORREOS: "Wysyłka",
-  MENSAJERIA: "Wysyłka",
-  OTRO: "Inne",
+  RECOGIDA_LOCAL: "Tylko odbiór osobisty",
+  ENVIO_CORREOS: "Tylko InPost",
+  MENSAJERIA: "Tylko InPost",
+  OTRO: "Odbiór osobisty lub InPost",
+  BOTH: "Odbiór osobisty lub InPost",
 };
 
 const colorMap: Record<string, string> = {
@@ -274,7 +275,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
 
                 <div className="flex flex-wrap gap-2">
                   {listing.estado && pill(`Stan: ${estadoLabels[listing.estado]}`)}
-                  {!localPickup && listing.metodoEnvio && pill(`Preferowana dostawa: ${envioLabels[listing.metodoEnvio]}`)}
+                  {!localPickup && listing.metodoEnvio && pill(`Dozwolone przekazanie: ${envioLabels[listing.metodoEnvio]}`)}
                   {pill(
                     listing.isDraft ? "Szkic — prywatny" : listing.available ? "Aktywne" : "Nieaktywne",
                     listing.available
@@ -448,6 +449,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
                 : ownerDeclared ? <BookingForm
                 key={localPickup?.offerId ?? listing.id}
                 listingId={listing.id}
+                deliveryPolicy={listing.metodoEnvio}
                 isLoggedIn={!!session?.user?.id}
                 pricePerDay={listing.pricePerDay}
                 minimumRentalDays={effectiveMinimumRentalDays(listing.minimumRentalDays)}
