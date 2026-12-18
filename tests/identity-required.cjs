@@ -12,7 +12,8 @@ function matchesListing(row,where) {
 }
 const prisma={
  user:{findUnique:async({where})=>users[where.id]??null,findFirst:async()=>null,
-  updateMany:async({where,data})=>{const row=users[where.id];if(row?.role===where.role && matchesState(row,'marketplaceSuspendedAt',where.marketplaceSuspendedAt))Object.assign(row,data);}},
+  updateMany:async({where,data})=>{const row=users[where.id];if(row?.role===where.role && matchesState(row,'marketplaceSuspendedAt',where.marketplaceSuspendedAt))Object.assign(row,data);},
+  updateManyAndReturn:async({where,data})=>{const row=users[where.id];if(row?.role===where.role && matchesState(row,'marketplaceSuspendedAt',where.marketplaceSuspendedAt)){Object.assign(row,data);return [{email:row.email}];}return [];}},
  listing:{findUnique:async({where})=>matchesListing(listings[where.id],where)?{...listings[where.id],user:users.owner}:null,create:async({data})=>{created++;listingData=data;return {id:'new',title:data.title};},update:async({where,data})=>Object.assign(listings[where.id],data),
   updateMany:async({where,data})=>{if(matchesListing(listings[where.id],where))Object.assign(listings[where.id],data);},
   findMany:async({where})=>Object.values(listings).filter(l=>matchesListing(l,where)&&(where.userId===undefined||l.userId===where.userId)&&(where.isDraft===undefined||l.isDraft===where.isDraft)&&(where.available===undefined||l.available===where.available))},
@@ -49,7 +50,7 @@ function load(file){if(cache[file])return cache[file];const exports={};const cod
   if(id==='./_components/BookingForm'||id==='./PublishForm')return Object.assign(()=>{}, {PublishButton:()=>{}});
   if(id.startsWith('.')||id.startsWith('@/app/components/')||id==='next/link'||id==='next/image')return Object.assign(()=>{}, {ListingFieldError:()=>{},toggleListingAvailable:()=>{}});
   return require(id);
- };vm.runInNewContext(code,{exports,require:req,process:{env},console,Date,URL,Response,Request,File,FormData,Set,Number,Promise});return cache[file]=exports;
+ };vm.runInNewContext(code,{exports,require:req,process:{env},console,Date,URL,URLSearchParams,Response,Request,File,FormData,Set,Number,Promise});return cache[file]=exports;
 }
 function findAction(node){if(!node||typeof node!=='object')return null;if(typeof node.props?.action==='function')return node.props.action;for(const n of [node.props?.children].flat(Infinity)){const result=findAction(n);if(result)return result;}return null;}
 function findProps(node,key){if(!node||typeof node!=='object')return null;if(node.props&&key in node.props)return node.props[key];for(const n of [node.props?.children].flat(Infinity)){const found=findProps(n,key);if(found)return found;}return null;}
@@ -273,7 +274,7 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  current='owner';
  await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=active');
  const suspendForm=new FormData();
- suspendForm.set('userId','renter');suspendForm.set('operation','suspend');suspendForm.set('reason','QA reason');
+ suspendForm.set('userId','renter');suspendForm.set('operation','suspend');suspendForm.set('reason','QA reason');suspendForm.set('userReason','QA public reason');
  users.renter.role='USER';
  await redirected(()=>moderateMarketplaceAccount(suspendForm),'/');
  current='admin';
