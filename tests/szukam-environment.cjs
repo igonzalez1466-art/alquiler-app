@@ -42,3 +42,14 @@ test("ordinary Preview and Production are denied", () => {
   assert.equal(enabled({ ...preview, SZUKAM_ISOLATED_PREVIEW: undefined }), false);
   assert.equal(enabled({ ...preview, VERCEL_ENV: "production" }), false);
 });
+
+test("general STAGING requires explicit opt-in, exact identity and both pinned connections", () => {
+  const staging = {...preview, SZUKAM_ISOLATED_PREVIEW: undefined,
+    SZUKAM_STAGING_ENABLED: "true", VERCEL_GIT_COMMIT_REF: "staging", APP_URL: "https://stagingmojaszafa.eu"};
+  assert.equal(enabled(staging), true);
+  assert.equal(enabled({...staging, VERCEL_GIT_COMMIT_REF: "main"}), false);
+  assert.equal(enabled({...staging, APP_URL: "https://mojaszafa.com"}), false);
+  assert.equal(enabled({...staging, SZUKAM_STAGING_ENABLED: undefined}), false);
+  assert.equal(enabled({...staging, DIRECT_URL: db}), false);
+  assert.equal(enabled({...staging, VERCEL_ENV: "production"}), false);
+});

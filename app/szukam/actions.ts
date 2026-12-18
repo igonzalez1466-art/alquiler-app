@@ -12,6 +12,7 @@ import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
 import { prisma } from "@/app/lib/prisma";
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
 import { isSzukamListing, SZUKAM_DISTRICTS, szukamDate, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
+import { sendSzukamOfferNotice } from "@/app/lib/szukamOfferEmail";
 
 async function participant() {
   if (!isSzukamEnabled()) notFound();
@@ -49,27 +50,38 @@ export async function submitSzukamOffer(form: FormData) {
   const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
   if (!time.test(pickupFrom) || !time.test(pickupTo) || pickupTo <= pickupFrom) redirect("/szukam?error=offer");
 
-  await prisma.$transaction(async tx => {
+  const notice = await prisma.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${listingId} FOR UPDATE`;
-    const listing = await tx.listing.findUnique({where: {id: listingId}, select: szukamListingSelect});
-    const request = await tx.szukamRequest.findUnique({where: {id: requestId}});
+    const listing = await tx.listing.findUnique({where: {id: listingId}, select: {title: true, ...szukamListingSelect}});
+    const request = await tx.szukamRequest.findUnique({where: {id: requestId}, include: {renter: {select: {email: true}}}});
     if (!listing || listing.userId !== ownerId || !isSzukamListing(listing) ||
         !request || request.renterId === ownerId ||
         request.startDate.toISOString().slice(0, 10) < warsawCalendarDate(new Date())) {
       redirect("/szukam?error=offer");
     }
     await assertMarketplaceAccountsActive(tx, ownerId, request.renterId);
+    const previous = await tx.szukamOffer.findUnique({
+      where: {requestId_listingId: {requestId, listingId}}, select: {id: true},
+    });
+    if (previous) return null;
     const rentAmountCents = szukamRentCents(listing.pricePerDay, listing.minimumRentalDays, request.startDate, request.endDate);
     if (rentAmountCents === null || await tx.booking.findFirst({
       where: {listingId, ...blockingBookingDates(), ...shippingOverlapWhere(request.startDate, request.endDate)},
       select: {id: true},
     })) redirect("/szukam?error=offer");
 
-    await tx.szukamOffer.upsert({
-      where: {requestId_listingId: {requestId, listingId}},
-      create: {requestId, listingId, pickupFrom, pickupTo, rentAmountCents},
-      update: {},
+    const offer = await tx.szukamOffer.create({
+      data: {requestId, listingId, pickupFrom, pickupTo, rentAmountCents}, select: {id: true},
     });
+    return request.renter.email ? {
+      to: request.renter.email, listingId, offerId: offer.id, title: listing.title,
+      startDate: request.startDate, endDate: request.endDate, rentAmountCents,
+      district: request.district, pickupFrom, pickupTo,
+    } : null;
   });
+  if (notice) {
+    try { await sendSzukamOfferNotice(notice); }
+    catch { console.error("[SZUKAM] Offer email failed"); }
+  }
   redirect("/szukam");
 }

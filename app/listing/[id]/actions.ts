@@ -1,6 +1,6 @@
 "use server";
 
-import { isSzukamEnabled } from "@/app/lib/szukamEnvironment";
+import { isSzukamEnabled, isSzukamStagingEnabled } from "@/app/lib/szukamEnvironment";
 
 import { hasPrivateListerDeclaration, privateListerDeclarationSelect } from "@/app/lib/privateListerDeclaration";
 import { assertMarketplaceAccountsActive } from "@/app/lib/marketplaceModeration";
@@ -355,7 +355,7 @@ export async function createBookingAction(
     return newBooking;
   });
 
-  if (szukamOfferId) redirect(`/bookings/${booking.id}`);
+  if (szukamOfferId && !isSzukamStagingEnabled()) redirect(`/bookings/${booking.id}`);
 
   const renter = await prisma.user.findUnique({
     where: {
