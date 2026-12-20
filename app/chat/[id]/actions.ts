@@ -1,6 +1,7 @@
 "use server";
 
 import { chatBookingSelect, isChatClosed } from "@/app/lib/chatAccess";
+import { chatSafetyMessage, detectChatSafetyReason, restrictChatBeforePayment } from "@/app/lib/chatSafety";
 import { prisma } from "@/app/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { getServerSession } from "next-auth/next";
@@ -137,7 +138,7 @@ function buildEmailHtml(params: {
 export async function sendMessageAction(
   conversationId: string,
   formData: FormData
-): Promise<void> {
+): Promise<{ ok: true } | { ok: false; message: string }> {
   const session = await getServerSession(authConfig);
   const userId = getUserIdFromSession(session);
   if (!userId) throw new Error("Brak autoryzacji");
@@ -147,10 +148,10 @@ export async function sendMessageAction(
 
   let text = formData.get("text")?.toString() ?? "";
   text = text.trim().replace(/\r\n/g, "\n");
-  if (!text) return;
+  if (!text) return { ok: true };
   if (text.length > MAX_LEN) text = text.slice(0, MAX_LEN);
 
-  const { createdMsg, recipient } = await prisma.$transaction(async tx => {
+  const result = await prisma.$transaction(async tx => {
     const context = await tx.conversation.findUnique({ where: { id: conversationId }, select: { bookingId: true, listingId: true } });
     if (!context) throw new Error("Nie znaleziono rozmowy");
     // Serialize sending against cancellation, completion and listing availability changes.
@@ -173,13 +174,21 @@ export async function sendMessageAction(
     if (!isBuyer && userId !== chat.sellerId) throw new Error("Brak uprawnień");
     if (isChatClosed(chat)) throw new Error("Ten czat jest zamknięty. Nie możesz wysyłać wiadomości.");
 
+    if (restrictChatBeforePayment(chat.booking)) {
+      const reason = detectChatSafetyReason(text);
+      if (reason) return { ok: false as const, message: chatSafetyMessage(reason) };
+    }
+
     const createdMsg = await tx.message.create({
       data: { conversationId, senderId: userId, text },
       select: { id: true, createdAt: true, senderId: true, text: true },
     });
     await tx.conversation.update({ where: { id: conversationId }, data: isBuyer ? { buyerLastReadAt: new Date() } : { sellerLastReadAt: new Date() } });
-    return { createdMsg, recipient: isBuyer ? chat.seller : chat.buyer };
+    return { ok: true as const, createdMsg, recipient: isBuyer ? chat.seller : chat.buyer };
   });
+
+  if (!result.ok) return result;
+  const { createdMsg, recipient } = result;
 
   console.log("[sendMessageAction] recipient", {
     recipientId: recipient?.id,
@@ -249,6 +258,7 @@ export async function sendMessageAction(
 
   revalidatePath(`/chat/${conversationId}`);
   revalidatePath(`/chat`);
+  return { ok: true };
 }
 
 // =========================

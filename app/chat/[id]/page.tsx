@@ -6,6 +6,7 @@ import { getServerSession } from "next-auth/next";
 import { authConfig } from "@/auth.config";
 import ChatReadReceipt from "./ChatReadReceipt";
 import SendMessageForm from "./SendMessageForm";
+import { restrictChatBeforePayment } from "@/app/lib/chatSafety";
 import { formatRentalDateRange } from "@/app/lib/rentalCalendarDate";
 import { formatChatDateTime } from "@/app/lib/chatDateTime";
 
@@ -117,8 +118,7 @@ export default async function ChatDetailPage({ params }: PageProps) {
         })}
       </div>
 
-      <SendMessageForm conversationId={id} isClosed={isClosed} />
+      <SendMessageForm conversationId={id} isClosed={isClosed} restrictBeforePayment={restrictChatBeforePayment(convo.booking)} />
     </div>
   );
 }
-
