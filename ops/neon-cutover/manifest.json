@@ -1,11 +1,11 @@
 {
   "baselineRevision": "300145ffe70d7d69562dd109274097c7a8cdf0f7",
   "rehearsalRevision": "b6d4ee8",
-  "candidateRevision": "658d8d623f841949d5dad1b25ffa2d5997f99577",
+  "candidateRevision": "fa7bcf5b897dd571e473562ae5fe98e40ab62290",
   "prismaFiles": [
     {
       "source": "prisma/schema.prisma",
-      "sha256": "3feaef7affd4cdbfb2cfa3722537e065d6999b9d320e852357530b023269aa76"
+      "sha256": "e615c20b81b78df791d842469af1f5a0b42e93ec92adc4ab1098f74e72301dc2"
     },
     {
       "source": "prisma/migrations/migration_lock.toml",
@@ -380,6 +380,41 @@
         "source": "prisma/migrations/20261208160000_marketplace_moderation/migration.sql",
         "sha256": "14d378558aaf565f7b8426a197a9e35576682991f7e1bd84ed4088dfcc222f0e",
         "lfSha256": "14d378558aaf565f7b8426a197a9e35576682991f7e1bd84ed4088dfcc222f0e",
+        "eol": "lf"
+      },
+      {
+        "name": "20261210190000_listing_terms_acceptance",
+        "source": "prisma/migrations/20261210190000_listing_terms_acceptance/migration.sql",
+        "sha256": "bb237bde1f950e57801caea87f38ba7368861062aee130a50291738d626b01b9",
+        "lfSha256": "bb237bde1f950e57801caea87f38ba7368861062aee130a50291738d626b01b9",
+        "eol": "lf"
+      },
+      {
+        "name": "20261214222000_marketplace_reports",
+        "source": "prisma/migrations/20261214222000_marketplace_reports/migration.sql",
+        "sha256": "3efff089e1e64cd64f4e6380bb88c74d56987e96d71f03ae54332a335694b55e",
+        "lfSha256": "3efff089e1e64cd64f4e6380bb88c74d56987e96d71f03ae54332a335694b55e",
+        "eol": "lf"
+      },
+      {
+        "name": "20261215100000_marketplace_suspension_notice",
+        "source": "prisma/migrations/20261215100000_marketplace_suspension_notice/migration.sql",
+        "sha256": "09833d8ff7b10808947a2615c5a5a3eb157775ffed8dd4d0ef8f0b48b6d6017b",
+        "lfSha256": "09833d8ff7b10808947a2615c5a5a3eb157775ffed8dd4d0ef8f0b48b6d6017b",
+        "eol": "lf"
+      },
+      {
+        "name": "20261217120000_szukam_local_rentals",
+        "source": "prisma/migrations/20261217120000_szukam_local_rentals/migration.sql",
+        "sha256": "665396e126f0875affb7152f9dd4de01e60d9c5bcc3adce5c03b0e191ef8b34a",
+        "lfSha256": "665396e126f0875affb7152f9dd4de01e60d9c5bcc3adce5c03b0e191ef8b34a",
+        "eol": "lf"
+      },
+      {
+        "name": "20261218190000_booking_delivery_agreement",
+        "source": "prisma/migrations/20261218190000_booking_delivery_agreement/migration.sql",
+        "sha256": "be4c9a507c64aca680aed6c73daa6e35c2209c30dadc648de44911bc94fa64e6",
+        "lfSha256": "be4c9a507c64aca680aed6c73daa6e35c2209c30dadc648de44911bc94fa64e6",
         "eol": "lf"
       }
     ]

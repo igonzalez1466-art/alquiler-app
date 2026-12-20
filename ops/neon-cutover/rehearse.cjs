@@ -26,9 +26,12 @@ function exactBytes(entry, bytes) {
 }
 
 function verifyPackage() {
-  assert.deepEqual(manifest.batches.map(batch => batch.length), [8, 42]);
-  assert.deepEqual(manifest.batches[1].slice(-2).map(entry => entry.name),
-    ["20261208140000_private_lister_declaration", "20261208160000_marketplace_moderation"]);
+  assert.deepEqual(manifest.batches.map(batch => batch.length), [8, 47]);
+  assert.deepEqual(manifest.batches[1].slice(-7).map(entry => entry.name),
+    ["20261208140000_private_lister_declaration", "20261208160000_marketplace_moderation",
+      "20261210190000_listing_terms_acceptance", "20261214222000_marketplace_reports",
+      "20261215100000_marketplace_suspension_notice", "20261217120000_szukam_local_rentals",
+      "20261218190000_booking_delivery_agreement"]);
   const entries = [...manifest.baseline, ...manifest.batches.flat()];
   const names = entries.map(entry => entry.name);
   assert.deepEqual(names, [...new Set(names)].sort());
@@ -133,15 +136,31 @@ async function rehearse(files, pgBin) {
       assert.equal(current.moderationBlockedAt, null);
       assert.equal(current.moderationBlockedById, null);
       assert.equal(current.moderationBlockReason, null);
+      assert.equal(current.listingTermsAcceptedById, null);
+      assert.equal(current.listingTermsAcceptedAt, null);
+      assert.equal(current.listingTermsAcceptedVersion, null);
     }
   }
   function checkAccountModeration(phase) {
     const accounts = JSON.parse(query(phase, `SELECT json_agg(json_build_array(
-      id, "marketplaceSuspendedAt", "marketplaceSuspendedById", "marketplaceSuspensionReason"
+      id, "marketplaceSuspendedAt", "marketplaceSuspendedById", "marketplaceSuspensionReason", "marketplaceSuspensionUserReason"
     ) ORDER BY id) FROM "User"`));
-    assert.deepEqual(accounts, [["owner", null, null, null], ["renter", null, null, null]]);
+    assert.deepEqual(accounts, [["owner", null, null, null, null], ["renter", null, null, null, null]]);
   }
 
+  function checkNewBookingFields(phase) {
+    const bookings = JSON.parse(query(phase, `SELECT json_agg(json_build_array(id,
+      "szukamOfferId", "agreedDeliveryMethod", "deliveryExceptionRequested",
+      "deliveryExceptionAcceptedAt", "deliveryExceptionAcceptedById") ORDER BY id) FROM "Booking"`));
+    assert.deepEqual(bookings, [["booking-a", null, null, false, null, null], ["booking-b", null, null, false, null, null]]);
+  }
+
+  function checkNewTables(phase) {
+    const counts = JSON.parse(query(phase, `SELECT json_build_array(
+      (SELECT count(*) FROM "MarketplaceReport"), (SELECT count(*) FROM "SzukamRequest"),
+      (SELECT count(*) FROM "SzukamOffer"))`));
+    assert.deepEqual(counts, [0, 0, 0]);
+  }
   console.log("Evidence directory:", temp);
   try {
     pg("init", "initdb", ["-D", pgData, "-U", "rehearsal", "--auth=trust", "--locale=C", "--encoding=UTF8", "--no-sync"]);
@@ -172,6 +191,8 @@ async function rehearse(files, pgBin) {
     journal(all, "full-journal");
     checkListings(listingsBefore, "listings-after-batch-2");
     checkAccountModeration("account-moderation-after-batch-2");
+    checkNewBookingFields("new-booking-fields-after-batch-2");
+    checkNewTables("new-tables-after-batch-2");
     assert.deepEqual(JSON.parse(query("fixtures-after-batch-2", snapshot)), JSON.parse(before));
     assert.deepEqual(JSON.parse(query("bookings-after-batch-2", bookings)), expectedBookings);
     const emails = query("email-conversion", `SELECT json_agg(json_build_array(id, "emailVerified" IS NOT NULL) ORDER BY id) FROM "User"`);
@@ -183,7 +204,9 @@ async function rehearse(files, pgBin) {
     journal(all, "second-pass-journal");
     checkListings(listingsBefore, "listings-after-second-pass");
     checkAccountModeration("account-moderation-after-second-pass");
-    console.log("PASS: 8 + 42 applied, all journal SHA-256 verified, existing listings undeclared and unblocked, existing accounts unsuspended, empty schema diff, zero pending.");
+    checkNewBookingFields("new-booking-fields-after-second-pass");
+    checkNewTables("new-tables-after-second-pass");
+    console.log("PASS: 8 + 47 applied, all journal SHA-256 verified, existing listings undeclared and unblocked, existing accounts unsuspended, no retroactive terms or delivery agreements, empty schema diff, zero pending.");
   } finally {
     if (fs.existsSync(path.join(pgData, "postmaster.pid"))) {
       pg("stop", "pg_ctl", ["stop", "-D", pgData, "-m", "fast", "-w"]);
@@ -194,7 +217,7 @@ async function rehearse(files, pgBin) {
 (async () => {
   const files = verifyPackage();
   if (process.argv[2] === "--verify") {
-    console.log("PASS: baseline + 50 exact SHA-256, with LF and CRLF checkouts simulated.");
+    console.log("PASS: baseline + 55 exact SHA-256, with LF and CRLF checkouts simulated.");
     return;
   }
   assert.ok(path.isAbsolute(process.argv[2] ?? ""), "Pass the absolute path to the local PostgreSQL bin directory, or --verify.");
