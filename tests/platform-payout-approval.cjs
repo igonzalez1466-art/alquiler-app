@@ -58,7 +58,7 @@ test("PAYOUT approval conciliates costs and prior paid or returned payouts witho
   assert.equal(policy.ledgerFees({ ...provider, movements: ledger.slice(1) }), null);
 });
 
-test("PAYOUT shares the reconciled treasury and 28 PLN ceiling after a paid payout and a returned payout", async () => {
+test("PAYOUT shares the 28 PLN ceiling after verified payouts and blocks a linked pending refund", async () => {
   const treasuryModule = load("app/lib/stripeTreasury.ts", {
     "@/app/lib/stripeDisputeStatus": load("app/lib/stripeDisputeStatus.ts"),
     "@/app/lib/renterCancellationPolicy": { readRenterCancellation: () => null },
@@ -94,13 +94,40 @@ test("PAYOUT shares the reconciled treasury and 28 PLN ceiling after a paid payo
   const balance = { livemode: false, available: [{ currency: "pln", amount: 4300 }], pending: [] };
   const stripe = { payouts: { list: () => ({ autoPagingToArray: async () => payouts }) },
     balance: { retrieve: () => { throw Error("The shared balance read must be reused"); } } };
-  const review = await platformCommissionReview({ booking: { findMany: async () => [booking] } }, stripe, Promise.resolve(balance));
+  const bookings = [booking];
+  const db = { booking: { findMany: async () => bookings } };
+  const review = await platformCommissionReview(db, stripe, Promise.resolve(balance));
   assert.deepEqual(review.issues, []);
   assert.equal(review.treasury.details.reserve, 0);
   assert.equal(review.treasury.details.earnedFees, 6000);
   assert.equal(review.evidence.fees, 700);
   assert.equal(review.evidence.withdrawn, 1000);
   assert.equal(review.maximum, 2800);
+
+  bookings.push({
+    ...booking, id: "booking_refunded", paymentRef: "pi_refunded", paymentStatus: "REFUNDED",
+    rentAmountCents: 9000, rentRefundedCents: 9000, ownerTransferId: null, ownerTransferCents: 0,
+    rentSettlement: { fee: 0, refund: 9000, payout: 0 },
+    settlementOperations: [{ kind: "refund", status: "SUCCEEDED", amount: 9000, stripeId: "re_rent" }],
+  });
+  provider.charges.push({
+    ...provider.charges[0], id: "ch_refunded", payment_intent: "pi_refunded",
+    amount_captured: 9000, amount_refunded: 9000,
+  });
+  provider.refunds.push({ id: "re_rent", charge: "ch_refunded", status: "succeeded", amount: 9000, currency: "pln" });
+  provider.movements.push(
+    movement("txn_refunded_charge", "charge", "ch_refunded", 9000, 393, "pending"),
+    movement("txn_refund", "refund", "re_rent", -9000, 0, "pending"),
+  );
+  const pendingBalance = { ...balance, pending: [{ currency: "pln", amount: -393 }] };
+  const blocked = await platformCommissionReview(db, stripe, Promise.resolve(pendingBalance));
+  assert.equal(blocked.treasury.pending, -393);
+  assert.equal(blocked.treasury.details.pendingRefunds, 0);
+  assert.equal(blocked.treasury.surplus, null);
+  assert.equal(blocked.excess, null);
+  assert.equal(blocked.maximum, null);
+  assert.equal(blocked.evidence.withdrawn, 1000);
+  assert.deepEqual(blocked.issues, ["W Stripe są nieuzgodnione ruchy środków."]);
 });
 
 test("PAYOUT applies signed reconciled adjustments once and blocks unclassified or mismatched movements", () => {
