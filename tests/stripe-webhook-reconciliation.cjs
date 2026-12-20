@@ -23,17 +23,18 @@ function harness(overrides = {}) {
     STRIPE_SECRET_KEY: "sk_test_mock", STRIPE_WEBHOOK_SECRET: secret, ...overrides,
   };
   const state = {
-    writes: [], reads: 0, transactions: 0, platform: "acct_platform",
+    writes: [], bookingWrites: [], reads: 0, transactions: 0, platform: "acct_platform",
     current: { ...refund }, charge: { id: refund.charge, currency: "pln", payment_intent: refund.payment_intent, livemode: false },
     entry: { id: "operation", status: "IN_FLIGHT", lastErrorCode: null, stripeId: refund.id, amount: refund.amount,
       params: { metadata, payment_intent: refund.payment_intent, amount: refund.amount },
-      booking: { paymentRef: refund.payment_intent, depositCents: 0 } },
+      booking: { paymentRef: refund.payment_intent, depositCents: 0, paymentStatus: "PAID", rentRefundedCents: 0, refundedAt: null, settlementCompletedAt: null, settlementLegacyReview: false, renterCancellation: null } },
   };
   const prisma = {
     async $transaction(callback) {
       state.transactions++;
       return callback({
         $queryRaw: async strings => assert.match(strings.join(""), /FOR UPDATE/),
+        booking: { update: async ({ data }) => { state.bookingWrites.push(data); Object.assign(state.entry.booking, data); } },
         settlementOperation: {
           findUnique: async () => state.entry,
           update: async ({ data }) => { state.writes.push(data); Object.assign(state.entry, data); },
@@ -146,4 +147,20 @@ test("LIVE payment events require explicit enablement, production identity, appr
   state.charge.livemode = true;
   assert.equal((await send(delivery)).status, 200);
   assert.equal(state.entry.status, "PENDING");
+});
+
+test("A late failed refund repairs an already reconciled journal and booking only once", async () => {
+  const { send, state } = harness();
+  state.entry.status = "FAILED";
+  state.entry.lastErrorCode = "expired_or_canceled_card";
+  Object.assign(state.entry.booking, { paymentStatus: "REFUNDED", rentRefundedCents: 9000, refundedAt: new Date(), settlementCompletedAt: new Date(), renterCancellation: { refundId: refund.id, amountCents: 9000, paymentIntent: refund.payment_intent, status: "SUCCEEDED" } });
+  state.current = {...refund, status: "failed", failure_reason: "expired_or_canceled_card"};
+  for (let i=0;i<2;i++) assert.equal((await send({ event: { type: "refund.failed" } })).status, 200);
+  assert.equal(state.writes.length, 0);
+  assert.equal(state.bookingWrites.length, 1);
+  assert.equal(state.entry.booking.paymentStatus, "PAID");
+  assert.equal(state.entry.booking.rentRefundedCents, 0);
+  assert.equal(state.entry.booking.settlementCompletedAt, null);
+  assert.equal(state.entry.booking.settlementLegacyReview, true);
+  assert.equal(state.entry.booking.renterCancellation.status, "FAILED");
 });
