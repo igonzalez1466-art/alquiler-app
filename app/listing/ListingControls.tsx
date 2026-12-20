@@ -3,8 +3,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { sportLabel, accessoryLabel } from "@/app/lib/listingAttributes";
 
-const labels: Record<string, string> = {q:"Szukaj",city:"Miasto",marca:"Marka",gender:"Dla kogo",garmentType:"Artykuł",accessoryType:"Akcesoria",size:"Rozmiar",color:"Kolor",materials:"Materiał",sport:"Sport",pregnancy:"Odzież ciążowa",min:"Cena od",max:"Cena do"};
-const values: Record<string, string> = {WOMAN:"Kobieta",MAN:"Mężczyzna",UNISEX:"Uniseks",KIDS:"Dziecięce",ABRIGO:"Płaszcz",CHAQUETA:"Kurtka",MARYNARKA:"Marynarka",CAMISA:"Koszula",BLUSA:"Bluzka",VESTIDO:"Sukienka",PANTALON:"Spodnie",FALDA:"Spódnica",TRAJE:"Garnitur",SUDADERA:"Bluza",JERSEY:"Sweter",MONO:"Kombinezon",ACCESORIO:"Akcesoria",ZAPATO:"Buty",OTRO:"Inne",ANY:"Wszystkie sporty"};
+const labels: Record<string, string> = {marketplaceCategory:"Kategoria",itemType:"Rodzaj przedmiotu",model:"Model",specifications:"Parametry techniczne",dimensions:"Wymiary",q:"Szukaj",city:"Miasto",marca:"Marka",gender:"Dla kogo",garmentType:"Artykuł",accessoryType:"Akcesoria",size:"Rozmiar",color:"Kolor",materials:"Materiał",sport:"Sport",pregnancy:"Odzież ciążowa",min:"Cena od",max:"Cena do"};
+const values: Record<string, string> = {FASHION:"Moda i dodatki",HOME:"Dom i ogród",SPORT:"Sport i rekreacja",WOMAN:"Kobieta",MAN:"Mężczyzna",UNISEX:"Uniseks",KIDS:"Dziecięce",ABRIGO:"Płaszcz",CHAQUETA:"Kurtka",MARYNARKA:"Marynarka",CAMISA:"Koszula",BLUSA:"Bluzka",VESTIDO:"Sukienka",PANTALON:"Spodnie",FALDA:"Spódnica",TRAJE:"Garnitur",SUDADERA:"Bluza",JERSEY:"Sweter",MONO:"Kombinezon",ACCESORIO:"Akcesoria",ZAPATO:"Buty",OTRO:"Inne",ANY:"Wszystkie sporty"};
 export default function ListingControls({ filters, sort }: {filters: Record<string,string>;sort:string}) {
   const router = useRouter();
   const url = (change:Record<string,string>) => {

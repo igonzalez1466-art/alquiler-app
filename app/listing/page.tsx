@@ -1,4 +1,5 @@
 // app/listing/page.tsx
+import { CATEGORIES, isListingCategory, categoryLabel } from "@/app/lib/listingCategories";
 import { prisma } from "@/app/lib/prisma";
 import Link from "next/link";
 import ListingExplorer from "./ListingExplorer";
@@ -78,6 +79,11 @@ type Search = {
   sort?: string;
   q?: string;
   category?: string;
+  marketplaceCategory?: string;
+  itemType?: string;
+  model?: string;
+  specifications?: string;
+  dimensions?: string;
   accessoryType?: string;
   city?: string;
   marca?: string;
@@ -173,6 +179,13 @@ export default async function ListingPage({
   /* ======================= WHERE ======================= */
   const where: Prisma.ListingWhereInput = {};
   const AND: Prisma.ListingWhereInput[] = [];
+  const marketplaceCategory = isListingCategory(p.marketplaceCategory) ? p.marketplaceCategory : "";
+  const itemType=(p.itemType??"").trim(), model=(p.model??"").trim(), specifications=(p.specifications??"").trim(), dimensions=(p.dimensions??"").trim();
+  if(marketplaceCategory) AND.push({category:marketplaceCategory});
+  if(itemType) AND.push({itemType});
+  if(model) AND.push({model:{contains:model,mode:"insensitive"}});
+  if(specifications) AND.push({specifications:{contains:specifications,mode:"insensitive"}});
+  if(dimensions) AND.push({dimensions:{contains:dimensions,mode:"insensitive"}});
 
   if (tab === "all") {
     where.available = true;
@@ -241,6 +254,7 @@ export default async function ListingPage({
     orderBy: sort === "newest" ? [{ createdAt: "desc" }, { id: "desc" }] : [{ pricePerDay: sort === "price_asc" ? "asc" : "desc" }, { createdAt: "desc" }, { id: "desc" }],
     select: {
       id: true,
+      category:true,itemType:true,dimensions:true,
       title: true,
       available: true,
       isDraft: true,
@@ -288,15 +302,16 @@ export default async function ListingPage({
       imageAlt: l.images[0]?.alt ?? l.title,
     }));
 
-  const filterValues = {tab, status: tab === "my" ? status : "", sort, q, city, marca, gender: gender ?? "", sport, pregnancy: pregnancy ? "1" : "", garmentType: garmentType ?? "", accessoryType: accessoryType ?? "", size, color: color ?? "", materials: material ?? "", min: min === undefined ? "" : String(min), max: max === undefined ? "" : String(max)};
+  const filterValues = {marketplaceCategory,itemType,model,specifications,dimensions,tab, status: tab === "my" ? status : "", sort, q, city, marca, gender: gender ?? "", sport, pregnancy: pregnancy ? "1" : "", garmentType: garmentType ?? "", accessoryType: accessoryType ?? "", size, color: color ?? "", materials: material ?? "", min: min === undefined ? "" : String(min), max: max === undefined ? "" : String(max)};
   const isSkiCatalog = tab === "all" && sport === SKI_SPORT;
   return <div className="mx-auto max-w-7xl space-y-6 pb-8">
     <header className="flex flex-wrap items-end justify-between gap-4">
-      <div><p className="text-xs font-semibold uppercase tracking-widest text-violet-700">{tab === "my" ? "Twoja szafa" : "Odkryj coś dla siebie"}</p><h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">{isSkiCatalog ? SKI_CATALOG_LABEL : tab === "my" ? "Moje ogłoszenia" : "Znajdź swój następny look"}</h1><p className="mt-2 text-sm text-slate-500">{tab === "my" ? "Zarządzaj publikacjami i przygotuj nowe ogłoszenia." : "Wypożycz na wyjątkową okazję. Znajdź coś w swojej okolicy."}</p></div>
+      <div><p className="text-xs font-semibold uppercase tracking-widest text-violet-700">{tab === "my" ? "Twoja szafa" : "Odkryj coś dla siebie"}</p><h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">{isSkiCatalog ? SKI_CATALOG_LABEL : tab === "my" ? "Moje ogłoszenia" : marketplaceCategory ? categoryLabel(marketplaceCategory) : "Znajdź coś dla siebie"}</h1><p className="mt-2 text-sm text-slate-500">{tab === "my" ? "Zarządzaj publikacjami i przygotuj nowe ogłoszenia." : "Wypożycz na wyjątkową okazję. Znajdź coś w swojej okolicy."}</p></div>
       <Link href="/listing/new" className="ui-btn ui-btn-primary">+ Dodaj ogłoszenie</Link>
     </header>
     <nav className="flex flex-wrap gap-2" aria-label="Ogłoszenia">
       <Link href="/listing" aria-current={tab === "all" && !isSkiCatalog ? "page" : undefined} className={"ui-btn " + (tab === "all" && !isSkiCatalog ? "bg-violet-50 text-violet-800 border-violet-200" : "bg-white")}>Wszystkie ogłoszenia</Link>
+      {CATEGORIES.map(c=><Link key={c.value} className="ui-btn bg-white" href={`/listing?marketplaceCategory=${c.value}`}>{c.label}</Link>)}
       <Link href={SKI_CATALOG_URL} aria-current={isSkiCatalog ? "page" : undefined} className={"ui-btn " + (isSkiCatalog ? "bg-violet-50 text-violet-800 border-violet-200" : "bg-white")}>{SKI_CATALOG_LABEL}</Link>
       <Link href="/listing?tab=my" aria-current={tab === "my" ? "page" : undefined} className={"ui-btn " + (tab === "my" ? "bg-violet-50 text-violet-800 border-violet-200" : "bg-white")}>Moje ogłoszenia</Link>
     </nav>

@@ -122,6 +122,12 @@ model User {
 }
 
 model Listing {
+  category String @default("FASHION")
+  itemType String?
+  model String?
+  specifications String?
+  dimensions String?
+  @@index([category, itemType])
   szukamOffers SzukamOffer[]
   id          String       @id @default(cuid())
   title       String

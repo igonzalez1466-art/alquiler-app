@@ -13,6 +13,7 @@ const req=id=>{
   if(id==='next-auth')return {getServerSession:async()=>userId ? {user:{id:userId}} : null};
   if(id==='@/auth.config')return {authConfig:{}};
   if(id==='next/navigation')return {redirect:url=>{throw Object.assign(new Error('redirect'),{url});}};
+  if(id==='@/app/lib/listingCategories'){const e={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'../app/lib/listingCategories.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:e});return e;}
   if(id==='@/app/lib/listingAttributes')return {isSportCode:value=>value==='BIEGANIE',isAccessoryCode:value=>value==='TOREBKA'};
   return ()=>null;
 };
@@ -35,5 +36,7 @@ async function search(params){await exportsObject.default({searchParams:Promise.
   query=await search({sort:'invalid',gender:'invalid',garmentType:'MAN',color:'invalid',min:'-2',max:'NaN',accessoryType:'TOREBKA'});
   assert.equal(query.where.AND,undefined);assert.equal(query.orderBy[0].createdAt,'desc');
   query=await search({garmentType:'ACCESORIO',accessoryType:'TOREBKA'});assert.ok(query.where.AND.some(filter=>filter.accessoryType==='TOREBKA'));
+  query=await search({marketplaceCategory:'HOME',itemType:'Narzędzia',model:'Bosch'});assert(query.where.AND.some(f=>f.category==='HOME'));assert(query.where.AND.some(f=>f.itemType==='Narzędzia'));assert(query.where.AND.some(f=>f.model?.contains==='Bosch'));
+  query=await search({marketplaceCategory:'SPORT',dimensions:'170 cm',sport:'BIEGANIE'});assert(query.where.AND.some(f=>f.category==='SPORT'));assert(query.where.AND.some(f=>f.dimensions?.contains==='170 cm'));assert(query.where.AND.some(f=>f.sport==='BIEGANIE'));
   console.log('PASS listing search: private/public scope, owner authentication, draft compatibility, category/search/price filters, enum validation and stable sorting. No network or database writes.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

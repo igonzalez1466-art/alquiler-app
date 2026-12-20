@@ -66,6 +66,7 @@ function load(file) {
     if (id === '@/app/lib/mailer') return { sendMail: async () => { throw Error('Unexpected email'); } };
     if (id === './MinimumRentalDaysField') return 'MinimumRentalDaysField';
     if (id === '@/app/lib/minimumRentalDays') return load('app/lib/minimumRentalDays.ts');
+    if (id === '@/app/lib/listingCategories') return load('app/lib/listingCategories.ts');
     if (id === '@/app/lib/listingAttributes') return load('app/lib/listingAttributes.ts');
     if (id === '@/app/lib/listingTerms') return load('app/lib/listingTerms.ts');
     if (id === '@/app/lib/privateListerDeclaration') return load('app/lib/privateListerDeclaration.ts');
@@ -247,4 +248,3 @@ function form(changes = {}) {
   console.log('PASS PUB-13: owner permissions, shared validation, photo changes, persistence, existing terms and revalidation.');
   console.log('PASS: invalid/missing coordinates, in-place errors, preserved listing fields and photos, duplicate-submit lock, corrected location publication and other validation errors. No real uploads, emails or database writes.');
 })().catch(e => { console.error(e); process.exitCode = 1; });
-

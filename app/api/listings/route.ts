@@ -7,6 +7,7 @@ import {
 } from "@/app/lib/marketplaceModeration";
 import { Estado, Gender, GarmentType } from "@prisma/client";
 import { isSportCode, isAccessoryCode, validateOtherListingFields } from "@/app/lib/listingAttributes";
+import { CATEGORIES, categoryFields } from "@/app/lib/listingCategories";
 import { z } from "zod";
 import { getServerSession } from "next-auth/next";
 import type { Session } from "next-auth";
@@ -19,11 +20,14 @@ export const dynamic = "force-dynamic";
 
 // ✅ Validación del body con Zod
 const listingSchema = z.object({
+  category: z.enum([CATEGORIES[0].value,CATEGORIES[1].value,CATEGORIES[2].value]).default("FASHION"),
+  itemType:z.string().optional(), model:z.string().optional(), specifications:z.string().optional(), dimensions:z.string().optional(),
   title: z.string().min(3),
   description: z.string().optional(),
   pricePerDay: z.coerce.number().int().positive(),
   minimumRentalDays: z.coerce.number().int().min(MINIMUM_RENTAL_DAYS).max(MAXIMUM_RENTAL_DAYS).default(MINIMUM_RENTAL_DAYS),
   city: z.string().optional(),
+  marca: z.string().trim().max(120).optional(),
   estado: z.nativeEnum(Estado),
   fianza: z.coerce.number().int().min(0).optional(),
   metodoEnvio: z.enum(["RECOGIDA_LOCAL", "ENVIO_CORREOS", "BOTH"]),
@@ -71,8 +75,12 @@ export async function POST(req: Request) {
     const otherFields = validateOtherListingFields(data);
     if ("error" in otherFields) return NextResponse.json({ error: otherFields.error }, { status: 400 });
 
+    const extra=categoryFields(data.category,data);
+    if ("error" in extra) return NextResponse.json({error:extra.error},{status:400});
+    if(data.category==="SPORT" && !data.sport) return NextResponse.json({error:"Wybierz dyscyplinę sportu."},{status:400});
+    if(data.category!=="FASHION" && (data.gender || data.garmentType || data.accessoryType || data.pregnancy || (data.category==="HOME" && data.sport))) return NextResponse.json({error:"Pola nie pasują do kategorii."},{status:400});
     const listing = await createMarketplaceListing({
-      ...data, ...otherFields.values, fianza: DEPOSITS_ENABLED ? data.fianza : null, userId, ...declaration, ...terms,
+      ...data, ...extra.values, ...otherFields.values, fianza: DEPOSITS_ENABLED ? data.fianza : null, userId, ...declaration, ...terms,
     }, isDraft);
 
     return NextResponse.json(listing);

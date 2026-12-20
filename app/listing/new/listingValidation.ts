@@ -1,3 +1,4 @@
+import { categoryFields, isListingCategory } from "@/app/lib/listingCategories";
 import type { Gender, GarmentType, Color, Estado, MetodoEnvio } from "@prisma/client";
 import { isAccessoryCode, isSportCode, validateOtherListingFields } from "@/app/lib/listingAttributes";
 import { MINIMUM_RENTAL_DAYS, isValidMinimumRentalDays } from "@/app/lib/minimumRentalDays";
@@ -129,6 +130,20 @@ export function readListingFields(formData: FormData, fixed?: { title: string; m
   if (!location) return { error: LOCATION_MESSAGE, field: "city" };
   const { city, postalCode, lat, lng } = location;
 
+  const category = formData.get("category") ?? "FASHION";
+  if (!isListingCategory(category)) return {error:"Wybierz kategorię.",field:"category"};
+  const extra = categoryFields(category, Object.fromEntries(formData));
+  if (extra.error !== undefined) return {error:extra.error,field:extra.field};
+  if (category !== "FASHION") {
+    const estado = CONDITION_OPTIONS.find(o=>o.value===formData.get("estado"))?.value;
+    const metodoEnvio = fixed?.metodoEnvio ?? DELIVERY_OPTIONS.find(o=>o.value===formData.get("metodoEnvio"))?.value;
+    if (!estado || !metodoEnvio) return {error:"Wybierz stan i sposób przekazania.",field:!estado?"estado":"metodoEnvio"};
+    const sport = category === "SPORT" ? sportRaw : null;
+    if (category === "SPORT" && !isSportCode(sportRaw)) return {error:"Wybierz dyscyplinę sportu.",field:"sport"};
+    const other=validateOtherListingFields({sport,otherSport:String(formData.get("otherSport")??"")});
+    if ("error" in other) return other;
+    return {values:{...extra.values,title,description:description||null,pricePerDay,minimumRentalDays,fianza,marca:marca||null,city,postalCode:postalCode||null,country:"PL",lat,lng,gender:null,sport,pregnancy:false,size:null,color:null,garmentType:null,accessoryType:null,...other.values,materials:[],estado,metodoEnvio}};
+  }
   // ✅ Color (enum Prisma Color)
   const color: Color | null = ALLOWED_COLORS.has(colorRaw as Color)
     ? (colorRaw as Color)
@@ -172,6 +187,7 @@ export function readListingFields(formData: FormData, fixed?: { title: string; m
   if (!estado) return { error: "Wybierz aktualny stan przedmiotu.", field: "estado" };
   if (!metodoEnvio) return { error: "Wybierz dozwolony sposób przekazania.", field: "metodoEnvio" };
   return { values: {
+    ...extra.values,
     title,
     description: description || null,
     pricePerDay,

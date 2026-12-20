@@ -120,7 +120,7 @@ export default async function NewListingPage({
   <div style="margin:16px 0; padding:16px; border:1px solid #e5e7eb; border-radius:8px; background:#fafafa;">
     <p style="margin:0 0 8px 0; font-size:16px; font-weight:600;">${escapeHtml(listing.title)}</p>
     ${marca ? '<p style="margin:4px 0;"><strong>Marka:</strong> ' + escapeHtml(marca) + '</p>' : ''}
-    <p style="margin:4px 0;"><strong>Rozmiar:</strong> ${escapeHtml(size)}</p>
+    <p style="margin:4px 0;"><strong>Rozmiar:</strong> ${escapeHtml(size ?? "—")}</p>
     <p style="margin:4px 0;"><strong>Lokalizacja:</strong> ${escapeHtml(city)}</p>
     <p style="margin:12px 0 4px 0;"><strong>Cena za dzień:</strong> ${moneyPLN(pricePerDay)}</p>
     <p style="margin:4px 0;"><strong>Prowizja MojaSzafa (${platformFeeRate / 100}%) za dzień:</strong> −${moneyPLN(dailyFeeCents / 100)}</p>

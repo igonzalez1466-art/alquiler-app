@@ -149,6 +149,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
         pregnancy: true,
         size: true,
         color: true,
+        category:true,itemType:true,model:true,specifications:true,dimensions:true,
         garmentType: true,
         accessoryType: true,
         otherGarmentType: true,
@@ -320,7 +321,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
 
             <div className="flex flex-wrap gap-2">
               {pill(`Marka: ${listing.marca ?? "—"}`)}
-              {pill(`Kategoria: ${labelEnum(listing.garmentType)}`)}
+              {listing.category!=="FASHION" ? <>{pill(listing.category==="HOME"?"Dom i ogród":"Sport i rekreacja")}{listing.itemType&&pill(listing.itemType)}{listing.model&&pill(`Model: ${listing.model}`)}{listing.specifications&&pill(listing.specifications)}{listing.dimensions&&pill(listing.dimensions)}{listing.sport&&pill(`Sport: ${sportLabel(listing.sport)??listing.sport}`)}</> : <>{pill(`Kategoria: ${labelEnum(listing.garmentType)}`)}
               {accessoryLabel(listing.accessoryType) && pill(`Akcesorium: ${listing.accessoryType === "INNE" && listing.otherAccessoryType ? listing.otherAccessoryType : accessoryLabel(listing.accessoryType)}`)}
               {pill(`Płeć: ${labelEnum(listing.gender)}`)}
               {listing.garmentType === "OTRO" && listing.otherGarmentType && pill(`Przedmiot: ${listing.otherGarmentType}`)}
@@ -338,7 +339,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
                 {listing.color ?? "—"}
               </span>
 
-              {pill(`Materiały: ${materials.length ? materials.join(", ") : "—"}`)}
+              {pill(`Materiały: ${materials.length ? materials.join(", ") : "—"}`)}</>}
             </div>
           </section>
 

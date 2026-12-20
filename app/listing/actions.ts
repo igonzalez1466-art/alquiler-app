@@ -35,6 +35,7 @@ export async function createListing(formData: FormData): Promise<void> {
   const terms = listingTermsAcceptance(formData.get(LISTING_TERMS_FIELD), uid);
   if (!terms) throw new Error(LISTING_TERMS_REQUIRED);
 
+  if (formData.get("category") && formData.get("category") !== "FASHION") throw new Error("Użyj pełnego formularza ogłoszenia.");
   const title = String(formData.get("title") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
 

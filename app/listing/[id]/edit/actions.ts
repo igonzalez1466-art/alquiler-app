@@ -14,13 +14,14 @@ export async function updatePublishedListing(listingId: string, formData: FormDa
   const where = { id: listingId, userId: ownerId, isDraft: false, moderationBlockedAt: null };
   const listing = await prisma.listing.findFirst({
     where,
-    select: { title: true, metodoEnvio: true, fianza: true, images: { select: { id: true, order: true } } },
+    select: { title: true, category:true, metodoEnvio: true, fianza: true, images: { select: { id: true, order: true } } },
   });
   if (!listing) notFound();
 
   const requestedPolicy = formData.get("newDeliveryPolicy");
   const policy = requestedPolicy === null ? listing.metodoEnvio : DELIVERY_OPTIONS.find(option => option.value === requestedPolicy)?.value;
   if (!policy) return { error: "Wybierz dozwolony sposób przekazania.", field: "metodoEnvio" };
+  if ((formData.get("category") ?? "FASHION") !== (listing.category ?? "FASHION")) return {error:"Nie można zmienić kategorii opublikowanego ogłoszenia.",field:"category"};
   const fields = readListingFields(formData, {...listing, metodoEnvio: policy});
   if (fields.error !== undefined) return fields;
 
@@ -42,7 +43,7 @@ export async function updatePublishedListing(listingId: string, formData: FormDa
     if (!current) notFound();
     if (current.images.length !== baseline.size || current.images.some(photo => !baseline.has(photo.id))) return false;
 
-    const { description, pricePerDay, minimumRentalDays, marca, city, postalCode, country, lat, lng,
+    const { category, itemType, model, specifications, dimensions, description, pricePerDay, minimumRentalDays, marca, city, postalCode, country, lat, lng,
       gender, sport, pregnancy, size, color, garmentType, accessoryType, otherGarmentType,
       otherAccessoryType, otherSport, materials, estado } = fields.values;
     if (pricePerDay !== current.pricePerDay) {
@@ -55,7 +56,7 @@ export async function updatePublishedListing(listingId: string, formData: FormDa
     const lastOrder = Math.max(-1, ...current.images.filter(photo => kept.has(photo.id)).map(photo => photo.order));
     await tx.listing.update({
       where,
-      data: { metodoEnvio: fields.values.metodoEnvio, description, pricePerDay, minimumRentalDays, marca, city, postalCode, country, lat, lng,
+      data: { category, itemType, model, specifications, dimensions, metodoEnvio: fields.values.metodoEnvio, description, pricePerDay, minimumRentalDays, marca, city, postalCode, country, lat, lng,
         gender, sport, pregnancy, size, color, garmentType, accessoryType, otherGarmentType,
         otherAccessoryType, otherSport, materials, estado,
         images: {

@@ -1,4 +1,5 @@
 "use client";
+import { categoryLabel } from "@/app/lib/listingCategories";
 import Link from "next/link";
 import { useFormStatus } from "react-dom";
 import { toggleListingAvailable } from "./actions";
@@ -39,6 +40,7 @@ const label = (v?: string | null) => {
 
 export type Listing = {
   id: string;
+  category?: string; itemType?: string | null; dimensions?: string | null;
   title: string;
   available: boolean;
   isDraft?: boolean;
@@ -80,7 +82,7 @@ export default function ListingResults({ listings, showStatus = false, compact =
         {showStatus && <span className={`pointer-events-none absolute left-3 top-3 rounded-full px-3 py-1 text-xs font-semibold ${l.available ? "bg-white text-emerald-800" : "bg-rose-50 text-rose-800"}`}>{l.isDraft ? "Szkic — prywatny" : l.available ? "Aktywne" : "Nieaktywne"}</span>}
       </div>
       <Link href={`/listing/${l.id}`} className="block space-y-2.5 p-5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">
-        <p className="text-xs text-slate-500">{(l.garmentType === "OTRO" ? l.otherGarmentType : l.accessoryType === "INNE" ? l.otherAccessoryType : null) || accessoryLabel(l.accessoryType) || label(l.garmentType)}{l.size ? ` · Rozmiar ${l.size}` : ""}</p>
+        <p className="text-xs text-slate-500">{l.category && l.category!=="FASHION" ? [categoryLabel(l.category),l.itemType,l.dimensions].filter(Boolean).join(" · ") : <>{(l.garmentType === "OTRO" ? l.otherGarmentType : l.accessoryType === "INNE" ? l.otherAccessoryType : null) || accessoryLabel(l.accessoryType) || label(l.garmentType)}{l.size ? ` · Rozmiar ${l.size}` : ""}</>}</p>
         <h2 className="line-clamp-2 font-semibold text-slate-900 group-hover:text-violet-700">{l.title}</h2>
         <p className="text-sm text-slate-500">{[l.marca, l.city].filter(Boolean).join(" · ") || "Lokalizacja niepodana"}</p>
         {(l.sport || l.pregnancy) && <p className="text-xs text-indigo-700">{[l.sport === "INNY" ? l.otherSport || sportLabel(l.sport) : sportLabel(l.sport), l.pregnancy ? "Odzież ciążowa" : null].filter(Boolean).join(" · ")}</p>}
