@@ -1,11 +1,11 @@
 {
   "baselineRevision": "300145ffe70d7d69562dd109274097c7a8cdf0f7",
   "rehearsalRevision": "b6d4ee8",
-  "candidateRevision": "fa7bcf5b897dd571e473562ae5fe98e40ab62290",
+  "candidateRevision": "4141c2996e870540697a6561a5b0b63bef228c1f",
   "prismaFiles": [
     {
       "source": "prisma/schema.prisma",
-      "sha256": "e615c20b81b78df791d842469af1f5a0b42e93ec92adc4ab1098f74e72301dc2"
+      "sha256": "7457c2e0a66d875c0ee6310312d9369bdaa363f43e8eac59b9965f6471c2d22d"
     },
     {
       "source": "prisma/migrations/migration_lock.toml",
@@ -415,6 +415,13 @@
         "source": "prisma/migrations/20261218190000_booking_delivery_agreement/migration.sql",
         "sha256": "be4c9a507c64aca680aed6c73daa6e35c2209c30dadc648de44911bc94fa64e6",
         "lfSha256": "be4c9a507c64aca680aed6c73daa6e35c2209c30dadc648de44911bc94fa64e6",
+        "eol": "lf"
+      },
+      {
+        "name": "20261220190000_listing_categories",
+        "source": "prisma/migrations/20261220190000_listing_categories/migration.sql",
+        "sha256": "0b8861f762dcc6fafe81f8af084d64df1390e8cdfc2d7817690de6644c6edfc5",
+        "lfSha256": "0b8861f762dcc6fafe81f8af084d64df1390e8cdfc2d7817690de6644c6edfc5",
         "eol": "lf"
       }
     ]
