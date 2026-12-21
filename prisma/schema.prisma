@@ -193,6 +193,7 @@ model SzukamRequest {
   renterId String
   renter User @relation(fields: [renterId], references: [id], onDelete: Cascade)
   title String @db.VarChar(120)
+  category String?
   district String @db.VarChar(30)
   startDate DateTime @db.Date
   endDate DateTime @db.Date
@@ -200,6 +201,7 @@ model SzukamRequest {
   offers SzukamOffer[]
 
   @@index([startDate, createdAt])
+  @@index([category, district, startDate])
   @@index([renterId])
 }
 

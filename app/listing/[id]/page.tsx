@@ -15,7 +15,7 @@ import { getSession } from "@/app/lib/auth";
 import { accountIdentityUrl, hasRequiredIdentity, OWNER_IDENTITY_REQUIRED_MESSAGE } from "@/app/lib/identityRequirement";
 import { notFound } from "next/navigation";
 import BookingForm from "./_components/BookingForm";
-import { isSzukamListing, szukamRentCents } from "@/app/lib/szukam";
+import { matchesExistingSzukamOfferCategory, isSzukamListing, szukamRentCents } from "@/app/lib/szukam";
 import { startChatAction } from "./actions";
 import { toggleListingAvailable } from "@/app/listing/actions";
 import ListingTermsField from "../ListingTermsField";
@@ -169,7 +169,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
     where: {id: szukamId, listingId: id, request: {renterId: session.user.id}, booking: null},
     include: {request: true},
   }) : null;
-  const localPickup = offer && listing && isSzukamListing(listing) &&
+  const localPickup = offer && listing && isSzukamListing(listing) && matchesExistingSzukamOfferCategory(offer.request.category, listing.category) &&
     szukamRentCents(listing.pricePerDay, listing.minimumRentalDays, offer.request.startDate, offer.request.endDate) === offer.rentAmountCents
     ? {
       offerId: offer.id,

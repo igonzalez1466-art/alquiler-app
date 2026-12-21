@@ -11,7 +11,8 @@ import { blockingBookingDates } from "@/app/lib/approvalExpiry";
 import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
 import { prisma } from "@/app/lib/prisma";
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
-import { isSzukamListing, SZUKAM_DISTRICTS, szukamDate, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
+import { isListingCategory } from "@/app/lib/listingCategories";
+import { matchesSzukamCategory, isSzukamListing, SZUKAM_DISTRICTS, szukamDate, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
 import { sendSzukamOfferNotice } from "@/app/lib/szukamOfferEmail";
 
 async function participant() {
@@ -25,17 +26,18 @@ async function participant() {
 export async function publishSzukamRequest(form: FormData) {
   const renterId = await participant();
   const title = String(form.get("title") ?? "").trim();
+  const category = form.get("category");
   const district = SZUKAM_DISTRICTS.find(value => value === form.get("district"));
   const start = String(form.get("startDate") ?? "");
   const startDate = szukamDate(start);
   const endDate = szukamDate(String(form.get("endDate") ?? ""));
-  if (!title || title.length > 120 || !district || !startDate || !endDate ||
+  if (!title || title.length > 120 || !isListingCategory(category) || !district || !startDate || !endDate ||
       start < warsawCalendarDate(new Date()) || endDate < startDate) {
     redirect("/szukam?error=request");
   }
   await prisma.$transaction(async tx => {
     await assertMarketplaceAccountsActive(tx, renterId);
-    await tx.szukamRequest.create({data: {renterId, title, district, startDate, endDate}});
+    await tx.szukamRequest.create({data: {renterId, title, category, district, startDate, endDate}});
   });
   redirect("/szukam");
 }
@@ -55,7 +57,7 @@ export async function submitSzukamOffer(form: FormData) {
     const listing = await tx.listing.findUnique({where: {id: listingId}, select: {title: true, ...szukamListingSelect}});
     const request = await tx.szukamRequest.findUnique({where: {id: requestId}, include: {renter: {select: {email: true}}}});
     if (!listing || listing.userId !== ownerId || !isSzukamListing(listing) ||
-        !request || request.renterId === ownerId ||
+        !request || request.renterId === ownerId || !matchesSzukamCategory(request.category, listing.category) ||
         request.startDate.toISOString().slice(0, 10) < warsawCalendarDate(new Date())) {
       redirect("/szukam?error=offer");
     }

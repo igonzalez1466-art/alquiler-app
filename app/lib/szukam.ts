@@ -1,3 +1,4 @@
+import { isListingCategory } from "@/app/lib/listingCategories";
 import { effectiveMinimumRentalDays } from "@/app/lib/minimumRentalDays";
 import { hasPrivateListerDeclaration, privateListerDeclarationSelect } from "@/app/lib/privateListerDeclaration";
 
@@ -20,7 +21,7 @@ export function szukamRentCents(pricePerDay: number, minimumDays: number, start:
 
 export const szukamListingSelect = {
   userId: true, city: true, available: true, isDraft: true, moderationBlockedAt: true,
-  pricePerDay: true, minimumRentalDays: true, metodoEnvio: true,
+  pricePerDay: true, minimumRentalDays: true, metodoEnvio: true, category: true,
   ...privateListerDeclarationSelect,
 } as const;
 
@@ -29,4 +30,19 @@ export function isSzukamListing(listing: {
 } & Parameters<typeof hasPrivateListerDeclaration>[0]) {
   return listing.available && !listing.isDraft && !listing.moderationBlockedAt &&
     listing.city?.trim().toLocaleLowerCase("pl-PL") === "wrocław" && hasPrivateListerDeclaration(listing);
+}
+
+export function matchesSzukamCategory(category: unknown, listingCategory: unknown) {
+  return isListingCategory(category) && category === listingCategory;
+}
+
+// Existing, uncategorized offers remain usable. New offers require a categorized request.
+export function matchesExistingSzukamOfferCategory(category: string | null, listingCategory: unknown) {
+  return category === null || matchesSzukamCategory(category, listingCategory);
+}
+
+export function szukamRequestFilters(category: unknown, district: unknown) {
+  const validCategory = isListingCategory(category) ? category : undefined;
+  const validDistrict = SZUKAM_DISTRICTS.find(value => value === district);
+  return { category: validCategory, district: validDistrict };
 }
