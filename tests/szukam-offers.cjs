@@ -65,8 +65,8 @@ function setup({listingOverride = {}, requestOverride = {}, overlap = false, pre
 
 test("offer accepts InPost preference, computes fixed amount and sends one notice across a repeat", async () => {
   const {actions, form, saved, notices, listing} = setup();
-  await assert.rejects(actions.submitSzukamOffer(form), /^Error: \/szukam$/);
-  await assert.rejects(actions.submitSzukamOffer(form), /^Error: \/szukam$/);
+  await assert.rejects(actions.submitSzukamOffer(form), /\/szukam\?request=request#szukam-request$/);
+  await assert.rejects(actions.submitSzukamOffer(form), /\/szukam\?request=request#szukam-request$/);
   assert.equal(saved.length, 1);
   assert.equal(saved[0].rentAmountCents, 13500);
   assert.equal(notices.length, 1);
@@ -140,10 +140,10 @@ for (const category of ["FASHION", "HOME", "SPORT"]) {
     const {actions, saved} = setup({listingOverride:{category}, requestOverride:{category}});
     const request = new FormData();
     for (const [key,value] of Object.entries({title:"QA",category,district:"Krzyki",startDate:"2099-12-18",endDate:"2099-12-20"})) request.set(key,value);
-    await assert.rejects(actions.publishSzukamRequest(request), /^Error: \/szukam$/);
+    await assert.rejects(actions.publishSzukamRequest(request), /\/szukam\?view=mine$/);
     assert.equal(saved[0].category,category);
     const offer = setup({listingOverride:{category}, requestOverride:{category}});
-    await assert.rejects(offer.actions.submitSzukamOffer(offer.form), /^Error: \/szukam$/);
+    await assert.rejects(offer.actions.submitSzukamOffer(offer.form), /\/szukam\?request=request#szukam-request$/);
     assert.equal(offer.saved.length,1);
     for (const other of ["FASHION", "HOME", "SPORT"].filter(value=>value!==category)) assert.equal(policy.matchesSzukamCategory(category,other),false);
   });

@@ -12,7 +12,7 @@ import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
 import { prisma } from "@/app/lib/prisma";
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
 import { isListingCategory } from "@/app/lib/listingCategories";
-import { matchesSzukamCategory, isSzukamListing, SZUKAM_DISTRICTS, szukamDate, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
+import { matchesSzukamCategory, isSzukamListing, SZUKAM_DISTRICTS, szukamDate, szukamListingSelect, szukamRentCents, szukamReturnUrl } from "@/app/lib/szukam";
 import { sendSzukamOfferNotice } from "@/app/lib/szukamOfferEmail";
 
 async function participant() {
@@ -39,7 +39,7 @@ export async function publishSzukamRequest(form: FormData) {
     await assertMarketplaceAccountsActive(tx, renterId);
     await tx.szukamRequest.create({data: {renterId, title, category, district, startDate, endDate}});
   });
-  redirect("/szukam");
+  redirect("/szukam?view=mine");
 }
 
 export async function submitSzukamOffer(form: FormData) {
@@ -85,5 +85,5 @@ export async function submitSzukamOffer(form: FormData) {
     try { await sendSzukamOfferNotice(notice); }
     catch { console.error("[SZUKAM] Offer email failed"); }
   }
-  redirect("/szukam");
+  redirect(szukamReturnUrl(requestId));
 }
