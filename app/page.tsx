@@ -28,7 +28,7 @@ export default function Home() {
             <Link href="/listing" className="ui-btn ui-btn-primary">Wypożycz przedmiot →</Link>
             <Link href="/listing/new" className="ui-btn border-violet-300 text-violet-700">Wystaw przedmiot</Link>
             <Link href="/jak-to-dziala" className="ui-btn sm:col-span-2">Jak to działa? →</Link>
-            {isSzukamEnabled() && <Link href="/szukam" className="ui-btn sm:col-span-2">Szukam · Wrocław →</Link>}
+            {isSzukamEnabled() && <Link href="/szukam" className="ui-btn sm:col-span-2">Szukam do wypożyczenia · Wrocław →</Link>}
           </div>
         </div>
       </div>
@@ -40,8 +40,8 @@ export default function Home() {
       </div>
       <div className="self-center p-6 sm:p-9">
         <h2 id="home-ski" className="text-2xl font-bold text-slate-950 sm:text-3xl">{SKI_CATALOG_LABEL}</h2>
-        <p className="mt-2 text-sm leading-6 text-slate-700">Wypożycz kurtkę, spodnie lub komplet przed wyjazdem na stok.</p>
-        <Link href={SKI_CATALOG_URL} className="ui-btn ui-btn-primary mt-5 w-full sm:w-auto">Zobacz odzież narciarską →</Link>
+        <p className="mt-2 text-sm leading-6 text-slate-700">Wypożycz sprzęt narciarski przed wyjazdem na stok.</p>
+        <Link href={SKI_CATALOG_URL} className="ui-btn ui-btn-primary mt-5 w-full sm:w-auto">Zobacz sprzęt narciarski →</Link>
       </div>
     </section>
 

@@ -5,7 +5,7 @@ import { getServerSession } from "next-auth/next";
 import { authConfig } from "@/auth.config";
 import { prisma } from "@/app/lib/prisma";
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
-import { CATEGORIES, categoryLabel } from "@/app/lib/listingCategories";
+import { CATEGORIES, categoryLabel, isListingCategory } from "@/app/lib/listingCategories";
 import { matchesSzukamCategory, matchesExistingSzukamOfferCategory, szukamRequestFilters, isSzukamListing, PERSONAL_PICKUP, SZUKAM_CITY, SZUKAM_DISTRICTS, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
 import { publishSzukamRequest } from "./actions";
 import OfferForm from "./OfferForm";
@@ -13,16 +13,16 @@ import OfferForm from "./OfferForm";
 const money = new Intl.NumberFormat("pl-PL", {style: "currency", currency: "PLN"});
 const date = new Intl.DateTimeFormat("pl-PL", {dateStyle: "medium", timeZone: "UTC"});
 
-export default async function SzukamPage({searchParams}: {searchParams: Promise<{error?: string; category?: string; district?: string}>}) {
+export default async function SzukamPage({searchParams}: {searchParams: Promise<{error?: string; category?: string; district?: string; request?: string; listing?: string}>}) {
   if (!isSzukamEnabled()) notFound();
   const session = await getServerSession(authConfig);
   const userId = session?.user?.id;
-  const {error, category, district} = await searchParams;
+  const {error, category, district, request: requestId, listing: listingId} = await searchParams;
   const filters = szukamRequestFilters(category, district);
   const today = warsawCalendarDate(new Date());
   const [requests, owned] = await Promise.all([
     prisma.szukamRequest.findMany({
-      where: {startDate: {gte: new Date(today)}, ...filters},
+      where: {startDate: {gte: new Date(today)}, ...(typeof requestId === "string" && requestId ? {id:requestId}:filters)},
       orderBy: {createdAt: "desc"},
       take: 50,
       include: {offers: {
@@ -38,7 +38,7 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
   ]);
   return (
     <div className="mx-auto max-w-2xl space-y-5 px-4 py-8">
-      <header><h1 className="text-3xl font-bold">Szukam</h1><p>{SZUKAM_CITY} · {PERSONAL_PICKUP}</p></header>
+      <header><h1 className="text-3xl font-bold">Szukam do wypożyczenia</h1><p>{SZUKAM_CITY} · {PERSONAL_PICKUP}</p></header>
       {error && <p role="alert" className="text-red-700">
         {error === "request" ? "Sprawdź tytuł, kategorię, dzielnicę i daty." :
           error === "pickup" ? "Potwierdź, że możesz przekazać przedmiot osobiście." :
@@ -80,6 +80,7 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
           <Link className="text-sm underline" href="/szukam">Wyczyść filtry</Link>
         </div>
       </form>
+      {requestId && <Link href="/szukam" className="text-sm underline">Wszystkie prośby</Link>}
       {requests.length === 0 && <p>Brak aktywnych próśb.</p>}
       {requests.map(request => {
         const offers = request.offers ?? [];
@@ -88,13 +89,13 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
           const cents = szukamRentCents(listing.pricePerDay, listing.minimumRentalDays, request.startDate, request.endDate);
           return cents === null ? [] : [{id: listing.id, title: listing.title, rent: money.format(cents / 100)}];
         });
-        return <article key={request.id} className="surface-card space-y-3 p-4">
+        return <article id={`szukam-${request.id}`} key={request.id} className="surface-card space-y-3 p-4">
           <h2 className="text-xl font-semibold">{request.title}</h2>
           <p className="text-sm font-medium text-violet-700">{request.category ? categoryLabel(request.category) : "Bez kategorii (starsza prośba)"}</p>
           <p>{PERSONAL_PICKUP} · {request.district}, {SZUKAM_CITY}</p>
           <p>{date.format(request.startDate)} – {date.format(request.endDate)}</p>
-          {userId && userId !== request.renterId && (listings.length ?
-            <OfferForm requestId={request.id} listings={listings} /> :
+          {userId && userId !== request.renterId && (isListingCategory(request.category) ?
+            <OfferForm requestId={request.id} listings={listings} initialListingId={requestId===request.id?listingId:undefined} /> :
             <p className="text-sm">{request.category ? "Brak pasujących ogłoszeń do złożenia oferty." : "Ta prośba nie ma kategorii. Nowe oferty wymagają prośby z wybraną kategorią."}</p>)}
           {offers.map(offer => {
             const currentCents = szukamRentCents(offer.listing.pricePerDay, offer.listing.minimumRentalDays, request.startDate, request.endDate);

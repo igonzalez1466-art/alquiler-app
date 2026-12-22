@@ -29,7 +29,7 @@ function setup({listingOverride = {}, requestOverride = {}, overlap = false, pre
   const listing = {category: "FASHION", userId: "owner", available: true, isDraft: false, moderationBlockedAt: null, city: "Wrocław",
     metodoEnvio: "MENSAJERIA", title: "Kurtka <QA>", pricePerDay: 45, minimumRentalDays: 3,
     privateListerDeclaredAt: new Date(), privateListerDeclaredById: "owner", privateListerDeclarationVersion: "2026-12-08", ...listingOverride};
-  const request = {category: "FASHION", id: "request", renterId: "renter", renter: {email: "renter@example.invalid"}, district: "Krzyki",
+  const request = {category: "FASHION", id: "request", renterId: "renter", title:"Potrzebuję kurtki", renter: {email: "renter@example.invalid"}, district: "Krzyki",
     startDate: new Date("2099-12-18"), endDate: new Date("2099-12-20"), ...requestOverride};
   const saved = [];
   const notices = [];
@@ -72,6 +72,7 @@ test("offer accepts InPost preference, computes fixed amount and sends one notic
   assert.equal(notices.length, 1);
   assert.equal(notices[0].to, "renter@example.invalid");
   assert.equal(notices[0].pickupFrom, "19:00");
+  assert.equal(notices[0].requestTitle,"Potrzebuję kurtki");
   assert.equal(listing.metodoEnvio, "MENSAJERIA");
 });
 
@@ -112,7 +113,7 @@ test("expired request creation is blocked", async () => {
 
 test("offer email renders matching HTML and text with safe canonical link", async () => {
   const sent = [];
-  const notice = {to:"renter@example.invalid", listingId:"listing", offerId:"offer", title:"Kurtka <QA>",
+  const notice = {to:"renter@example.invalid", listingId:"listing", offerId:"offer", title:"Kurtka <QA>", requestTitle:"Potrzebuję kurtki",
     startDate:new Date("2099-12-18"),endDate:new Date("2099-12-20"),rentAmountCents:13500,district:"Krzyki",pickupFrom:"19:00",pickupTo:"20:00"};
   const imports = {"@/app/lib/authEmailLinks": {authEmailOrigin: () => "https://stagingmojaszafa.eu"},
     "@/app/lib/mailer": {sendMail: async data => sent.push(data)},
@@ -122,6 +123,7 @@ test("offer email renders matching HTML and text with safe canonical link", asyn
   assert.equal(sent[0].to,notice.to);
   for (const body of [sent[0].html,sent[0].text]) {
     assert.match(body,/135,00/);
+    assert.match(body,/Potrzebuję kurtki/);
     assert.match(body,/Krzyki, Wrocław · 19:00–20:00/);
     assert.match(body,/https:\/\/stagingmojaszafa\.eu\/listing\/listing\?szukam=offer/);
     assert.match(body,/Zobacz ofertę/);
@@ -166,3 +168,4 @@ test("category and district filters combine and ignore unsupported input", () =>
   assert.equal(policy.matchesExistingSzukamOfferCategory(null,"FASHION"),true);
   assert.equal(policy.matchesExistingSzukamOfferCategory("SPORT","HOME"),false);
 });
+test("create from request rejects own, expired, and legacy requests",()=>{const req={category:'SPORT',renterId:'renter',startDate:new Date('2099-12-18'),endDate:new Date('2099-12-20')};assert.equal(policy.isSzukamListingRequest(req,'owner','2026-12-22'),true);assert.equal(policy.isSzukamListingRequest(req,'renter','2026-12-22'),false);assert.equal(policy.isSzukamListingRequest(req,'owner','2100-01-01'),false);assert.equal(policy.isSzukamListingRequest({...req,category:null},'owner','2026-12-22'),false);assert.equal(policy.szukamNewListingUrl('a&b'),'/listing/new?szukamRequest=a%26b');assert.equal(policy.szukamReturnUrl('req','new'),'/szukam?request=req&listing=new#szukam-req');});

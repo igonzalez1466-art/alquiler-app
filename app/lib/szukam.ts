@@ -46,3 +46,8 @@ export function szukamRequestFilters(category: unknown, district: unknown) {
   const validDistrict = SZUKAM_DISTRICTS.find(value => value === district);
   return { category: validCategory, district: validDistrict };
 }
+export function isSzukamListingRequest(request: {renterId:string; category:unknown; startDate:Date; endDate:Date} | null, userId:string, today:string) {
+  return !!request && request.renterId!==userId && isListingCategory(request.category) && request.startDate.toISOString().slice(0,10)>=today && request.endDate>=request.startDate;
+}
+export function szukamNewListingUrl(requestId:string) { return '/listing/new?szukamRequest='+encodeURIComponent(requestId); }
+export function szukamReturnUrl(requestId:string, listingId?:string) { return '/szukam?request='+encodeURIComponent(requestId)+(listingId?'&listing='+encodeURIComponent(listingId):'')+'#szukam-'+encodeURIComponent(requestId); }

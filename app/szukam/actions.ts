@@ -76,7 +76,7 @@ export async function submitSzukamOffer(form: FormData) {
       data: {requestId, listingId, pickupFrom, pickupTo, rentAmountCents}, select: {id: true},
     });
     return request.renter.email ? {
-      to: request.renter.email, listingId, offerId: offer.id, title: listing.title,
+      to: request.renter.email, listingId, offerId: offer.id, title: listing.title, requestTitle: request.title,
       startDate: request.startDate, endDate: request.endDate, rentAmountCents,
       district: request.district, pickupFrom, pickupTo,
     } : null;

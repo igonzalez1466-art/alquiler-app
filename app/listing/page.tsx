@@ -1,5 +1,5 @@
 // app/listing/page.tsx
-import { CATEGORIES, isListingCategory, categoryLabel } from "@/app/lib/listingCategories";
+import { CATEGORIES, isListingCategory, categoryLabel, HOME_TYPES, SPORT_TYPES, isEquipmentSportCompatible } from "@/app/lib/listingCategories";
 import { prisma } from "@/app/lib/prisma";
 import Link from "next/link";
 import ListingExplorer from "./ListingExplorer";
@@ -9,7 +9,6 @@ import { getServerSession } from "next-auth";
 import { authConfig } from "@/auth.config";
 import { redirect } from "next/navigation";
 import ListingFilters from "./ListingFilters";
-import { SKI_CATALOG_LABEL, SKI_CATALOG_URL, SKI_SPORT } from "../lib/skiCatalog";
 
 import { isSportCode, isAccessoryCode } from "@/app/lib/listingAttributes";
 
@@ -152,7 +151,7 @@ export default async function ListingPage({
   const marca = (p.marca ?? "").trim();
   const gender = p.gender && ["WOMAN","MAN","UNISEX","KIDS"].includes(p.gender) ? p.gender : undefined;
   const sportRaw = (p.sport ?? "").trim();
-  const sport = sportRaw === "ANY" || isSportCode(sportRaw) ? sportRaw : "";
+  let sport = sportRaw === "ANY" || isSportCode(sportRaw) ? sportRaw : "";
   const pregnancy = p.pregnancy === "1";
   const size = (p.size ?? "").trim();
 
@@ -180,7 +179,12 @@ export default async function ListingPage({
   const where: Prisma.ListingWhereInput = {};
   const AND: Prisma.ListingWhereInput[] = [];
   const marketplaceCategory = isListingCategory(p.marketplaceCategory) ? p.marketplaceCategory : "";
-  const itemType=(p.itemType??"").trim(), model=(p.model??"").trim(), specifications=(p.specifications??"").trim(), dimensions=(p.dimensions??"").trim();
+  const requestedType=(p.itemType??"").trim();
+  const itemType=(marketplaceCategory==='HOME'?HOME_TYPES:marketplaceCategory==='SPORT'?SPORT_TYPES:[]).includes(requestedType)?requestedType:'';
+  const model=marketplaceCategory==='HOME'?(p.model??'').trim():'';
+  const specifications=marketplaceCategory==='HOME'?(p.specifications??'').trim():'';
+  const dimensions=marketplaceCategory==='SPORT'?(p.dimensions??'').trim():'';
+  if (marketplaceCategory==='SPORT' && sport && (sport==='ANY' || !isEquipmentSportCompatible(itemType,sport))) sport='';
   if(marketplaceCategory) AND.push({category:marketplaceCategory});
   if(itemType) AND.push({itemType});
   if(model) AND.push({model:{contains:model,mode:"insensitive"}});
@@ -303,18 +307,18 @@ export default async function ListingPage({
     }));
 
   const filterValues = {marketplaceCategory,itemType,model,specifications,dimensions,tab, status: tab === "my" ? status : "", sort, q, city, marca, gender: gender ?? "", sport, pregnancy: pregnancy ? "1" : "", garmentType: garmentType ?? "", accessoryType: accessoryType ?? "", size, color: color ?? "", materials: material ?? "", min: min === undefined ? "" : String(min), max: max === undefined ? "" : String(max)};
-  const isSkiCatalog = tab === "all" && sport === SKI_SPORT;
   return <div className="mx-auto max-w-7xl space-y-6 pb-8">
     <header className="flex flex-wrap items-end justify-between gap-4">
-      <div><p className="text-xs font-semibold uppercase tracking-widest text-violet-700">{tab === "my" ? "Twoja szafa" : "Odkryj coś dla siebie"}</p><h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">{isSkiCatalog ? SKI_CATALOG_LABEL : tab === "my" ? "Moje ogłoszenia" : marketplaceCategory ? categoryLabel(marketplaceCategory) : "Znajdź coś dla siebie"}</h1><p className="mt-2 text-sm text-slate-500">{tab === "my" ? "Zarządzaj publikacjami i przygotuj nowe ogłoszenia." : "Wypożycz na wyjątkową okazję. Znajdź coś w swojej okolicy."}</p></div>
+      <div><p className="text-xs font-semibold uppercase tracking-widest text-violet-700">{tab === "my" ? "Twoja szafa" : "Odkryj coś dla siebie"}</p><h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">{tab === "my" ? "Moje ogłoszenia" : marketplaceCategory ? categoryLabel(marketplaceCategory) : "Znajdź coś dla siebie"}</h1><p className="mt-2 text-sm text-slate-500">{tab === "my" ? "Zarządzaj publikacjami i przygotuj nowe ogłoszenia." : "Wypożycz na wyjątkową okazję. Znajdź coś w swojej okolicy."}</p></div>
       <Link href="/listing/new" className="ui-btn ui-btn-primary">+ Dodaj ogłoszenie</Link>
     </header>
-    <nav className="flex flex-wrap gap-2" aria-label="Ogłoszenia">
-      <Link href="/listing" aria-current={tab === "all" && !isSkiCatalog ? "page" : undefined} className={"ui-btn " + (tab === "all" && !isSkiCatalog ? "bg-violet-50 text-violet-800 border-violet-200" : "bg-white")}>Wszystkie ogłoszenia</Link>
-      {CATEGORIES.map(c=><Link key={c.value} className="ui-btn bg-white" href={`/listing?marketplaceCategory=${c.value}`}>{c.label}</Link>)}
-      <Link href={SKI_CATALOG_URL} aria-current={isSkiCatalog ? "page" : undefined} className={"ui-btn " + (isSkiCatalog ? "bg-violet-50 text-violet-800 border-violet-200" : "bg-white")}>{SKI_CATALOG_LABEL}</Link>
-      <Link href="/listing?tab=my" aria-current={tab === "my" ? "page" : undefined} className={"ui-btn " + (tab === "my" ? "bg-violet-50 text-violet-800 border-violet-200" : "bg-white")}>Moje ogłoszenia</Link>
+    <nav className="flex flex-wrap gap-2" aria-label="Kategorie ogłoszeń">
+      {[{value:'',label:'Wszystkie'},...CATEGORIES].map(c => {
+        const active=tab==='all' && marketplaceCategory===c.value;
+        return <Link key={c.value} href={c.value?`/listing?marketplaceCategory=${c.value}`:'/listing'} aria-current={active?'page':undefined} className={'ui-btn '+(active?'ui-btn-primary':'bg-white')}>{c.label}</Link>;
+      })}
     </nav>
+    <Link href="/listing?tab=my" aria-current={tab==='my'?'page':undefined} className="ui-btn bg-white w-fit">Moje ogłoszenia</Link>
     {tab === "my" && <nav className="flex gap-2 border-b border-slate-200" aria-label="Status ogłoszeń">{[["all","Wszystkie"],["published","Opublikowane"],["drafts","Szkice"]].map(([value,label])=><Link key={value} href={"/listing?tab=my&status="+value} aria-current={status === value ? "page" : undefined} className={"border-b-2 px-4 py-3 text-sm font-semibold " + (status === value ? "border-violet-600 text-violet-700" : "border-transparent text-slate-500")}>{label}</Link>)}</nav>}
     <ListingFilters key={JSON.stringify(filterValues)} {...filterValues} pregnancy={pregnancy} />
     {min !== undefined && max !== undefined && min > max && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Cena minimalna nie może być wyższa od maksymalnej. Popraw zakres cen.</p>}

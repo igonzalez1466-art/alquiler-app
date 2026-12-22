@@ -11,6 +11,10 @@ import {
   createMarketplaceListing, hasVerifiedListingPhone, LISTING_PHONE_REQUIRED, ListingPhoneRequiredError,
   listingPhoneVerificationUrl, MARKETPLACE_SUSPENDED, MarketplaceSuspendedError,
 } from "@/app/lib/marketplaceModeration";
+import { isSzukamEnabled } from '@/app/lib/szukamEnvironment';
+import { isSzukamListingRequest, szukamReturnUrl, szukamNewListingUrl, SZUKAM_CITY } from '@/app/lib/szukam';
+import { isListingCategory } from '@/app/lib/listingCategories';
+import { warsawCalendarDate } from '@/app/lib/rentalCalendarDate';
 import ListingForm from "./ListingForm";
 import { readListingFields, readListingPhotos } from "./listingValidation";
 import { uploadListingPhotos } from "./uploadListingPhotos";
@@ -28,18 +32,23 @@ function emailSignature() {
   `;
 }
 
-type SearchParams = { error?: string };
+type SearchParams = { error?: string; szukamRequest?: string };
 
 export default async function NewListingPage({
   searchParams,
 }: {
   searchParams?: Promise<SearchParams>;
 }) {
+  const sp = (await searchParams) ?? {};
+  const requestId = typeof sp.szukamRequest === "string" ? sp.szukamRequest : undefined;
+  const returnPath = requestId ? szukamNewListingUrl(requestId) : "/listing/new";
   const session = await getSession();
-  if (!session?.user?.id) redirect("/login?callbackUrl=/listing/new");
+  if (!session?.user?.id) redirect("/login?callbackUrl="+encodeURIComponent(returnPath));
 
   const identityVerified = await getRequiredIdentity(session.user.id);
-  const sp = (await searchParams) ?? {};
+  const request = requestId && isSzukamEnabled() ? await prisma.szukamRequest.findUnique({where:{id:requestId}}):null;
+  if (requestId && (!request || !isSzukamListingRequest(request,session.user.id,warsawCalendarDate(new Date())))) redirect('/szukam?error=request');
+  const szukamCategory = request && isListingCategory(request.category) ? request.category : undefined;
   const errorMsg = sp.error;
 
   /* ===================== SERVER ACTION ===================== */
@@ -66,6 +75,10 @@ export default async function NewListingPage({
 
     const fields = readListingFields(formData);
     if (fields.error !== undefined) return fields;
+    if (requestId) {
+      const current = isSzukamEnabled() ? await prisma.szukamRequest.findUnique({where:{id:requestId}}):null;
+      if (!current || !isSzukamListingRequest(current,userId,warsawCalendarDate(new Date())) || fields.values.category!==current.category || fields.values.city.trim().toLocaleLowerCase('pl-PL')!==SZUKAM_CITY.toLocaleLowerCase('pl-PL')) return {error:'Prośba jest niedostępna lub ogłoszenie nie pasuje do jej kategorii i miasta.'};
+    }
     const photos = readListingPhotos(formData);
     if (photos.error !== undefined) return photos;
     const uploadedImages = await uploadListingPhotos(photos.files);
@@ -157,7 +170,7 @@ export default async function NewListingPage({
       }
     }
 
-    redirect("/listing?ok=1");
+    redirect(requestId ? szukamReturnUrl(requestId,listing.id) : "/listing?ok=1");
   }
 
   /* ===================== JSX ===================== */
@@ -179,7 +192,8 @@ export default async function NewListingPage({
         </div>
       )}
 
-      <ListingForm action={createListingAction} identityVerified={identityVerified} />
+      {request && <aside className="surface-card mb-5 p-4 space-y-2"><p className="font-semibold">Dodajesz ogłoszenie do prośby w Szukam</p><p>{request.title}</p><p>{request.district}, Wrocław · {request.startDate.toISOString().slice(0,10)} – {request.endDate.toISOString().slice(0,10)}</p><p className="text-sm">Po publikacji wrócisz do prośby, aby potwierdzić ofertę i godziny odbioru.</p><Link className="underline" href={szukamReturnUrl(request.id)}>Wróć do prośby</Link></aside>}
+      <ListingForm action={createListingAction} identityVerified={identityVerified} szukamCategory={szukamCategory} />
     </div>
   );
 }
