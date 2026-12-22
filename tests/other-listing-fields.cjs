@@ -2,7 +2,7 @@ const fs=require('fs'),path=require('path'),vm=require('vm'),ts=require('typescr
 const root=path.resolve(__dirname,'..');let states=[],cursor=0,saved=null,user='owner';
 const jsx=(type,props)=>({type,props});
 function load(file){const exports={};function req(id){
- if(id==='react/jsx-runtime')return{jsx,jsxs:jsx};if(id==='react')return{useState:initial=>{const i=cursor++;if(!(i in states))states[i]=initial;return[states[i],value=>{states[i]=typeof value==='function'?value(states[i]):value}]}};
+ if(id==='react/jsx-runtime')return{jsx,jsxs:jsx};if(id==='react')return{useRef:initial=>({current:initial}),useEffect:()=>{},useState:initial=>{const i=cursor++;if(!(i in states))states[i]=initial;return[states[i],value=>{states[i]=typeof value==='function'?value(states[i]):value}]}};
  if(id==='@/app/lib/identityRequirement')return{getRequiredIdentity:async()=>true};
  if(id==='@/app/lib/prisma'){
   const db={user:{findUnique:async()=>({phone:'+48123456789',phoneVerifiedAt:new Date()})},listing:{create:async({data})=>{saved=data;return data}},$queryRaw:async()=>[{marketplaceSuspendedAt:null}]};

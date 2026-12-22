@@ -1,9 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import MapClient from "./MapClient";
 import ListingResults, { type Listing } from "./ListingResults";
 
-export default function ListingExplorer({ listings, markers, showStatus }: { listings: Listing[]; markers: unknown[]; showStatus: boolean }) {
+export default function ListingExplorer({ listings, markers, showStatus, sortControl }: { listings: Listing[]; markers: unknown[]; showStatus: boolean; sortControl?: ReactNode }) {
   const [desktop, setDesktop] = useState(false);
   const [desktopMap, setDesktopMap] = useState(!showStatus);
   const [mobileMap, setMobileMap] = useState(false);
@@ -15,8 +15,9 @@ export default function ListingExplorer({ listings, markers, showStatus }: { lis
   }, []);
   const mapVisible = desktop ? desktopMap : mobileMap;
   return <div className="space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-sm text-slate-600"><strong className="text-slate-900">{listings.length}</strong> {listings.length === 1 ? "ogłoszenie" : listings.length % 10 >= 2 && listings.length % 10 <= 4 && (listings.length % 100 < 12 || listings.length % 100 > 14) ? "ogłoszenia" : "ogłoszeń"}</p>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="order-last w-full text-sm text-slate-600 lg:order-first lg:w-auto"><strong className="text-slate-900">{listings.length}</strong> {listings.length === 1 ? "ogłoszenie" : listings.length % 10 >= 2 && listings.length % 10 <= 4 && (listings.length % 100 < 12 || listings.length % 100 > 14) ? "ogłoszenia" : "ogłoszeń"}</p>
+      {sortControl}
       <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1" aria-label="Widok ogłoszeń">
         <button type="button" aria-pressed={!mapVisible} onClick={() => desktop ? setDesktopMap(false) : setMobileMap(false)} className={`rounded-lg px-4 py-2 text-sm font-semibold ${!mapVisible ? "bg-violet-100 text-violet-800" : "text-slate-600"}`}>Lista</button>
         <button type="button" aria-pressed={mapVisible} onClick={() => desktop ? setDesktopMap(true) : setMobileMap(true)} className={`rounded-lg px-4 py-2 text-sm font-semibold ${mapVisible ? "bg-violet-100 text-violet-800" : "text-slate-600"}`}>{desktop ? "Lista i mapa" : "Mapa"}</button>

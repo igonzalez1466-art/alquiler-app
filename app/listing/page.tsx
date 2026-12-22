@@ -9,6 +9,8 @@ import { getServerSession } from "next-auth";
 import { authConfig } from "@/auth.config";
 import { redirect } from "next/navigation";
 import ListingFilters from "./ListingFilters";
+import { blockingBookingDates } from "@/app/lib/approvalExpiry";
+import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
 
 import { isSportCode, isAccessoryCode } from "@/app/lib/listingAttributes";
 
@@ -95,6 +97,9 @@ type Search = {
   materials?: string;
   min?: string;
   max?: string;
+  pickup?: string;
+  from?: string;
+  to?: string;
 };
 
 const parseNum = (v?: string) => {
@@ -171,6 +176,15 @@ export default async function ListingPage({
   const garmentType = garmentRaw && Object.keys(enumLabels).filter(key => !["WOMAN","MAN","UNISEX","KIDS"].includes(key)).includes(garmentRaw) ? garmentRaw as GarmentType : undefined;
 
   const accessoryType = garmentType === "ACCESORIO" && isAccessoryCode(p.accessoryType ?? "") ? p.accessoryType : undefined;
+  const parseDate = (value?: string) => {
+    if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const date = new Date(value + "T00:00:00Z");
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? date : null;
+  };
+  const from = parseDate(p.from);
+  const to = parseDate(p.to);
+  const pickup = p.pickup === "1";
+  const dateRangeValid = !!from && !!to && from <= to;
   const min = parseNum(p.min);
   const max = parseNum(p.max);
 
@@ -253,6 +267,11 @@ export default async function ListingPage({
     });
   }
 
+  if (pickup) AND.push({ metodoEnvio: { in: ["RECOGIDA_LOCAL", "BOTH", "OTRO"] } });
+  if (dateRangeValid && from && to) {
+    AND.push({ bookings: { none: { ...blockingBookingDates(), ...shippingOverlapWhere(from, to) } } });
+    AND.push({ minimumRentalDays: { lte: (to.getTime() - from.getTime()) / 86400000 + 1 } });
+  }
   if (AND.length) where.AND = AND;
 
   /* ======================= QUERY ======================= */
@@ -267,6 +286,7 @@ export default async function ListingPage({
       isDraft: true,
       moderationBlockedAt: true,
       pricePerDay: true,
+      metodoEnvio: true,
       city: true,
       postalCode: true,
       lat: true,
@@ -309,24 +329,24 @@ export default async function ListingPage({
       imageAlt: l.images[0]?.alt ?? l.title,
     }));
 
-  const filterValues = {marketplaceCategory,itemType,model,specifications,dimensions,tab, status: tab === "my" ? status : "", sort, q, city, marca, gender: gender ?? "", sport, pregnancy: pregnancy ? "1" : "", garmentType: garmentType ?? "", accessoryType: accessoryType ?? "", size, color: color ?? "", materials: material ?? "", min: min === undefined ? "" : String(min), max: max === undefined ? "" : String(max)};
-  return <div className="mx-auto max-w-7xl space-y-6 pb-8">
+  const filterValues = {pickup: pickup ? "1" : "", from: dateRangeValid ? p.from! : "", to: dateRangeValid ? p.to! : "", marketplaceCategory,itemType,model,specifications,dimensions,tab, status: tab === "my" ? status : "", sort, q, city, marca, gender: gender ?? "", sport, pregnancy: pregnancy ? "1" : "", garmentType: garmentType ?? "", accessoryType: accessoryType ?? "", size, color: color ?? "", materials: material ?? "", min: min === undefined ? "" : String(min), max: max === undefined ? "" : String(max)};
+  return <div className="mx-auto max-w-7xl space-y-3 pb-8 lg:space-y-6">
     <header className="flex flex-wrap items-end justify-between gap-4">
-      <div><p className="text-xs font-semibold uppercase tracking-widest text-violet-700">{tab === "my" ? "Twoja szafa" : "Odkryj coś dla siebie"}</p><h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">{tab === "my" ? "Moje ogłoszenia" : marketplaceCategory ? categoryLabel(marketplaceCategory) : "Znajdź coś dla siebie"}</h1><p className="mt-2 text-sm text-slate-500">{tab === "my" ? "Zarządzaj publikacjami i przygotuj nowe ogłoszenia." : "Wypożycz na wyjątkową okazję. Znajdź coś w swojej okolicy."}</p></div>
-      <Link href="/listing/new" className="ui-btn ui-btn-primary">+ Dodaj ogłoszenie</Link>
+      <div><p className="hidden text-xs font-semibold uppercase tracking-widest text-violet-700 lg:block">{tab === "my" ? "Twoja szafa" : "Odkryj coś dla siebie"}</p><h1 className="text-2xl font-bold tracking-tight lg:mt-2 lg:text-4xl">{tab === "my" ? "Moje ogłoszenia" : marketplaceCategory ? categoryLabel(marketplaceCategory) : "Ogłoszenia"}</h1><p className="mt-2 hidden text-sm text-slate-500 lg:block">{tab === "my" ? "Zarządzaj publikacjami i przygotuj nowe ogłoszenia." : "Wypożycz na wyjątkową okazję. Znajdź coś w swojej okolicy."}</p></div>
+      <div className="flex items-center gap-2"><Link href="/listing?tab=my" aria-current={tab==='my'?'page':undefined} className="ui-btn bg-white px-2 text-xs lg:px-4 lg:text-sm">Moje ogłoszenia</Link><Link href="/listing/new" className="ui-btn ui-btn-primary hidden lg:inline-flex">+ Dodaj ogłoszenie</Link></div>
     </header>
-    <nav className="flex flex-wrap gap-2" aria-label="Kategorie ogłoszeń">
+    <nav className="grid grid-cols-4 gap-1.5 lg:flex lg:flex-wrap lg:gap-2" aria-label="Kategorie ogłoszeń">
       {[{value:'',label:'Wszystkie'},...CATEGORIES].map(c => {
         const active=tab==='all' && marketplaceCategory===c.value;
-        return <Link key={c.value} href={c.value?`/listing?marketplaceCategory=${c.value}`:'/listing'} aria-current={active?'page':undefined} className={'ui-btn '+(active?'ui-btn-primary':'bg-white')}>{c.label}</Link>;
+        return <Link key={c.value} href={c.value?`/listing?marketplaceCategory=${c.value}`:'/listing'} aria-current={active?'page':undefined} className={'ui-btn min-w-0 px-1 text-[11px] lg:px-4 lg:text-sm '+(active?'ui-btn-primary':'bg-white')}><span className="lg:hidden">{({FASHION:"Moda",HOME:"Dom",SPORT:"Sport"} as Record<string,string>)[c.value] ?? c.label}</span><span className="hidden lg:inline">{c.label}</span></Link>;
       })}
     </nav>
-    <Link href="/listing?tab=my" aria-current={tab==='my'?'page':undefined} className="ui-btn bg-white w-fit">Moje ogłoszenia</Link>
     {tab === "my" && <nav className="flex gap-2 border-b border-slate-200" aria-label="Status ogłoszeń">{[["all","Wszystkie"],["published","Opublikowane"],["drafts","Szkice"]].map(([value,label])=><Link key={value} href={"/listing?tab=my&status="+value} aria-current={status === value ? "page" : undefined} className={"border-b-2 px-4 py-3 text-sm font-semibold " + (status === value ? "border-violet-600 text-violet-700" : "border-transparent text-slate-500")}>{label}</Link>)}</nav>}
     <ListingFilters key={JSON.stringify(filterValues)} {...filterValues} pregnancy={pregnancy} />
+    {(p.from || p.to) && !dateRangeValid && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Wybierz prawidłowy dzień odbioru i zwrotu.</p>}
     {min !== undefined && max !== undefined && min > max && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Cena minimalna nie może być wyższa od maksymalnej. Popraw zakres cen.</p>}
-    <ListingControls filters={filterValues} sort={sort} />
-    <ListingExplorer listings={listings} markers={markers} showStatus={tab === "my"} />
+    <ListingControls filters={filterValues} sort={sort} section="chips" />
+    <ListingExplorer listings={listings} markers={markers} showStatus={tab === "my"} sortControl={<ListingControls filters={filterValues} sort={sort} section="sort" />} />
   </div>;
 }
 

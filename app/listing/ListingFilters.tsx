@@ -2,12 +2,13 @@
 
 import { CATEGORIES, HOME_TYPES, sportItemTypes, isEquipmentSportCompatible } from "@/app/lib/listingCategories";
 import GarmentTypeFields from "@/app/components/GarmentTypeFields";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { SPORT_OPTIONS } from "@/app/lib/listingAttributes";
 
 type Props = {
   marketplaceCategory:string; itemType:string; model:string; specifications:string; dimensions:string;
+  pickup: string; from: string; to: string;
   tab: string;
   status: string;
   sort: string;
@@ -93,6 +94,7 @@ const MATERIALS = [
 
 export default function ListingFilters({
   marketplaceCategory,itemType,model,specifications,dimensions,tab, status, sort, min, max,
+  pickup, from, to,
   q,
   city,
   marca,
@@ -105,6 +107,29 @@ export default function ListingFilters({
   color,
   materials,
 }: Props) {
+  const [mobileFilters, setMobileFilters] = useState(false);
+  const filterButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!mobileFilters) return;
+    const media = window.matchMedia("(min-width: 1024px)");
+    const previous = document.body.style.overflow;
+    if (!media.matches) {
+      document.body.style.overflow = "hidden";
+      closeButton.current?.focus();
+    }
+    const closeOnResize = () => { if (media.matches) setMobileFilters(false); };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setMobileFilters(false); filterButton.current?.focus(); }
+    };
+    media.addEventListener("change", closeOnResize);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previous;
+      media.removeEventListener("change", closeOnResize);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [mobileFilters]);
   const [category,setCategory]=useState(marketplaceCategory);
   const [selectedType,setSelectedType]=useState(itemType);
   const [selectedSport,setSelectedSport]=useState(sport);
@@ -114,18 +139,18 @@ export default function ListingFilters({
 
   return (
     <div>
-      <form action="/listing" method="GET" className="surface-card space-y-4 p-4 sm:p-6">
+      <form action="/listing" method="GET" className="space-y-3 lg:surface-card lg:space-y-4 lg:p-6">
         <input type="hidden" name="tab" value={tab} />
         <input type="hidden" name="status" value={status} />
         <input type="hidden" name="sort" value={sort} />
         {/* Buscador */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <label className="text-sm">
-            <span className="block text-xs text-gray-600 mb-1">Szukaj</span>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-3 lg:gap-3">
+          <label className="col-span-2 text-sm lg:col-span-1">
+            <span className="sr-only lg:not-sr-only lg:block lg:text-xs lg:text-gray-600 lg:mb-1">Szukaj</span>
             <input
               name="q"
               defaultValue={q}
-              placeholder="Tytuł, opis, marka..."
+              placeholder="Czego szukasz? Tytuł, opis, marka…"
               className="w-full border rounded-lg px-3 py-2 text-sm"
             />
           </label>
@@ -142,12 +167,16 @@ export default function ListingFilters({
             />
           </label>
 
-          <div className="flex items-end"><button type="submit" className="ui-btn ui-btn-primary w-full">Szukaj ogłoszeń</button></div>
+          <div className="flex items-end"><button type="submit" className="ui-btn ui-btn-primary w-full">Szukaj</button></div>
         </div>
 
+        <button ref={filterButton} type="button" aria-expanded={mobileFilters} aria-controls="catalog-filter-panel" onClick={()=>setMobileFilters(!mobileFilters)} className="ui-btn w-full lg:hidden">{mobileFilters ? "Ukryj filtry" : "Filtry"}</button>
+        {mobileFilters && <button type="button" aria-label="Zamknij filtry" tabIndex={-1} onClick={()=>{setMobileFilters(false);filterButton.current?.focus();}} className="fixed inset-0 z-[60] bg-slate-900/40 lg:hidden" />}
+        <div id="catalog-filter-panel" className={`catalog-filter-panel space-y-3 rounded-2xl border border-slate-200 bg-white p-3 lg:block lg:border-0 lg:p-0 ${mobileFilters ? "block" : "hidden"}`}>
+        <div className="flex items-center justify-between lg:hidden"><h2 className="text-xl font-bold">Filtry</h2><button ref={closeButton} type="button" onClick={()=>{setMobileFilters(false);filterButton.current?.focus();}} className="ui-btn px-3" aria-label="Zamknij panel filtrów">×</button></div>
         <label className="block text-sm">Kategoria<select name="marketplaceCategory" value={category} onChange={e=>{setCategory(e.target.value);setSelectedType('');setSelectedSport('');if (e.target.value === 'HOME' || e.target.value === 'SPORT') setPregnancyOnly(false);}} className="w-full border rounded-lg px-3 py-2"><option value="">Wszystkie</option>{CATEGORIES.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
-        {(category === "HOME" || category === "SPORT") && <div className="grid gap-3 sm:grid-cols-2">
-          {category === "SPORT" && <label>Dyscyplina sportu
+        {(category === "HOME" || category === "SPORT") && <div className="grid grid-cols-2 gap-3">
+          {category === "SPORT" && <label className="min-w-0">Dyscyplina sportu
             <select name="sport" value={selectedSport} onChange={event => {
               const next = event.target.value;
               setSelectedSport(next);
@@ -157,7 +186,7 @@ export default function ListingFilters({
               {SPORT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>}
-          <label>Rodzaj przedmiotu
+          <label className="min-w-0">Rodzaj przedmiotu
             <select key={category} name="itemType" value={selectedType} disabled={category === "SPORT" && !selectedSport}
               onChange={event => setSelectedType(event.target.value)} className="w-full border rounded-lg px-3 py-2 disabled:bg-slate-100">
               <option value="">{category === "SPORT" && !selectedSport ? "Najpierw wybierz dyscyplinę" : "Wszystkie"}</option>
@@ -168,13 +197,18 @@ export default function ListingFilters({
           {category === "HOME" ? <>
             <label>Model<input name="model" defaultValue={model} className="w-full border rounded-lg px-3 py-2" /></label>
             <label>Parametry techniczne<input name="specifications" defaultValue={specifications} className="w-full border rounded-lg px-3 py-2" /></label>
-          </> : <label>Rozmiar / wymiary<input name="dimensions" defaultValue={dimensions} className="w-full border rounded-lg px-3 py-2" /></label>}
+          </> : <label className="min-w-0">Rozmiar / wymiary<input name="dimensions" defaultValue={dimensions} className="w-full border rounded-lg px-3 py-2" /></label>}
           {category === "SPORT" && <>
             <label>Płeć<select name="gender" defaultValue={gender} className="w-full border rounded-lg px-3 py-2"><option value="">Wszyscy</option><option value="WOMAN">Kobieta</option><option value="MAN">Mężczyzna</option><option value="UNISEX">Unisex</option><option value="KIDS">Dziecko</option></select></label>
             <label>Rozmiar odzieży / obuwia<select name="size" defaultValue={size} className="w-full border rounded-lg px-3 py-2"><option value="">Wszystkie</option>{SIZES.map(value=><option key={value}>{value}</option>)}</select></label>
           </>}
           <label>Marka<input name="marca" defaultValue={marca} className="w-full border rounded-lg px-3 py-2" /></label>
         </div>}
+        <div className="grid grid-cols-2 gap-2">
+          <label className="min-w-0 text-sm">Dzień odbioru<input type="date" name="from" defaultValue={from} className="block w-full border px-2 py-2" /></label>
+          <label className="min-w-0 text-sm">Dzień zwrotu<input type="date" name="to" defaultValue={to} className="block w-full border px-2 py-2" /></label>
+        </div>
+        <label className="flex items-center gap-2 rounded-xl bg-violet-50 p-3 text-sm"><input type="checkbox" name="pickup" value="1" defaultChecked={pickup === "1"} className="h-4 w-4" /> Tylko odbiór osobisty</label>
         {/* Filtros principales */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           {/* Garment */}
@@ -286,6 +320,7 @@ export default function ListingFilters({
           >
             Wyczyść filtry
           </Link>
+        </div>
         </div>
       </form>
     </div>
