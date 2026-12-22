@@ -1,5 +1,8 @@
 // app/chat/[id]/page.tsx
 import Link from "next/link";
+import Image from "next/image";
+import ChatShell from "../ChatShell";
+import { chatListingPhoto, chatListingSelect, getChatInbox } from "../inboxData";
 import { chatBookingSelect, isChatClosed } from "@/app/lib/chatAccess";
 import { prisma } from "@/app/lib/prisma";
 import { getServerSession } from "next-auth/next";
@@ -37,7 +40,7 @@ export default async function ChatDetailPage({ params }: PageProps) {
   const convo = await prisma.conversation.findUnique({
     where: { id },
     include: {
-      listing: { select: { id: true, title: true, available: true, isDraft: true } },
+      listing: { select: chatListingSelect },
       booking: { select: { ...chatBookingSelect, startDate: true, endDate: true } },
       buyer: { select: { id: true, name: true, image: true } },
       seller: { select: { id: true, name: true, image: true } },
@@ -58,38 +61,38 @@ export default async function ChatDetailPage({ params }: PageProps) {
   const other = userId === convo.buyerId ? convo.seller : convo.buyer;
 
   const isClosed = isChatClosed(convo);
+  const photo = chatListingPhoto(convo.listing);
+  const inbox = await getChatInbox(userId, id);
 
   return (
-    <div className="mobile-chat-layout mx-auto max-w-3xl lg:space-y-4 lg:px-6 lg:py-8">
+    <ChatShell items={inbox} activeId={id}>
+    <div className="mobile-chat-layout chat-conversation">
       <ChatReadReceipt conversationId={id} readThrough={convo.messages.at(-1)?.createdAt.toISOString() ?? null} />
-      <Link href="/chat" className="hidden text-sm font-medium text-indigo-700 hover:underline lg:inline-flex">← Wróć do czatów</Link>
 
-      <div className="flex shrink-0 items-center gap-3 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm lg:p-4">
+      <header className="chat-conversation-head flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white p-3 lg:gap-3 lg:px-5 lg:py-4">
         <Link href="/chat" aria-label="Wróć do czatów" className="inline-flex h-10 w-7 shrink-0 items-center justify-center text-slate-600 lg:hidden"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5"><path d="M20 12H5m7-7-7 7 7 7"/></svg></Link>
-        <span aria-hidden="true" className="flex h-10 w-10 lg:h-12 lg:w-12 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xl font-bold text-indigo-700">
-          {other?.name?.trim().charAt(0).toUpperCase() || "?"}
-        </span>
+        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-100 text-lg font-bold text-violet-700 lg:h-12 lg:w-12">{other?.name?.trim().charAt(0).toUpperCase() || "?"}</span>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-bold text-gray-900">{other?.name ?? "Użytkownik"}</h1>
-          {convo.booking && <Link href={`/bookings/${convo.booking.id}`} className="block text-sm font-medium text-indigo-700 hover:underline">Rezerwacja #{convo.booking.bookingNumber} · {formatRentalDateRange(convo.booking.startDate, convo.booking.endDate)}</Link>}
-          <Link href={`/listing/${convo.listing.id}`} className="block truncate text-sm font-medium text-indigo-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">
-            Artykuł: {convo.listing.title} ↗
-          </Link>
+          <h2 className="truncate text-lg font-bold text-slate-900">{other?.name ?? "Użytkownik"}</h2>
+          {convo.booking ? <Link href={`/bookings/${convo.booking.id}`} className="block text-xs font-medium text-violet-700 hover:underline">Rezerwacja #{convo.booking.bookingNumber} · {formatRentalDateRange(convo.booking.startDate, convo.booking.endDate)}</Link> : <p className="text-xs text-slate-500">Pytanie o przedmiot</p>}
         </div>
-        {isClosed && <span className="rounded-full bg-gray-100 px-2 py-1 text-xs font-medium text-gray-600">Zamknięty</span>}
-      </div>
+        {isClosed && <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600">Zamknięty</span>}
+        <Link href={`/listing/${convo.listing.id}`} className="flex w-full min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-white p-1.5 text-xs font-semibold text-violet-700 hover:border-violet-300 lg:w-auto lg:max-w-[42%]">
+          {photo && <span className="relative h-8 w-8 shrink-0 overflow-hidden rounded-lg lg:h-10 lg:w-10"><Image src={photo} alt="" fill sizes="40px" className="object-cover"/></span>}
+          <span className="flex-1 truncate">{convo.listing.title}</span><span aria-hidden="true" className="px-1">↗</span>
+        </Link>
+      </header>
 
       {isClosed && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div className="mx-3 mt-2 shrink-0 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 lg:mx-5">
           Ten czat jest zamknięty. Nie możesz wysyłać wiadomości.
         </div>
       )}
 
-      {!isClosed && <aside className="shrink-0 rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-2 text-xs leading-relaxed text-indigo-950 lg:hidden">
-        <p className="font-semibold">Bezpieczny wynajem</p><p>{chatSafetyNotice}</p>
-        {restrictChatBeforePayment(convo.booking) && <p className="font-medium">{chatPrepaymentNotice}</p>}
+      {!isClosed && <aside className="mx-3 mt-2 shrink-0 rounded-xl border border-violet-100 bg-violet-50 px-3 py-2 text-xs leading-relaxed text-violet-950 lg:mx-5">
+        <p className="font-semibold text-violet-800">Bezpieczny wynajem</p><p>{chatSafetyNotice} {restrictChatBeforePayment(convo.booking) && <strong>{chatPrepaymentNotice}</strong>}</p>
       </aside>}
-      <ChatMessagesPane lastMessageId={convo.messages.at(-1)?.id}>
+      <ChatMessagesPane key={id} lastMessageId={convo.messages.at(-1)?.id}>
         {convo.messages.length === 0 && !isClosed && (
           <div className="py-14 text-center">
             <p className="font-semibold text-gray-900">Rozpocznij rozmowę</p>
@@ -104,19 +107,20 @@ export default async function ChatDetailPage({ params }: PageProps) {
           const stamp = formatChatDateTime(m.createdAt);
 
           return (
-            <div key={m.id} className="space-y-2 lg:space-y-3">
+            <div key={m.id} className="space-y-2">
               {messageDay !== previousDay && <div className="flex items-center gap-3 py-1 text-xs text-gray-500">
                 <span className="h-px flex-1 bg-gray-200" />
                 <span>{m.createdAt.toLocaleDateString("pl-PL", { timeZone: "Europe/Warsaw", day: "numeric", month: "long", year: "numeric" })}</span>
                 <span className="h-px flex-1 bg-gray-200" />
               </div>}
-              <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[85%] break-words rounded-2xl px-3 py-2 shadow-sm lg:px-4 lg:py-3 sm:max-w-[75%] ${mine ? "rounded-br-sm bg-indigo-600 text-white" : "rounded-bl-sm border border-gray-200 bg-white text-gray-900"}`}>
-                  <p className={`mb-1 text-xs font-semibold ${mine ? "text-indigo-100" : "text-indigo-700"}`}>
+              <div className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}>
+                {!mine && <span aria-hidden="true" className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-violet-100 text-xs font-bold text-violet-700">{m.sender.name?.trim().charAt(0).toUpperCase() || "?"}</span>}
+                <div className={`max-w-[85%] break-words rounded-2xl px-3 py-2 shadow-sm lg:px-4 lg:py-3 sm:max-w-[75%] ${mine ? "rounded-br-sm bg-violet-700 text-white" : "rounded-bl-sm border border-gray-200 bg-white text-gray-900"}`}>
+                  <p className="sr-only">
                     {mine ? "Ty" : m.sender.name ?? "Użytkownik"}
                   </p>
                   <p className="whitespace-pre-wrap text-sm leading-relaxed">{m.text}</p>
-                  <p className={`mt-1 text-right text-xs lg:mt-2 ${mine ? "text-indigo-100" : "text-gray-500"}`}>{stamp}</p>
+                  <p className={`mt-1 text-right text-[10px] ${mine ? "text-violet-100" : "text-gray-500"}`}>{stamp}</p>
                 </div>
               </div>
             </div>
@@ -126,5 +130,6 @@ export default async function ChatDetailPage({ params }: PageProps) {
 
       <SendMessageForm conversationId={id} isClosed={isClosed} restrictBeforePayment={restrictChatBeforePayment(convo.booking)} />
     </div>
+    </ChatShell>
   );
 }

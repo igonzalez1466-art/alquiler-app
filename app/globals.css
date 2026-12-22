@@ -107,3 +107,35 @@
   .catalog-map-layout { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
 }
 .leaflet-marker-icon.catalog-map-price { background: #6d28d9; color: white; border: 2px solid white; box-shadow: 0 2px 6px #17233a33; border-radius: 999px; display: grid; place-items: center; font-weight: 700; font-size: 12px; white-space: nowrap; }
+
+/* Chat has one scrollable inbox and one scrollable conversation. */
+.chat-shell { max-width: 1320px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.chat-workspace { display: grid; min-height: 0; overflow: hidden; background: white; border: 1px solid #e2e8f0; border-radius: 18px; }
+.chat-conversation { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: #f8fafc; }
+.chat-thread-list { overscroll-behavior: contain; }
+@media (min-width: 1024px) {
+  body > main:has(.chat-shell) { max-width: 1400px; }
+  .chat-workspace { grid-template-columns: minmax(290px, 350px) minmax(0, 1fr); height: max(540px, calc(100dvh - 155px)); }
+  .chat-inbox { border-right: 1px solid #e2e8f0; }
+}
+@media (max-width: 1023px) {
+  body:has(.chat-shell) > main { padding: 0; }
+  body:has(.chat-shell) > footer { display: none; }
+  .chat-shell { gap: 0; }
+  .chat-shell-title { display: none; }
+  .chat-workspace { display: flex; flex-direction: column; height: calc(100dvh - var(--mobile-header-height) - var(--mobile-nav-height)); border: 0; border-radius: 0; }
+  .chat-with-thread > .chat-inbox { display: none; }
+  .chat-inbox { height: 100%; }
+  .chat-conversation.mobile-chat-layout { height: 100%; padding: 0; gap: 0; }
+  .chat-conversation .mobile-chat-composer { margin-inline: 0; }
+}
+
+@media (min-width: 1024px) {
+  body:has(.chat-shell) button[aria-controls="guided-help"] {
+    position: static; width: 40px; height: 40px; padding: 0;
+    background: transparent; color: #475569; box-shadow: none;
+  }
+  body:has(.chat-shell) button[aria-controls="guided-help"] > span { display: none; }
+  body:has(.chat-shell) button[aria-controls="guided-help"]:hover { background: #f3ebff; }
+  body:has(.chat-shell) #guided-help { top: 72px; bottom: auto; right: 24px; }
+}

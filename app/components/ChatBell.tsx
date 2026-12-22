@@ -86,8 +86,8 @@ export function ChatUnreadBadge({ total, mobile = false }: { total: number; mobi
   return <span aria-hidden="true" className={mobile ? "mobile-chat-badge" : "min-w-5 h-5 px-1 rounded-full bg-red-600 text-white text-xs inline-flex items-center justify-center"}>{total > 99 ? "99+" : total}</span>;
 }
 
-export function ChatBellLink({ total }: { total: number }) {
-  return <Link href="/chat" className="relative inline-flex items-center gap-2" aria-label={total > 0 ? `Chat, ${total} nieprzeczytanych wiadomości` : undefined}>
+export function ChatBellLink({ total, active = false }: { total: number; active?: boolean }) {
+  return <Link href="/chat" aria-current={active ? "page" : undefined} className={`relative inline-flex items-center gap-2 ${active ? "rounded-full bg-violet-50 px-3 py-1.5 text-violet-800" : ""}`} aria-label={total > 0 ? `Chat, ${total} nieprzeczytanych wiadomości` : undefined}>
     <span>💬 Chat</span><ChatUnreadBadge total={total}/>
   </Link>;
 }

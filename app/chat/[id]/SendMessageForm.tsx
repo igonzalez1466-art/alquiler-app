@@ -3,7 +3,7 @@ import { userMessage } from "@/app/lib/userMessage";
 
 import { useRef, useState, useTransition } from "react";
 import { sendMessageAction } from "./actions";
-import { chatPrepaymentNotice, chatSafetyMessage, chatSafetyNotice, detectChatSafetyReason } from "@/app/lib/chatSafety";
+import { chatSafetyMessage, detectChatSafetyReason } from "@/app/lib/chatSafety";
 
 export default function SendMessageForm({ conversationId, isClosed, restrictBeforePayment }: { conversationId: string; isClosed: boolean; restrictBeforePayment: boolean }) {
   const [draft, setDraft] = useState("");
@@ -13,14 +13,7 @@ export default function SendMessageForm({ conversationId, isClosed, restrictBefo
   const reason = restrictBeforePayment ? detectChatSafetyReason(draft) : null;
 
   return (
-    <div className="mobile-chat-composer space-y-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm sm:p-4">
-      {!isClosed && (
-        <aside className="hidden space-y-1 rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-3 text-xs leading-relaxed text-indigo-950 lg:block">
-          <p className="font-semibold">Bezpieczny wynajem</p>
-          <p>{chatSafetyNotice}</p>
-          {restrictBeforePayment && <p className="font-medium">{chatPrepaymentNotice}</p>}
-        </aside>
-      )}
+    <div className="mobile-chat-composer space-y-2 border-t border-slate-200 bg-white p-3 lg:px-5 lg:py-4">
       <form
         action={(formData) => {
           if (isClosed || submitting.current || reason) return;
@@ -57,10 +50,11 @@ export default function SendMessageForm({ conversationId, isClosed, restrictBefo
         />
         <button
           type="submit"
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-wait disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-700 px-4 py-3 text-sm font-semibold text-white transition hover:bg-violet-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 disabled:cursor-wait disabled:opacity-50"
           disabled={isClosed || pending || !!reason}
         >
           {pending && <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
+          {!pending && <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="hidden h-5 w-5 lg:block"><path d="m21 3-7 18-3-8-8-3 18-7ZM11 13l10-10"/></svg>}
           {pending ? "Wysyłanie…" : "Wyślij"}
         </button>
       </form>

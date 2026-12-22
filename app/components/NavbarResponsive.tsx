@@ -86,7 +86,7 @@ export default function NavbarResponsive({
           )}
 
           {/* Chat */}
-          {isLoggedIn && userId && <ChatBellLink total={unread} />}
+          {isLoggedIn && userId && <ChatBellLink total={unread} active={isActive("/chat")} />}
 
           {/* Login / Logout */}
           <div>{auth}</div>

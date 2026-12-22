@@ -7,12 +7,12 @@ export default function ChatMessagesPane({ lastMessageId, children }: { lastMess
   const followsLatest = useRef(true);
   useEffect(() => {
     const element = pane.current;
-    if (element && followsLatest.current && window.matchMedia("(max-width: 1023px)").matches) {
+    if (element && followsLatest.current) {
       element.scrollTop = element.scrollHeight;
     }
   }, [lastMessageId]);
   return <div ref={pane} onScroll={event => {
     const element = event.currentTarget;
     followsLatest.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
-  }} className="mobile-chat-messages min-h-72 space-y-2 rounded-2xl lg:space-y-4 border border-gray-200 bg-gray-50/70 p-3 sm:p-5">{children}</div>;
+  }} className="mobile-chat-messages min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50 p-3 lg:p-5"><div className="flex min-h-full flex-col justify-end gap-2 lg:gap-3">{children}</div></div>;
 }

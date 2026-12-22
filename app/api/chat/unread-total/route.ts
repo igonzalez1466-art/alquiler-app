@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/app/lib/prisma";
+import { countChatUnread } from "@/app/lib/chatUnread";
 import { getServerSession } from "next-auth/next";
 import type { Session } from "next-auth";
 import { authConfig } from "@/auth.config";
@@ -28,21 +29,7 @@ export async function GET() {
     },
   });
 
-  const counts = await Promise.all(
-    convs.map((c) => {
-      const iAmBuyer = userId === c.buyerId;
-      const myLastRead = iAmBuyer ? c.buyerLastReadAt : c.sellerLastReadAt;
-      const otherId = iAmBuyer ? c.sellerId : c.buyerId;
-
-      return prisma.message.count({
-        where: {
-          conversationId: c.id,
-          senderId: otherId,
-          ...(myLastRead ? { createdAt: { gt: myLastRead } } : {}),
-        },
-      });
-    })
-  );
+  const counts = await Promise.all(convs.map(c => countChatUnread(userId, c)));
 
   const total = counts.reduce((a, b) => a + b, 0);
 
