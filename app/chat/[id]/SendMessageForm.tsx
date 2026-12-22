@@ -13,9 +13,9 @@ export default function SendMessageForm({ conversationId, isClosed, restrictBefo
   const reason = restrictBeforePayment ? detectChatSafetyReason(draft) : null;
 
   return (
-    <div className="space-y-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm sm:p-4">
+    <div className="mobile-chat-composer space-y-2 rounded-2xl border border-gray-200 bg-white p-3 shadow-sm sm:p-4">
       {!isClosed && (
-        <aside className="space-y-1 rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-3 text-xs leading-relaxed text-indigo-950">
+        <aside className="hidden space-y-1 rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-3 text-xs leading-relaxed text-indigo-950 lg:block">
           <p className="font-semibold">Bezpieczny wynajem</p>
           <p>{chatSafetyNotice}</p>
           {restrictBeforePayment && <p className="font-medium">{chatPrepaymentNotice}</p>}

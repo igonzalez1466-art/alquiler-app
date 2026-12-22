@@ -8,7 +8,7 @@ import { getPusherClient } from "@/app/lib/pusher-client";
 
 type Props = { userId: string };
 
-export default function ChatBell({ userId }: Props) {
+export function useUnreadChatTotal(userId?: string | null) {
   const [total, setTotal] = useState<number>(0);
   const router = useRouter();
 
@@ -28,6 +28,7 @@ export default function ChatBell({ userId }: Props) {
   }, []);
 
   useEffect(() => {
+    if (!userId) return;
     let mounted = true;
     const versions = requestVersion;
 
@@ -77,14 +78,20 @@ export default function ChatBell({ userId }: Props) {
     };
   }, [userId, router, fetchUnread]);
 
-  return (
-    <Link href="/chat" className="relative inline-flex items-center gap-2">
-      <span>💬 Chat</span>
-      {total > 0 && (
-        <span className="min-w-5 h-5 px-1 rounded-full bg-red-600 text-white text-xs inline-flex items-center justify-center">
-          {total > 99 ? "99+" : total}
-        </span>
-      )}
-    </Link>
-  );
+  return userId ? total : 0;
+}
+
+export function ChatUnreadBadge({ total, mobile = false }: { total: number; mobile?: boolean }) {
+  if (total <= 0) return null;
+  return <span aria-hidden="true" className={mobile ? "mobile-chat-badge" : "min-w-5 h-5 px-1 rounded-full bg-red-600 text-white text-xs inline-flex items-center justify-center"}>{total > 99 ? "99+" : total}</span>;
+}
+
+export function ChatBellLink({ total }: { total: number }) {
+  return <Link href="/chat" className="relative inline-flex items-center gap-2" aria-label={total > 0 ? `Chat, ${total} nieprzeczytanych wiadomości` : undefined}>
+    <span>💬 Chat</span><ChatUnreadBadge total={total}/>
+  </Link>;
+}
+
+export default function ChatBell({ userId }: Props) {
+  return <ChatBellLink total={useUnreadChatTotal(userId)}/>;
 }

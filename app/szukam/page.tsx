@@ -64,7 +64,7 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
           error === "pickup" ? "Potwierdź, że możesz przekazać przedmiot osobiście." :
           "Sprawdź dostępność ogłoszenia, okres najmu i godziny odbioru."}
       </p>}
-      {userId ? <details className="surface-card space-y-3 p-4">
+      {userId ? <details id="szukam-new" open={params.new === "1" || undefined} className="surface-card scroll-mt-24 space-y-3 p-4">
         <summary className="cursor-pointer font-semibold text-violet-700">+ Dodaj własną prośbę</summary>
         <form action={publishSzukamRequest} className="grid gap-3">
           <label className="grid gap-1">Czego szukasz?<input className="ui-input" name="title" placeholder="Np. wiertarka, kurtka narciarska" required maxLength={120} /></label>

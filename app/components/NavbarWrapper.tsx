@@ -1,3 +1,4 @@
+import { isSzukamEnabled } from "@/app/lib/szukamEnvironment";
 import NavbarResponsive from "./NavbarResponsive";
 import AuthLinks from "./AuthLinks";
 import { getServerSession } from "next-auth/next";
@@ -22,10 +23,12 @@ export default async function NavbarWrapper() {
 
   return (
     <NavbarResponsive
+      key={userId ?? "guest"}
       isLoggedIn={isLoggedIn}
       userId={userId}
       userRole={userRole}
       auth={<AuthLinks />}
+      szukamEnabled={isSzukamEnabled()}
     />
   );
 }

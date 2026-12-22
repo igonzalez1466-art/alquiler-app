@@ -1,10 +1,11 @@
 import "./globals.css";
-import GuidedHelp from "./components/GuidedHelp";
 import PolishFormValidation from "./components/PolishFormValidation";
 import NavbarWrapper from "./components/NavbarWrapper";
 import CookieBanner from "./components/CookieBanner";
 import AnalyticsLoader from "./components/AnalyticsLoader";
 import Footer from "./components/Footer"; // 👈 añade el footer
+
+export const viewport = { viewportFit: "cover" as const };
 
 export const metadata = {
   title: "MojaSzafa — wypożyczaj ubrania",
@@ -28,7 +29,6 @@ export default function RootLayout({
 
         {/* Footer con enlace y botón para cookies */}
         <Footer />
-        <GuidedHelp />
 
         {/* Banner de cookies */}
         <CookieBanner />
