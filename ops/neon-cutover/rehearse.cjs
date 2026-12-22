@@ -26,12 +26,13 @@ function exactBytes(entry, bytes) {
 }
 
 function verifyPackage() {
-  assert.deepEqual(manifest.batches.map(batch => batch.length), [8, 48]);
-  assert.deepEqual(manifest.batches[1].slice(-8).map(entry => entry.name),
+  assert.deepEqual(manifest.batches.map(batch => batch.length), [8, 49]);
+  assert.deepEqual(manifest.batches[1].slice(-9).map(entry => entry.name),
     ["20261208140000_private_lister_declaration", "20261208160000_marketplace_moderation",
       "20261210190000_listing_terms_acceptance", "20261214222000_marketplace_reports",
       "20261215100000_marketplace_suspension_notice", "20261217120000_szukam_local_rentals",
-      "20261218190000_booking_delivery_agreement", "20261220190000_listing_categories"]);
+      "20261218190000_booking_delivery_agreement", "20261220190000_listing_categories",
+      "20261221220000_szukam_categories"]);
   const entries = [...manifest.baseline, ...manifest.batches.flat()];
   const names = entries.map(entry => entry.name);
   assert.deepEqual(names, [...new Set(names)].sort());
@@ -208,7 +209,7 @@ async function rehearse(files, pgBin) {
     checkAccountModeration("account-moderation-after-second-pass");
     checkNewBookingFields("new-booking-fields-after-second-pass");
     checkNewTables("new-tables-after-second-pass");
-    console.log("PASS: 8 + 48 applied, all journal SHA-256 verified, existing listings undeclared and unblocked, existing accounts unsuspended, no retroactive terms or delivery agreements, legacy categories FASHION, empty schema diff, zero pending.");
+    console.log("PASS: 8 + 49 applied, all journal SHA-256 verified, existing listings undeclared and unblocked, existing accounts unsuspended, no retroactive terms or delivery agreements, legacy categories FASHION, empty schema diff, zero pending.");
   } finally {
     if (fs.existsSync(path.join(pgData, "postmaster.pid"))) {
       pg("stop", "pg_ctl", ["stop", "-D", pgData, "-m", "fast", "-w"]);
@@ -219,7 +220,7 @@ async function rehearse(files, pgBin) {
 (async () => {
   const files = verifyPackage();
   if (process.argv[2] === "--verify") {
-    console.log("PASS: baseline + 56 exact SHA-256, with LF and CRLF checkouts simulated.");
+    console.log("PASS: baseline + 57 exact SHA-256, with LF and CRLF checkouts simulated.");
     return;
   }
   assert.ok(path.isAbsolute(process.argv[2] ?? ""), "Pass the absolute path to the local PostgreSQL bin directory, or --verify.");
