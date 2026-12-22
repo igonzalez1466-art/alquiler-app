@@ -90,3 +90,20 @@
   }
   .catalog-filter-panel label { font-size: .82rem; }
 }
+
+/* The catalog form remains a single form on all screen sizes. */
+@media (min-width: 1024px) {
+  body > main:has(.catalog-page) { max-width: 1480px; }
+  .catalog-workspace { display: grid; grid-template-columns: minmax(220px, 250px) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .catalog-filter-wrapper, .catalog-filter-form { display: contents; }
+  .catalog-search-row { grid-column: 1 / -1; grid-row: 1; }
+  .catalog-filter-panel { grid-column: 1; grid-row: 2; }
+  .catalog-results-area { grid-column: 2; grid-row: 2; }
+  .catalog-filter-panel label { font-size: .82rem; }
+  .catalog-filter-panel input:not([type="checkbox"]), .catalog-filter-panel select { min-width: 0; min-height: 38px; padding: 7px 9px; font-size: .82rem; }
+  .catalog-map-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 1280px) {
+  .catalog-map-layout { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+}
+.leaflet-marker-icon.catalog-map-price { background: #6d28d9; color: white; border: 2px solid white; box-shadow: 0 2px 6px #17233a33; border-radius: 999px; display: grid; place-items: center; font-weight: 700; font-size: 12px; white-space: nowrap; }

@@ -1,10 +1,10 @@
 "use client";
 
-import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "@/app/leaflet-fix.css";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 // ✅ Leaflet icon fix (SIN any)
@@ -56,56 +56,57 @@ function FitToMarkers({ markers }: { markers: MarkerData[] }) {
   return null;
 }
 
-/**
- * Separa markers que tienen las MISMAS coordenadas (o casi iguales)
- * para que no se pisen y puedas clickar todos.
- */
-function spreadOverlappingMarkers(markers: MarkerData[]) {
-  const groups = new Map<string, MarkerData[]>();
-
-  for (const m of markers) {
-    const key = `${m.lat.toFixed(6)},${m.lng.toFixed(6)}`;
-    const arr = groups.get(key) ?? [];
-    arr.push(m);
-    groups.set(key, arr);
-  }
-
-  const R = 0.00018; // ~15-25m aprox
-  const out: MarkerData[] = [];
-
-  for (const arr of groups.values()) {
-    if (arr.length === 1) {
-      out.push(arr[0]);
-      continue;
+// Group labels whose displayed bounds overlap at the current zoom.
+function MapMarkers({ markers }: { markers: MarkerData[] }) {
+  const router = useRouter();
+  const map = useMap();
+  const [zoom, setZoom] = useState(map.getZoom());
+  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
+  const groups = useMemo(() => {
+    const groups: { point: L.Point; items: MarkerData[] }[] = [];
+    for (const marker of markers) {
+      const point = map.project([marker.lat, marker.lng], zoom);
+      const group = groups.find(g => Math.abs(g.point.x - point.x) < 70 && Math.abs(g.point.y - point.y) < 34);
+      if (group) group.items.push(marker);
+      else groups.push({ point, items: [marker] });
     }
+    return groups;
+  }, [map, markers, zoom]);
 
-    arr.forEach((m, idx) => {
-      const angle = (2 * Math.PI * idx) / arr.length;
-      out.push({
-        ...m,
-        lat: m.lat + R * Math.cos(angle),
-        lng: m.lng + R * Math.sin(angle),
-      });
-    });
-  }
-
-  return out;
+  return <>{groups.map(({ items }) => {
+    const first = items[0];
+    const label = items.length > 1 ? `${items.length} ${items.length % 10 >= 2 && items.length % 10 <= 4 && (items.length % 100 < 12 || items.length % 100 > 14) ? "oferty" : "ofert"}` :
+      typeof first.pricePerDay === "number" && Number.isFinite(first.pricePerDay) ?
+        `${new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 2 }).format(first.pricePerDay)} zł` : "Oferta";
+    const icon = L.divIcon({ className: "catalog-map-price", html: label, iconSize: [68, 32], iconAnchor: [34, 16] });
+    return <Marker key={items.map(item => item.id).join(":")} position={[first.lat, first.lng]} icon={icon}>
+      <Popup className="p-0">
+        <div className="max-h-[260px] w-52 space-y-2 overflow-y-auto md:w-64">
+          {items.map(item => <article key={item.id} className={`overflow-hidden rounded-lg border border-slate-200 bg-white ${items.length > 1 ? "flex items-start" : ""}`}>
+            {item.imageUrl && <div className={`overflow-hidden ${items.length > 1 ? "h-20 w-20 shrink-0" : "h-24 w-full"}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={item.imageUrl} alt={item.imageAlt ?? item.title} className="h-full w-full object-cover" />
+            </div>}
+            <div className="min-w-0 flex-1 space-y-1 p-2.5">
+              <h3 className="line-clamp-2 text-sm font-semibold leading-tight">{item.title}</h3>
+              {item.city && <p className="text-xs text-slate-600">{item.city}</p>}
+              {typeof item.pricePerDay === "number" && <p className="text-sm font-semibold">{item.pricePerDay} zł / dzień</p>}
+              <button onClick={() => router.push(`/listing/${item.id}`)} className="mt-2 w-full rounded-md bg-violet-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-800">Zobacz</button>
+            </div>
+          </article>)}
+        </div>
+      </Popup>
+    </Marker>;
+  })}</>;
 }
 
 export default function ListingMap({ markers }: { markers: MarkerData[] }) {
-  const router = useRouter();
-
-  const spreadMarkers = useMemo(
-    () => spreadOverlappingMarkers(markers),
-    [markers]
-  );
-
   const DEFAULT_CENTER: [number, number] = [52.2297, 21.0122]; // Warszawa
-  const center: [number, number] = spreadMarkers.length
-    ? [spreadMarkers[0].lat, spreadMarkers[0].lng]
+  const center: [number, number] = markers.length
+    ? [markers[0].lat, markers[0].lng]
     : DEFAULT_CENTER;
 
-  const zoom = spreadMarkers.length ? 10 : 6;
+  const zoom = markers.length ? 10 : 6;
 
   return (
     <div className="relative z-0 w-full h-[480px] rounded overflow-hidden border bg-gray-100">
@@ -120,47 +121,9 @@ export default function ListingMap({ markers }: { markers: MarkerData[] }) {
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
-        <FitToMarkers markers={spreadMarkers} />
+        <FitToMarkers markers={markers} />
 
-        {spreadMarkers.map((m) => (
-          <Marker key={m.id} position={[m.lat, m.lng]}>
-            <Popup className="p-0">
-              <div className="w-52 md:w-64 rounded-lg bg-white shadow-md overflow-hidden border border-gray-200">
-                {m.imageUrl && (
-                  <div className="h-24 w-full overflow-hidden">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={m.imageUrl}
-                      alt={m.imageAlt ?? m.title}
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                )}
-
-      <div className="p-2.5 space-y-1">
-  <div className="font-semibold text-sm leading-tight line-clamp-2">
-    {m.title}
-  </div>
-
-  {m.city && <div className="text-xs text-gray-600">{m.city}</div>}
-
-  {typeof m.pricePerDay === "number" && (
-    <div className="text-xs md:text-sm font-semibold text-gray-900">
-      {m.pricePerDay} zł / dzień
-    </div>
-  )}
-
-  <button
-    onClick={() => router.push(`/listing/${m.id}`)}
-    className="mt-2 w-full bg-indigo-600 text-white text-xs md:text-sm font-medium px-3 py-1.5 rounded-md hover:bg-indigo-700 transition"
-  >
-    Zobacz
-  </button>
-</div>
-              </div>
-            </Popup>
-          </Marker>
-        ))}
+        <MapMarkers markers={markers} />
       </MapContainer>
     </div>
   );

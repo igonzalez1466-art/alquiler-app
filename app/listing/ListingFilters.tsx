@@ -138,13 +138,13 @@ export default function ListingFilters({
   const [pregnancyOnly, setPregnancyOnly] = useState(pregnancy && gender === "WOMAN");
 
   return (
-    <div>
-      <form action="/listing" method="GET" className="space-y-3 lg:surface-card lg:space-y-4 lg:p-6">
+    <div className="catalog-filter-wrapper">
+      <form action="/listing" method="GET" className="catalog-filter-form space-y-3">
         <input type="hidden" name="tab" value={tab} />
         <input type="hidden" name="status" value={status} />
         <input type="hidden" name="sort" value={sort} />
         {/* Buscador */}
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-3 lg:gap-3">
+        <div className="catalog-search-row grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_auto] lg:items-end lg:gap-3 lg:rounded-2xl lg:border lg:border-slate-200 lg:bg-white lg:p-3">
           <label className="col-span-2 text-sm lg:col-span-1">
             <span className="sr-only lg:not-sr-only lg:block lg:text-xs lg:text-gray-600 lg:mb-1">Szukaj</span>
             <input
@@ -172,10 +172,11 @@ export default function ListingFilters({
 
         <button ref={filterButton} type="button" aria-expanded={mobileFilters} aria-controls="catalog-filter-panel" onClick={()=>setMobileFilters(!mobileFilters)} className="ui-btn w-full lg:hidden">{mobileFilters ? "Ukryj filtry" : "Filtry"}</button>
         {mobileFilters && <button type="button" aria-label="Zamknij filtry" tabIndex={-1} onClick={()=>{setMobileFilters(false);filterButton.current?.focus();}} className="fixed inset-0 z-[60] bg-slate-900/40 lg:hidden" />}
-        <div id="catalog-filter-panel" className={`catalog-filter-panel space-y-3 rounded-2xl border border-slate-200 bg-white p-3 lg:block lg:border-0 lg:p-0 ${mobileFilters ? "block" : "hidden"}`}>
+        <div id="catalog-filter-panel" className={`catalog-filter-panel space-y-3 rounded-2xl border border-slate-200 bg-white p-3 lg:block lg:p-4 ${mobileFilters ? "block" : "hidden"}`}>
         <div className="flex items-center justify-between lg:hidden"><h2 className="text-xl font-bold">Filtry</h2><button ref={closeButton} type="button" onClick={()=>{setMobileFilters(false);filterButton.current?.focus();}} className="ui-btn px-3" aria-label="Zamknij panel filtrów">×</button></div>
+        <div className="hidden items-center justify-between lg:flex"><h2 className="text-lg font-bold">Filtry</h2><Link href={tab === "my" ? `/listing?tab=my&status=${status}` : "/listing"} className="text-xs font-semibold text-violet-700">Wyczyść</Link></div>
         <label className="block text-sm">Kategoria<select name="marketplaceCategory" value={category} onChange={e=>{setCategory(e.target.value);setSelectedType('');setSelectedSport('');if (e.target.value === 'HOME' || e.target.value === 'SPORT') setPregnancyOnly(false);}} className="w-full border rounded-lg px-3 py-2"><option value="">Wszystkie</option>{CATEGORIES.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
-        {(category === "HOME" || category === "SPORT") && <div className="grid grid-cols-2 gap-3">
+        {(category === "HOME" || category === "SPORT") && <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
           {category === "SPORT" && <label className="min-w-0">Dyscyplina sportu
             <select name="sport" value={selectedSport} onChange={event => {
               const next = event.target.value;
@@ -204,15 +205,15 @@ export default function ListingFilters({
           </>}
           <label>Marka<input name="marca" defaultValue={marca} className="w-full border rounded-lg px-3 py-2" /></label>
         </div>}
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
           <label className="min-w-0 text-sm">Dzień odbioru<input type="date" name="from" defaultValue={from} className="block w-full border px-2 py-2" /></label>
           <label className="min-w-0 text-sm">Dzień zwrotu<input type="date" name="to" defaultValue={to} className="block w-full border px-2 py-2" /></label>
         </div>
         <label className="flex items-center gap-2 rounded-xl bg-violet-50 p-3 text-sm"><input type="checkbox" name="pickup" value="1" defaultChecked={pickup === "1"} className="h-4 w-4" /> Tylko odbiór osobisty</label>
         {/* Filtros principales */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 gap-3">
           {/* Garment */}
-          {(category===""||category==="FASHION")&&<><GarmentTypeFields key={`${garmentType ?? ""}:${accessoryType ?? ""}`} garmentType={garmentType} accessoryType={accessoryType} className="md:col-span-2" />
+          {(category===""||category==="FASHION")&&<><GarmentTypeFields key={`${garmentType ?? ""}:${accessoryType ?? ""}`} garmentType={garmentType} accessoryType={accessoryType} className="lg:col-span-1" />
 
           {/* Size */}
           <label className="text-sm">
@@ -235,7 +236,7 @@ export default function ListingFilters({
         </div>
         {(category===""||category==="FASHION")&&<><button type="button" aria-expanded={open} aria-controls="listing-extra-filters" onClick={()=>setOpen(!open)} className="text-sm font-semibold text-violet-700">{open ? "− Mniej filtrów" : "+ Więcej filtrów"}</button>
         <div id="listing-extra-filters" hidden={!open} className="space-y-4 border-t border-slate-100 pt-4">
-          <div className="grid gap-3 sm:grid-cols-3">          <label className="text-sm">
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">          <label className="text-sm">
             <span className="block text-xs text-gray-600 mb-1">Marka</span>
             <input
               name="marca"
@@ -281,7 +282,7 @@ export default function ListingFilters({
           </label>
 </div>
         {/* Material */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1">
           <label className="text-sm">
             <span className="block text-xs text-gray-600 mb-1">Materiał</span>
             <select
@@ -309,14 +310,14 @@ export default function ListingFilters({
         <div className="w-full flex flex-wrap items-center justify-end gap-2 pt-1">
           <button
             type="submit"
-            className="ui-btn ui-btn-primary"
+            className="ui-btn ui-btn-primary lg:w-full"
           >
             Zastosuj filtry
           </button>
 
           <Link
             href={tab === "my" ? `/listing?tab=my&status=${status}` : "/listing"}
-            className="px-4 py-2 rounded-lg border text-sm font-medium whitespace-nowrap"
+            className="px-4 py-2 rounded-lg border text-sm font-medium whitespace-nowrap lg:hidden"
           >
             Wyczyść filtry
           </Link>

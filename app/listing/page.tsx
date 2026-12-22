@@ -330,23 +330,34 @@ export default async function ListingPage({
     }));
 
   const filterValues = {pickup: pickup ? "1" : "", from: dateRangeValid ? p.from! : "", to: dateRangeValid ? p.to! : "", marketplaceCategory,itemType,model,specifications,dimensions,tab, status: tab === "my" ? status : "", sort, q, city, marca, gender: gender ?? "", sport, pregnancy: pregnancy ? "1" : "", garmentType: garmentType ?? "", accessoryType: accessoryType ?? "", size, color: color ?? "", materials: material ?? "", min: min === undefined ? "" : String(min), max: max === undefined ? "" : String(max)};
-  return <div className="mx-auto max-w-7xl space-y-3 pb-8 lg:space-y-6">
+  return <div className="catalog-page mx-auto space-y-3 pb-8 lg:space-y-5">
     <header className="flex flex-wrap items-end justify-between gap-4">
-      <div><p className="hidden text-xs font-semibold uppercase tracking-widest text-violet-700 lg:block">{tab === "my" ? "Twoja szafa" : "Odkryj coś dla siebie"}</p><h1 className="text-2xl font-bold tracking-tight lg:mt-2 lg:text-4xl">{tab === "my" ? "Moje ogłoszenia" : marketplaceCategory ? categoryLabel(marketplaceCategory) : "Ogłoszenia"}</h1><p className="mt-2 hidden text-sm text-slate-500 lg:block">{tab === "my" ? "Zarządzaj publikacjami i przygotuj nowe ogłoszenia." : "Wypożycz na wyjątkową okazję. Znajdź coś w swojej okolicy."}</p></div>
+      <div><p className="hidden text-xs font-semibold uppercase tracking-widest text-violet-700">{tab === "my" ? "Twoja szafa" : "Odkryj coś dla siebie"}</p><h1 className="text-2xl font-bold tracking-tight lg:text-3xl">{tab === "my" ? "Moje ogłoszenia" : marketplaceCategory ? categoryLabel(marketplaceCategory) : "Ogłoszenia"}</h1><p className="mt-2 hidden text-sm text-slate-500 lg:block">{tab === "my" ? "Zarządzaj publikacjami i przygotuj nowe ogłoszenia." : "Wypożycz na wyjątkową okazję. Znajdź coś w swojej okolicy."}</p></div>
       <div className="flex items-center gap-2"><Link href="/listing?tab=my" aria-current={tab==='my'?'page':undefined} className="ui-btn bg-white px-2 text-xs lg:px-4 lg:text-sm">Moje ogłoszenia</Link><Link href="/listing/new" className="ui-btn ui-btn-primary hidden lg:inline-flex">+ Dodaj ogłoszenie</Link></div>
     </header>
-    <nav className="grid grid-cols-4 gap-1.5 lg:flex lg:flex-wrap lg:gap-2" aria-label="Kategorie ogłoszeń">
+    <nav className="grid grid-cols-4 gap-1.5 lg:gap-3" aria-label="Kategorie ogłoszeń">
       {[{value:'',label:'Wszystkie'},...CATEGORIES].map(c => {
         const active=tab==='all' && marketplaceCategory===c.value;
-        return <Link key={c.value} href={c.value?`/listing?marketplaceCategory=${c.value}`:'/listing'} aria-current={active?'page':undefined} className={'ui-btn min-w-0 px-1 text-[11px] lg:px-4 lg:text-sm '+(active?'ui-btn-primary':'bg-white')}><span className="lg:hidden">{({FASHION:"Moda",HOME:"Dom",SPORT:"Sport"} as Record<string,string>)[c.value] ?? c.label}</span><span className="hidden lg:inline">{c.label}</span></Link>;
+        return <Link key={c.value} href={c.value?`/listing?marketplaceCategory=${c.value}`:'/listing'} aria-current={active?'page':undefined} className={'ui-btn min-w-0 px-1 text-[11px] lg:justify-start lg:gap-3 lg:px-4 lg:py-3 lg:text-sm '+(active?'ui-btn-primary':'bg-white')}><span className="lg:hidden">{({FASHION:"Moda",HOME:"Dom",SPORT:"Sport"} as Record<string,string>)[c.value] ?? c.label}</span><span aria-hidden="true" className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg lg:flex ${active ? "bg-white/20" : "bg-violet-50 text-violet-700"}`}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5">
+            {c.value === "" && <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>}
+            {c.value === "FASHION" && <path d="M10 6a2 2 0 1 1 4 0c0 1-2 2-2 4l9 6v3H3v-3l9-6"/>}
+            {c.value === "HOME" && <path d="m3 10 9-7 9 7v11H3zM9 21V13h6v8"/>}
+            {c.value === "SPORT" && <><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.5 5.5l13 13M18.5 5.5l-13 13"/></>}
+          </svg>
+        </span><span className="hidden lg:inline">{c.label}</span></Link>;
       })}
     </nav>
     {tab === "my" && <nav className="flex gap-2 border-b border-slate-200" aria-label="Status ogłoszeń">{[["all","Wszystkie"],["published","Opublikowane"],["drafts","Szkice"]].map(([value,label])=><Link key={value} href={"/listing?tab=my&status="+value} aria-current={status === value ? "page" : undefined} className={"border-b-2 px-4 py-3 text-sm font-semibold " + (status === value ? "border-violet-600 text-violet-700" : "border-transparent text-slate-500")}>{label}</Link>)}</nav>}
+    <div className="catalog-workspace space-y-3 lg:space-y-0">
     <ListingFilters key={JSON.stringify(filterValues)} {...filterValues} pregnancy={pregnancy} />
+    <div className="catalog-results-area min-w-0 space-y-3">
     {(p.from || p.to) && !dateRangeValid && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Wybierz prawidłowy dzień odbioru i zwrotu.</p>}
     {min !== undefined && max !== undefined && min > max && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Cena minimalna nie może być wyższa od maksymalnej. Popraw zakres cen.</p>}
     <ListingControls filters={filterValues} sort={sort} section="chips" />
     <ListingExplorer listings={listings} markers={markers} showStatus={tab === "my"} sortControl={<ListingControls filters={filterValues} sort={sort} section="sort" />} />
+    </div>
+    </div>
   </div>;
 }
 
