@@ -22,7 +22,7 @@ const destination: Record<string, { href: string; label: string }> = {
   rentSettlement: { href: "#rent-settlement-section", label: "Rozlicz najem" },
 };
 
-function waitingMessage(booking: TaskBooking, userId: string, cancelledByRenter: boolean) {
+export function bookingWaitingMessage(booking: TaskBooking, userId: string, cancelledByRenter: boolean, now = new Date()) {
   const owner = booking.ownerId === userId;
   const claim = readDepositClaim(booking.depositClaim);
   if (booking.status === "CANCELLED") {
@@ -45,21 +45,21 @@ function waitingMessage(booking: TaskBooking, userId: string, cancelledByRenter:
   if (claim?.status === "PENDING") return owner ? "Czekamy na odpowiedź najemcy na propozycję potrącenia z kaucji." : "Sprawdź propozycję potrącenia w incydencie.";
   if (claim?.status === "DISPUTED") return "Spór o kaucję oczekuje na decyzję obsługi serwisu.";
   if (claim?.status === "APPROVED" && !booking.settlementCompletedAt) return "Rozliczenie kaucji zostało zatwierdzone. Oczekujemy na jego wykonanie.";
-  if (booking.status === "PENDING") return getApprovalDeadline(booking.createdAt) <= new Date() ? "Termin akceptacji minął. Rezerwacja oczekuje na anulowanie." : "Czekamy na decyzję właściciela o rezerwacji.";
-  if (booking.status === "AWAITING_PAYMENT" && booking.paymentStatus === "PENDING") return !DEPOSITS_ENABLED && booking.depositCents !== 0 ? "Ta wcześniejsza rezerwacja zawiera kaucję i nie może być już opłacona. Poczekaj na jej anulowanie, a następnie złóż nową prośbę bez kaucji." : isPaymentDeadlineExpired(booking) ? "Termin płatności minął. Rezerwacja oczekuje na sprawdzenie płatności." : "Czekamy na płatność najemcy.";
+  if (booking.status === "PENDING") return getApprovalDeadline(booking.createdAt) <= now ? "Termin akceptacji minął. Rezerwacja oczekuje na anulowanie." : "Czekamy na decyzję właściciela o rezerwacji.";
+  if (booking.status === "AWAITING_PAYMENT" && booking.paymentStatus === "PENDING") return !DEPOSITS_ENABLED && booking.depositCents !== 0 ? "Ta wcześniejsza rezerwacja zawiera kaucję i nie może być już opłacona. Poczekaj na jej anulowanie, a następnie złóż nową prośbę bez kaucji." : isPaymentDeadlineExpired(booking, now) ? "Termin płatności minął. Rezerwacja oczekuje na sprawdzenie płatności." : "Czekamy na płatność najemcy.";
   if (booking.paymentStatus !== "PAID") return "Czekamy na potwierdzenie płatności.";
   const delivered = booking.shippingStatus === "DELIVERED" && ["CONFIRMED", "AUTO_CONFIRMED"].includes(booking.deliveryConfirmationStatus);
-  if (!delivered && owner && ["PENDING", "READY"].includes(booking.shippingStatus) && !canRecordDispatchAt(booking.startDate)) {
+  if (!delivered && owner && ["PENDING", "READY"].includes(booking.shippingStatus) && !canRecordDispatchAt(booking.startDate, now)) {
     const deadline = renterCancellationDeadline(booking.startDate).toLocaleString("pl-PL", { timeZone: "Europe/Warsaw" });
     return `Wysyłkę lub przekazanie możesz zapisać po upływie terminu anulowania przez najemcę (${deadline}).`;
   }
   if (!delivered) return owner ? "Czekamy na potwierdzenie odbioru przez najemcę." : "Czekamy na wysłanie lub przekazanie przedmiotu przez właściciela.";
   const returned = ["CONFIRMED", "AUTO_CONFIRMED"].includes(booking.returnConfirmationStatus);
   if (!returned) return owner ? "Czekamy na zwrot przedmiotu przez najemcę." :
-    booking.endDate > new Date() ? `Wynajem trwa. Termin zwrotu: ${booking.endDate.toLocaleDateString("pl-PL", { timeZone: "Europe/Warsaw" })}.` : "Czekamy na potwierdzenie zwrotu przez właściciela.";
+    booking.endDate > now ? `Wynajem trwa. Termin zwrotu: ${booking.endDate.toLocaleDateString("pl-PL", { timeZone: "Europe/Warsaw" })}.` : "Czekamy na potwierdzenie zwrotu przez właściciela.";
   if (booking.depositStatus === "PAID" && (booking.depositCents ?? 0) > 0) {
     const deadline = getDepositDecisionDeadline(booking.returnConfirmedAt);
-    return deadline && deadline <= new Date() ? "Termin decyzji o kaucji minął. Czekamy na automatyczny zwrot." : "Czekamy na rozliczenie kaucji przez właściciela.";
+    return deadline && deadline <= now ? "Termin decyzji o kaucji minął. Czekamy na automatyczny zwrot." : "Czekamy na rozliczenie kaucji przez właściciela.";
   }
   if ((booking.depositCents ?? 0) === 0 && booking.depositStatus === "NONE") return owner ? "Zwrot potwierdzony. Rozlicz wynagrodzenie za najem." : "Zwrot potwierdzony. Oczekujemy na rozliczenie najmu z właścicielem.";
   return "Wszystkie kroki rezerwacji zostały zakończone.";
@@ -67,7 +67,7 @@ function waitingMessage(booking: TaskBooking, userId: string, cancelledByRenter:
 
 export default function BookingNextAction({ booking, userId, ownerPhoneVerified, cancelledByRenter = false }: Props) {
   const task = bookingTask(booking, userId);
-  const description = task ? task.description : waitingMessage(booking, userId, cancelledByRenter);
+  const description = task ? task.description : bookingWaitingMessage(booking, userId, cancelledByRenter);
   const kind = task?.id.slice(booking.id.length + 1) ?? "";
   const target = task ? task.href.startsWith("/account/incidents/")
     ? { href: task.href, label: task.actionLabel ?? "Odpowiedz na zgłoszenie" }

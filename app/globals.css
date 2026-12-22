@@ -131,11 +131,16 @@
 }
 
 @media (min-width: 1024px) {
-  body:has(.chat-shell) button[aria-controls="guided-help"] {
+  body:has(.chat-shell, .booking-list-page) button[aria-controls="guided-help"] {
     position: static; width: 40px; height: 40px; padding: 0;
     background: transparent; color: #475569; box-shadow: none;
   }
-  body:has(.chat-shell) button[aria-controls="guided-help"] > span { display: none; }
-  body:has(.chat-shell) button[aria-controls="guided-help"]:hover { background: #f3ebff; }
-  body:has(.chat-shell) #guided-help { top: 72px; bottom: auto; right: 24px; }
+  body:has(.chat-shell, .booking-list-page) button[aria-controls="guided-help"] > span { display: none; }
+  body:has(.chat-shell, .booking-list-page) button[aria-controls="guided-help"]:hover { background: #f3ebff; }
+  body:has(.chat-shell, .booking-list-page) #guided-help { top: 72px; bottom: auto; right: 24px; }
 }
+
+@media (min-width: 1024px) {
+  body > main:has(.booking-list-page) { max-width: 1320px; }
+}
+.booking-list-card { scroll-margin-top: 85px; }
