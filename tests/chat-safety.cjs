@@ -106,3 +106,19 @@ test('public text guard rejects contact details and off-platform proposals in li
   assert.equal(policy.publicTextViolation({title:'Zapłacisz mi przy odbiorze'}).field,'title');
   assert.equal(policy.publicTextViolation({title:'Rakieta tenisowa',dimensions:'68 cm',marca:'QA Bosch'}),null);
 });
+
+test('blocks spaced and reversed email addresses and phone groups hidden with filler text', async () => {
+  const cases = ['qa @ g ma .com', 'q a e x a m p l e . c o m @', 'qaexample.com@', '123 abcdef 456 xyzabc 789', '123 abc 456 789'];
+  for (const sample of cases) {
+    assert.equal(policy.detectChatSafetyReason(sample), 'CONTACT', sample);
+    for (const userId of ['buyer', 'seller']) {
+      const unpaid = harness(null, { userId });
+      assert.equal((await unpaid.send(sample)).ok, false);
+      assert.deepEqual(unpaid.calls, ['lock']);
+      assert.equal(unpaid.emails.length, 0);
+      const paid = harness('PAID', { userId });
+      assert.equal((await paid.send(sample)).ok, true);
+    }
+  }
+  for (const sample of ['Czy rakieta jest dostępna?', 'Rozmiar 155 cm', 'Cena 120 PLN, odbiór o 10:30', 'Wymiary 120 x 80 x 60 cm', 'Rezerwacja #10170']) assert.equal(policy.detectChatSafetyReason(sample), null, sample);
+});

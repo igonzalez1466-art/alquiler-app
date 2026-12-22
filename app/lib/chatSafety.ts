@@ -10,6 +10,11 @@ export function restrictChatBeforePayment(booking: { paymentStatus: string } | n
 const email = /[a-z0-9._%+-]+\s*@\s*[a-z0-9-]+(?:\s*\.\s*[a-z0-9-]+)+/i;
 const emailWords = /\s*(?:\(\s*(?:at|malpa)\s*\)|\[\s*(?:at|malpa)\s*\]|\s+(?:at|malpa)\s+)\s*/gi;
 const dotWords = /\s*(?:\(\s*(?:dot|kropka)\s*\)|\[\s*(?:dot|kropka)\s*\]|\s+(?:dot|kropka)\s+)\s*/gi;
+// Require an explicit @ and a domain-shaped suffix while tolerating spaces inside an address.
+const spacedEmail = /[a-z0-9._%+-](?:\s*[a-z0-9._%+-]){0,63}\s*@\s*(?:[a-z0-9-]\s*){1,63}\.\s*(?:[a-z]\s*){2,24}\b/i;
+const reversedEmail = /(?:[a-z0-9._%+-]\s*){2,64}\.\s*(?:[a-z]\s*){2,12}@/i;
+// A nine-digit phone broken into three groups with short filler words between them.
+const disguisedPhone = /(?<![\p{L}\p{N}])\d{3}\s+(?:[a-z]{1,16}\s+){0,2}\d{3}\s+(?:[a-z]{1,16}\s+){0,2}\d{3}(?![\p{L}\p{N}])/u;
 const socialLink = /\b(?:wa\.me|t\.me|m\.me|whatsapp\.com|telegram\.me|telegram\.org|facebook\.com|fb\.com|messenger\.com|instagram\.com|signal\.me|discord\.gg|discord\.com|snapchat\.com)\b/i;
 const contactChannel = /\b(?:napisz|pisz|odezwij sie|kontakt|znajdz mnie|dodaj mnie|daj znac|skontaktuj sie)\b.{0,45}\b(?:whats\s*app\w*|telegram\w*|messenger\w*|instagram\w*|facebook\w*|signal\w*|discord\w*|snapchat\w*|sms\w*|viber\w*|wechat\w*|email\w*|e-mail\w*|mail\w*)\b/i;
 const contactHandle = /\b(?:whats\s*app|telegram|instagram|messenger|signal|snapchat|discord)\s*(?:[:@]|nick\s*:|login\s*:)\s*[\w.]{2,}|\b(?:napisz|pisz|odezwij sie|kontakt)\b.{0,30}\b(?:na priv|na dm|przez sms|przez mail)\b/i;
@@ -38,7 +43,7 @@ export function detectChatSafetyReason(text: string): ChatSafetyReason | null {
     .replace(/(?:rezerwacj\w*\s*)?#\s*\d{1,7}\b/g, " ");
   const phone = /(?<![\p{L}\p{N}])(?:\+?\d[\s().,;:/_–—-]*){8,14}\d(?![\p{L}\p{N}])/u;
   const canonicalEmail = normalized.replace(emailWords, "@").replace(dotWords, ".");
-  if (email.test(canonicalEmail) || phone.test(numbers) || socialLink.test(normalized) || contactChannel.test(normalized) || contactHandle.test(normalized)) return "CONTACT";
+  if (email.test(canonicalEmail) || spacedEmail.test(canonicalEmail) || reversedEmail.test(canonicalEmail) || phone.test(numbers) || disguisedPhone.test(numbers) || socialLink.test(normalized) || contactChannel.test(normalized) || contactHandle.test(normalized)) return "CONTACT";
   return offPlatform.some(pattern => pattern.test(normalized)) ? "OFF_PLATFORM" : null;
 }
 
