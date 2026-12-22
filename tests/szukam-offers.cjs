@@ -19,6 +19,7 @@ function load(file, imports) {
 }
 
 const categories = load("app/lib/listingCategories.ts", {});
+const attributes = load("app/lib/szukamAttributes.ts", {"@/app/lib/listingCategories": categories, "@/app/lib/listingAttributes": load("app/lib/listingAttributes.ts", {})});
 const policy = load("app/lib/szukam.ts", {
   "@/app/lib/listingCategories": categories,
   "@/app/lib/minimumRentalDays": load("app/lib/minimumRentalDays.ts", {}),
@@ -56,6 +57,7 @@ function setup({listingOverride = {}, requestOverride = {}, overlap = false, pre
     "@/app/lib/rentalCalendarDate": {warsawCalendarDate: () => "2026-12-18"},
     "@/app/lib/listingCategories": categories,
     "@/app/lib/szukam": policy,
+    "@/app/lib/szukamAttributes": attributes,
     "@/app/lib/szukamOfferEmail": {sendSzukamOfferNotice: async data => {notices.push(data);}},
   });
   const form = new FormData();
@@ -140,6 +142,7 @@ for (const category of ["FASHION", "HOME", "SPORT"]) {
     const {actions, saved} = setup({listingOverride:{category}, requestOverride:{category}});
     const request = new FormData();
     for (const [key,value] of Object.entries({title:"QA",category,district:"Krzyki",startDate:"2099-12-18",endDate:"2099-12-20"})) request.set(key,value);
+    for (const [key,value] of Object.entries(category==="FASHION"?{garmentType:"VESTIDO",gender:"WOMAN",size:"M"}:category==="SPORT"?{sport:"TENIS",itemType:"Rakieta tenisowa"}:{itemType:"Narzędzia"})) request.set(key,value);
     await assert.rejects(actions.publishSzukamRequest(request), /\/szukam\?view=mine$/);
     assert.equal(saved[0].category,category);
     const offer = setup({listingOverride:{category}, requestOverride:{category}});
@@ -169,3 +172,25 @@ test("category and district filters combine and ignore unsupported input", () =>
   assert.equal(policy.matchesExistingSzukamOfferCategory("SPORT","HOME"),false);
 });
 test("create from request rejects own, expired, and legacy requests",()=>{const req={category:'SPORT',renterId:'renter',startDate:new Date('2099-12-18'),endDate:new Date('2099-12-20')};assert.equal(policy.isSzukamListingRequest(req,'owner','2026-12-22'),true);assert.equal(policy.isSzukamListingRequest(req,'renter','2026-12-22'),false);assert.equal(policy.isSzukamListingRequest(req,'owner','2100-01-01'),false);assert.equal(policy.isSzukamListingRequest({...req,category:null},'owner','2026-12-22'),false);assert.equal(policy.szukamNewListingUrl('a&b'),'/listing/new?szukamRequest=a%26b');assert.equal(policy.szukamReturnUrl('req','new'),'/szukam?request=req&listing=new#szukam-req');});
+
+test("request attributes reject incompatible sport and missing fashion size",()=>{
+  const read=(category,values,required=true)=>attributes.readRequestAttributes(category,{get:key=>values[key]},required);
+  assert.equal(read('SPORT',{sport:'TENIS',itemType:'Snowboard'}),null);
+  assert.equal(read('FASHION',{garmentType:'VESTIDO',gender:'WOMAN'}),null);
+  const fashion=read('FASHION',{garmentType:'VESTIDO',gender:'WOMAN',size:'M',color:'CZERWONY',material:'BAWELNA',itemType:'Narty'});
+  assert.equal(fashion.itemType,undefined);
+  assert.equal(attributes.matchesRequestAttributes(fashion,{...fashion,materials:['BAWELNA']}),true);
+  assert.equal(attributes.matchesRequestAttributes(fashion,{...fashion,size:'L',materials:['BAWELNA']}),false);
+  assert.equal(attributes.matchesRequestAttributes(fashion,{...fashion,materials:['WELNA']}),false);
+  assert.equal(read('SPORT',{sport:'TENIS'},false).sport,'TENIS');
+  assert.equal(attributes.matchesRequestAttributes({},{}),true);
+});
+test("offer rejects listing with wrong requested size and allows compatible listing",async()=>{
+  const requestOverride={garmentType:'VESTIDO',gender:'WOMAN',size:'M'};
+  const wrong=setup({requestOverride,listingOverride:{...requestOverride,size:'L'}});
+  await assert.rejects(wrong.actions.submitSzukamOffer(wrong.form),/error=offer/);
+  assert.equal(wrong.saved.length,0); assert.equal(wrong.notices.length,0);
+  const right=setup({requestOverride,listingOverride:requestOverride});
+  await assert.rejects(right.actions.submitSzukamOffer(right.form),/szukam\?request=request/);
+  assert.equal(right.saved.length,1); assert.equal(right.notices.length,1);
+});

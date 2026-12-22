@@ -64,3 +64,46 @@ export function validateOtherListingFields(data: OtherListingInput): { error: st
   }
   return { values };
 }
+
+export const GARMENT_OPTIONS = [
+  { value: "TRAJE", label: "Garnitur" },
+  { value: "VESTIDO", label: "Sukienka" },
+  { value: "MARYNARKA", label: "Marynarka" },
+  { value: "CAMISA", label: "Koszula" },
+  { value: "BLUSA", label: "Bluzka" },
+  { value: "PANTALON", label: "Spodnie" },
+  { value: "FALDA", label: "Spódnica" },
+  { value: "ABRIGO", label: "Płaszcz" },
+  { value: "CHAQUETA", label: "Kurtka" },
+  { value: "SUDADERA", label: "Bluza" },
+  { value: "JERSEY", label: "Sweter" },
+  { value: "MONO", label: "Kombinezon" },
+  { value: "ACCESORIO", label: "Akcesoria" },
+  { value: "ZAPATO", label: "Buty" },
+  { value: "OTRO", label: "Inne" },
+] as const;
+export const LISTING_SIZES = ['XS','S','M','L','XL','XXL', ...Array.from({length:20},(_,i)=>String(i+15)), '36','38','40','42','44','46','48'];
+export const GENDER_OPTIONS = [{value:'WOMAN',label:'Kobieta'},{value:'MAN',label:'Mężczyzna'},{value:'UNISEX',label:'Unisex'},{value:'KIDS',label:'Dziecko'}] as const;
+
+export const COLORS = [
+  { value: "CZARNY", label: "czarny" },
+  { value: "BIALY", label: "biały" },
+  { value: "SZARY", label: "szary" },
+  { value: "BEZOWY", label: "beżowy" },
+  { value: "BRAZOWY", label: "brązowy" },
+  { value: "CZERWONY", label: "czerwony" },
+  { value: "ROZOWY", label: "różowy" },
+  { value: "ZIELONY", label: "zielony" },
+  { value: "NIEBIESKI", label: "niebieski" },
+] as const;
+
+export const MATERIALS = [
+  { value: "BAWELNA", label: "bawełna" },
+  { value: "WELNA", label: "wełna" },
+  { value: "JEDWAB", label: "jedwab" },
+  { value: "LEN", label: "len" },
+  { value: "POLIESTER", label: "poliester" },
+  { value: "WISKOZA", label: "wiskoza" },
+  { value: "SKORA", label: "skóra" },
+  { value: "INNE", label: "inne" },
+] as const;

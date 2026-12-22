@@ -5,20 +5,25 @@ import { getServerSession } from "next-auth/next";
 import { authConfig } from "@/auth.config";
 import { prisma } from "@/app/lib/prisma";
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
-import { CATEGORIES, categoryLabel, isListingCategory } from "@/app/lib/listingCategories";
+import { categoryLabel, isListingCategory } from "@/app/lib/listingCategories";
 import { matchesSzukamCategory, matchesExistingSzukamOfferCategory, szukamRequestFilters, isSzukamListing, PERSONAL_PICKUP, SZUKAM_CITY, SZUKAM_DISTRICTS, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
 import { publishSzukamRequest } from "./actions";
 import OfferForm from "./OfferForm";
+import RequestFields from "./RequestFields";
+import { readRequestAttributes, matchesRequestAttributes, requestAttributeLabels, type RequestAttributes } from "@/app/lib/szukamAttributes";
 
 const money = new Intl.NumberFormat("pl-PL", {style: "currency", currency: "PLN"});
 const date = new Intl.DateTimeFormat("pl-PL", {dateStyle: "medium", timeZone: "UTC"});
 
-export default async function SzukamPage({searchParams}: {searchParams: Promise<{error?: string; category?: string; district?: string; request?: string; listing?: string; view?: string}>}) {
+export default async function SzukamPage({searchParams}: {searchParams: Promise<{error?: string; category?: string; district?: string; request?: string; listing?: string; view?: string} & Record<string, string | undefined>>}) {
   if (!isSzukamEnabled()) notFound();
   const session = await getServerSession(authConfig);
   const userId = session?.user?.id;
-  const {error, category, district, request: requestId, listing: listingId, view} = await searchParams;
+  const params = await searchParams;
+  const {error, category, district, request: requestId, listing: listingId, view} = params;
   const filters = szukamRequestFilters(category, district);
+  const attributes: RequestAttributes = filters.category ? readRequestAttributes(filters.category,{get:key=>params[key]},false) ?? {} : {};
+  const attributeFilters = Object.fromEntries(Object.entries(attributes).map(([key,value])=>[key,typeof value === "string" ? {equals:value,mode:"insensitive"} : value]));
   const today = warsawCalendarDate(new Date());
   const focused = typeof requestId === 'string' && !!requestId;
   const requestedMine = !!userId && view === 'mine';
@@ -26,7 +31,7 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
   const listUrl = requestedMine ? '/szukam?view=mine' : '/szukam';
   const [requests, owned] = await Promise.all([
     prisma.szukamRequest.findMany({
-      where: {startDate: {gte: new Date(today)}, ...(focused ? {id:requestId} : {...filters,...viewFilter})},
+      where: {startDate: {gte: new Date(today)}, ...(focused ? {id:requestId} : {...filters,...viewFilter,...attributeFilters})},
       orderBy: {createdAt: "desc"},
       take: 50,
       include: {offers: {
@@ -53,7 +58,7 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
         <Link href="/szukam?view=mine" aria-current={mine ? 'page' : undefined} className={`ui-btn ${mine ? 'ui-btn-primary' : 'bg-white'}`}>Moje prośby</Link>
       </nav>}
       {error && <p role="alert" className="text-red-700">
-        {error === "request" ? "Sprawdź tytuł, kategorię, dzielnicę i daty." :
+        {error === "request" ? "Sprawdź tytuł, kategorię, cechy przedmiotu, dzielnicę i daty." :
           error === "pickup" ? "Potwierdź, że możesz przekazać przedmiot osobiście." :
           "Sprawdź dostępność ogłoszenia, okres najmu i godziny odbioru."}
       </p>}
@@ -61,10 +66,7 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
         <summary className="cursor-pointer font-semibold text-violet-700">+ Dodaj własną prośbę</summary>
         <form action={publishSzukamRequest} className="grid gap-3">
           <label className="grid gap-1">Czego szukasz?<input className="ui-input" name="title" placeholder="Np. wiertarka, kurtka narciarska" required maxLength={120} /></label>
-          <label className="grid gap-1">Kategoria<select className="ui-input" name="category" required>
-            <option value="">Wybierz kategorię</option>
-            {CATEGORIES.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}
-          </select></label>
+          <RequestFields required />
           <label className="grid gap-1">Dzielnica<select className="ui-input" name="district" required>
             <option value="">Wybierz dzielnicę</option>
             {SZUKAM_DISTRICTS.map(district => <option key={district}>{district}</option>)}
@@ -81,10 +83,7 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
         <form method="get" className="mt-3 grid gap-3" aria-label="Filtruj prośby">
         {mine && <input type="hidden" name="view" value="mine" />}
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1">Kategoria<select className="ui-input" name="category" defaultValue={filters.category ?? ""}>
-            <option value="">Wszystkie kategorie</option>
-            {CATEGORIES.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}
-          </select></label>
+          <RequestFields initialCategory={filters.category} initial={attributes} />
           <label className="grid gap-1">Dzielnica<select className="ui-input" name="district" defaultValue={filters.district ?? ""}>
             <option value="">Wszystkie dzielnice</option>
             {SZUKAM_DISTRICTS.map(district => <option key={district}>{district}</option>)}
@@ -102,13 +101,14 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
       {requests.map(request => {
         const offers = request.offers ?? [];
         const listings = owned.flatMap(listing => {
-          if (!isSzukamListing(listing) || !matchesSzukamCategory(request.category, listing.category) || offers.some(offer => offer.listingId === listing.id)) return [];
+          if (!isSzukamListing(listing) || !matchesSzukamCategory(request.category, listing.category) || !matchesRequestAttributes(request,listing) || offers.some(offer => offer.listingId === listing.id)) return [];
           const cents = szukamRentCents(listing.pricePerDay, listing.minimumRentalDays, request.startDate, request.endDate);
           return cents === null ? [] : [{id: listing.id, title: listing.title, rent: money.format(cents / 100)}];
         });
         return <article id={`szukam-${request.id}`} key={request.id} className="surface-card space-y-3 p-4">
           <h3 className="text-xl font-semibold">{request.title}</h3>
           <p className="text-sm font-medium text-violet-700">{request.category ? categoryLabel(request.category) : "Bez kategorii (starsza prośba)"}</p>
+          <div className="flex flex-wrap gap-2">{requestAttributeLabels(request).map((label,index)=><span key={index} className="rounded-full border bg-slate-50 px-3 py-1 text-xs">{label}</span>)}</div>
           <p>{PERSONAL_PICKUP} · {request.district}, {SZUKAM_CITY}</p>
           <p>{date.format(request.startDate)} – {date.format(request.endDate)}</p>
           {userId && userId !== request.renterId && (isListingCategory(request.category) ?
@@ -120,10 +120,11 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
             const currentCents = szukamRentCents(offer.listing.pricePerDay, offer.listing.minimumRentalDays, request.startDate, request.endDate);
             return <section key={offer.id} className="space-y-2 rounded-xl border border-violet-200 bg-violet-50/40 p-3">
               <h5 className="font-semibold">{offer.listing.title}</h5>
-              <p>{PERSONAL_PICKUP} · {request.district}, {SZUKAM_CITY} · {offer.pickupFrom}–{offer.pickupTo}</p>
+              <div className="flex flex-wrap gap-2">{requestAttributeLabels(request).map((label,index)=><span key={index} className="rounded-full border bg-slate-50 px-3 py-1 text-xs">{label}</span>)}</div>
+          <p>{PERSONAL_PICKUP} · {request.district}, {SZUKAM_CITY} · {offer.pickupFrom}–{offer.pickupTo}</p>
               <p>Za cały okres: <strong>{money.format(offer.rentAmountCents / 100)}</strong></p>
               {offer.booking ? <Link href={`/bookings/${offer.booking.id}`}>Zobacz rezerwację</Link> : userId === request.renterId &&
-                (isSzukamListing(offer.listing) && matchesExistingSzukamOfferCategory(request.category, offer.listing.category) && currentCents === offer.rentAmountCents
+                (isSzukamListing(offer.listing) && matchesExistingSzukamOfferCategory(request.category, offer.listing.category) && matchesRequestAttributes(request,offer.listing) && currentCents === offer.rentAmountCents
                   ? <Link className="ui-btn ui-btn-primary w-full sm:w-auto" href={`/listing/${offer.listingId}?szukam=${offer.id}`}>Zobacz ofertę i zarezerwuj</Link>
                   : <p>Oferta jest już niedostępna.</p>)}
             </section>;

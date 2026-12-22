@@ -11,6 +11,7 @@ import {
   createMarketplaceListing, hasVerifiedListingPhone, LISTING_PHONE_REQUIRED, ListingPhoneRequiredError,
   listingPhoneVerificationUrl, MARKETPLACE_SUSPENDED, MarketplaceSuspendedError,
 } from "@/app/lib/marketplaceModeration";
+import { matchesRequestAttributes } from "@/app/lib/szukamAttributes";
 import { isSzukamEnabled } from '@/app/lib/szukamEnvironment';
 import { isSzukamListingRequest, szukamReturnUrl, szukamNewListingUrl, SZUKAM_CITY } from '@/app/lib/szukam';
 import { isListingCategory } from '@/app/lib/listingCategories';
@@ -77,7 +78,7 @@ export default async function NewListingPage({
     if (fields.error !== undefined) return fields;
     if (requestId) {
       const current = isSzukamEnabled() ? await prisma.szukamRequest.findUnique({where:{id:requestId}}):null;
-      if (!current || !isSzukamListingRequest(current,userId,warsawCalendarDate(new Date())) || fields.values.category!==current.category || fields.values.city.trim().toLocaleLowerCase('pl-PL')!==SZUKAM_CITY.toLocaleLowerCase('pl-PL')) return {error:'Prośba jest niedostępna lub ogłoszenie nie pasuje do jej kategorii i miasta.'};
+      if (!current || !isSzukamListingRequest(current,userId,warsawCalendarDate(new Date())) || fields.values.category!==current.category || !matchesRequestAttributes(current,fields.values) || fields.values.city.trim().toLocaleLowerCase('pl-PL')!==SZUKAM_CITY.toLocaleLowerCase('pl-PL')) return {error:'Prośba jest niedostępna lub ogłoszenie nie pasuje do jej kategorii i miasta.'};
     }
     const photos = readListingPhotos(formData);
     if (photos.error !== undefined) return photos;
@@ -193,7 +194,7 @@ export default async function NewListingPage({
       )}
 
       {request && <aside className="surface-card mb-5 p-4 space-y-2"><p className="font-semibold">Dodajesz ogłoszenie do prośby w Szukam</p><p>{request.title}</p><p>{request.district}, Wrocław · {request.startDate.toISOString().slice(0,10)} – {request.endDate.toISOString().slice(0,10)}</p><p className="text-sm">Po publikacji wrócisz do prośby, aby potwierdzić ofertę i godziny odbioru.</p><Link className="underline" href={szukamReturnUrl(request.id)}>Wróć do prośby</Link></aside>}
-      <ListingForm action={createListingAction} identityVerified={identityVerified} szukamCategory={szukamCategory} />
+      <ListingForm action={createListingAction} identityVerified={identityVerified} szukamCategory={szukamCategory} szukamAttributes={request ?? undefined} />
     </div>
   );
 }

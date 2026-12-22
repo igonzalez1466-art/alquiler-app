@@ -22,6 +22,7 @@ export function szukamRentCents(pricePerDay: number, minimumDays: number, start:
 export const szukamListingSelect = {
   userId: true, city: true, available: true, isDraft: true, moderationBlockedAt: true,
   pricePerDay: true, minimumRentalDays: true, metodoEnvio: true, category: true,
+  garmentType:true, accessoryType:true, otherGarmentType:true, otherAccessoryType:true, gender:true, size:true, color:true, materials:true, sport:true, otherSport:true, itemType:true, dimensions:true, marca:true, model:true, specifications:true, pregnancy:true,
   ...privateListerDeclarationSelect,
 } as const;
 

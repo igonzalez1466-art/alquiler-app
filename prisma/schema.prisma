@@ -189,6 +189,22 @@ model Listing {
 }
 
 model SzukamRequest {
+  garmentType String?
+  accessoryType String?
+  otherGarmentType String?
+  otherAccessoryType String?
+  gender String?
+  size String?
+  color String?
+  material String?
+  sport String?
+  otherSport String?
+  itemType String?
+  dimensions String?
+  marca String?
+  model String?
+  specifications String?
+  pregnancy Boolean?
   id String @id @default(cuid())
   renterId String
   renter User @relation(fields: [renterId], references: [id], onDelete: Cascade)

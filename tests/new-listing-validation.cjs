@@ -61,6 +61,7 @@ function load(file) {
     if (id === 'next/cache') return { revalidatePath: p => invalidated.push(p) };
     if (id === '@/app/lib/identityRequirement') return { getRequiredIdentity: async () => true, accountIdentityUrl: () => '/account#tozsamosc', IDENTITY_REQUIRED_MESSAGE: 'Zweryfikuj tożsamość.' };
     if (id === '@/app/lib/szukamEnvironment') return { isSzukamEnabled: () => true };
+    if (id === '@/app/lib/szukamAttributes') return load('app/lib/szukamAttributes.ts');
     if (id === '@/app/lib/szukam') return load('app/lib/szukam.ts');
     if (id === '@/app/lib/rentalCalendarDate') return { warsawCalendarDate: () => '2026-12-22' };
     if (id === '@/app/lib/phoneVerification') return load('app/lib/phoneVerification.ts');

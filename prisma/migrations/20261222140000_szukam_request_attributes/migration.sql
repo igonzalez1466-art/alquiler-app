@@ -1,0 +1,17 @@
+ALTER TABLE "SzukamRequest"
+  ADD COLUMN "garmentType" TEXT,
+  ADD COLUMN "accessoryType" TEXT,
+  ADD COLUMN "otherGarmentType" TEXT,
+  ADD COLUMN "otherAccessoryType" TEXT,
+  ADD COLUMN "gender" TEXT,
+  ADD COLUMN "size" TEXT,
+  ADD COLUMN "color" TEXT,
+  ADD COLUMN "material" TEXT,
+  ADD COLUMN "sport" TEXT,
+  ADD COLUMN "otherSport" TEXT,
+  ADD COLUMN "itemType" TEXT,
+  ADD COLUMN "dimensions" TEXT,
+  ADD COLUMN "marca" TEXT,
+  ADD COLUMN "model" TEXT,
+  ADD COLUMN "specifications" TEXT,
+  ADD COLUMN "pregnancy" BOOLEAN;

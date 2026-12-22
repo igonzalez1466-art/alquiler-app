@@ -23,6 +23,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { sendMail } from "@/app/lib/mailer";
 import { DEPOSITS_ENABLED } from "@/app/lib/features";
+import { matchesRequestAttributes } from "@/app/lib/szukamAttributes";
 import { matchesExistingSzukamOfferCategory, isSzukamListing, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
 
@@ -294,7 +295,7 @@ export async function createBookingAction(
       });
       if (!offer || offer.listingId !== listingId || offer.request.renterId !== renterId) redirect("/szukam?error=offer");
       if (offer.booking) redirect(`/bookings/${offer.booking.id}`);
-      if (!isSzukamListing(current) || !matchesExistingSzukamOfferCategory(offer.request.category, current.category) ||
+      if (!isSzukamListing(current) || !matchesExistingSzukamOfferCategory(offer.request.category, current.category) || !matchesRequestAttributes(offer.request,current) ||
           startStr !== offer.request.startDate.toISOString().slice(0, 10) ||
           endStr !== offer.request.endDate.toISOString().slice(0, 10) ||
           startStr < warsawCalendarDate(new Date()) ||

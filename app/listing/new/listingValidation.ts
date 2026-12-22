@@ -1,6 +1,6 @@
 import { categoryFields, isListingCategory } from "@/app/lib/listingCategories";
 import type { Gender, GarmentType, Color, Estado, MetodoEnvio } from "@prisma/client";
-import { isAccessoryCode, isSportCode, validateOtherListingFields } from "@/app/lib/listingAttributes";
+import { MATERIALS, isAccessoryCode, isSportCode, validateOtherListingFields } from "@/app/lib/listingAttributes";
 import { MINIMUM_RENTAL_DAYS, isValidMinimumRentalDays } from "@/app/lib/minimumRentalDays";
 import { DEPOSITS_ENABLED } from "@/app/lib/features";
 import { LOCATION_MESSAGE, readListingLocation } from "./locationValidation";
@@ -18,28 +18,7 @@ export const DELIVERY_OPTIONS = [
   { value: "BOTH", label: "Odbiór osobisty lub InPost" },
 ] as const satisfies ReadonlyArray<{ value: MetodoEnvio; label: string }>;
 
-export const COLORS = [
-  { value: "CZARNY", label: "czarny" },
-  { value: "BIALY", label: "biały" },
-  { value: "SZARY", label: "szary" },
-  { value: "BEZOWY", label: "beżowy" },
-  { value: "BRAZOWY", label: "brązowy" },
-  { value: "CZERWONY", label: "czerwony" },
-  { value: "ROZOWY", label: "różowy" },
-  { value: "ZIELONY", label: "zielony" },
-  { value: "NIEBIESKI", label: "niebieski" },
-] as const;
-
-export const MATERIALS = [
-  { value: "BAWELNA", label: "bawełna" },
-  { value: "WELNA", label: "wełna" },
-  { value: "JEDWAB", label: "jedwab" },
-  { value: "LEN", label: "len" },
-  { value: "POLIESTER", label: "poliester" },
-  { value: "WISKOZA", label: "wiskoza" },
-  { value: "SKORA", label: "skóra" },
-  { value: "INNE", label: "inne" },
-] as const;
+export { COLORS, MATERIALS } from "@/app/lib/listingAttributes";
 
 const ALLOWED_COLORS: ReadonlySet<Color> = new Set([
   "CZARNY",

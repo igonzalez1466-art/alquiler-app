@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { CATEGORIES, HOME_TYPES, sportItemTypes, isEquipmentSportCompatible, type ListingCategory } from "@/app/lib/listingCategories";
-import { SPORT_OPTIONS } from "@/app/lib/listingAttributes";
+import type {RequestAttributes} from "@/app/lib/szukamAttributes";
+import { SPORT_OPTIONS, LISTING_SIZES } from "@/app/lib/listingAttributes";
 import type { Image, Listing } from "@prisma/client";
 import { DEPOSITS_ENABLED } from "@/app/lib/features";
 import GarmentTypeFields from "@/app/components/GarmentTypeFields";
@@ -26,16 +27,17 @@ const labelBase = "text-sm font-medium text-gray-800";
 const sectionTitle = "text-sm font-semibold text-gray-900";
 const sectionHint = "text-xs text-gray-500";
 
-export default function ListingForm({ action, initial, identityVerified, szukamCategory }: {
+export default function ListingForm({ action, initial, identityVerified, szukamCategory, szukamAttributes }: {
   action: (data: FormData) => Promise<PublishResult>;
   initial?: Listing & { images: Pick<Image, "id" | "url">[] };
   identityVerified?: boolean;
   szukamCategory?: ListingCategory;
+  szukamAttributes?: RequestAttributes;
 }) {
   const [category,setCategory]=useState<ListingCategory>((initial?.category as ListingCategory) || szukamCategory || "FASHION");
-  const [equipmentSport, setEquipmentSport] = useState(initial?.sport ?? '');
+  const [equipmentSport, setEquipmentSport] = useState(initial?.sport ?? szukamAttributes?.sport ?? '');
   const [equipmentType, setEquipmentType] = useState(initial?.category === 'SPORT' &&
-    !isEquipmentSportCompatible(initial.itemType ?? '', initial.sport ?? '') ? '' : initial?.itemType ?? '');
+    !isEquipmentSportCompatible(initial.itemType ?? '', initial.sport ?? '') ? '' : initial?.itemType ?? szukamAttributes?.itemType ?? '');
   return (
     <>
       <nav aria-label="Sekcje ogłoszenia" className="mb-5 flex flex-wrap gap-2 text-sm">{[["listing-item", "1. Przedmiot"], ["listing-photos", "2. Zdjęcia"], ["listing-price", initial ? "3. Cena i lokalizacja" : "3. Cena i dostawa"]].map(([id, title]) => <a key={id} href={`#${id}`} className="rounded-full border bg-white px-4 py-2 hover:bg-indigo-50">{title}</a>)}</nav>
@@ -98,13 +100,13 @@ export default function ListingForm({ action, initial, identityVerified, szukamC
               </label>
               <input
                 id="marca"
-                name="marca" defaultValue={initial?.marca ?? undefined}
+                name="marca" defaultValue={initial?.marca ?? szukamAttributes?.marca ?? undefined}
                 placeholder="Np. Mango"
                 className={`${inputBase} mt-1`}
               />
             </div>
 
-            {category === "FASHION" ? <><ListingAttributesFields initial={initial} inputClassName={inputBase} labelClassName={labelBase} /><ListingFieldError name="gender" /><ListingFieldError name="sport" /><ListingFieldError name="otherSport" /><ListingFieldError name="pregnancy" />
+            {category === "FASHION" ? <><ListingAttributesFields initial={initial ?? (szukamAttributes ? {gender:szukamAttributes.gender??null,sport:szukamAttributes.sport??null,otherSport:szukamAttributes.otherSport??null,pregnancy:!!szukamAttributes.pregnancy}:undefined)} inputClassName={inputBase} labelClassName={labelBase} /><ListingFieldError name="gender" /><ListingFieldError name="sport" /><ListingFieldError name="otherSport" /><ListingFieldError name="pregnancy" />
 
             <div>
               <label className={labelBase} htmlFor="size">
@@ -112,44 +114,12 @@ export default function ListingForm({ action, initial, identityVerified, szukamC
               </label>
               <select
                 id="size"
-                name="size" defaultValue={initial?.size ?? undefined}
+                name="size" defaultValue={initial?.size ?? szukamAttributes?.size ?? undefined}
                 required
                 className={`${inputBase} mt-1`}
               >
                 <option value="">Wybierz</option>
-                <option>XS</option>
-                <option>S</option>
-                <option>M</option>
-                <option>L</option>
-                <option>XL</option>
-                <option>XXL</option>
-                <option>15</option>
-                <option>16</option>
-                <option>17</option>
-                <option>18</option>
-                <option>19</option>
-                <option>20</option>
-                <option>21</option>
-                <option>22</option>
-                <option>23</option>
-                <option>24</option>
-                <option>25</option>
-                <option>26</option>
-                <option>27</option>
-                <option>28</option>
-                <option>29</option>
-                <option>30</option>
-                <option>31</option>
-                <option>32</option>
-                <option>33</option>
-                <option>34</option>
-                <option>36</option>
-                <option>38</option>
-                <option>40</option>
-                <option>42</option>
-                <option>44</option>
-                <option>46</option>
-                <option>48</option>
+                {LISTING_SIZES.map(size=><option key={size}>{size}</option>)}
               </select>
 <ListingFieldError name="size" />
             </div>
@@ -160,7 +130,7 @@ export default function ListingForm({ action, initial, identityVerified, szukamC
               </label>
               <select
                 id="color"
-                name="color" defaultValue={initial?.color ?? undefined}
+                name="color" defaultValue={initial?.color ?? szukamAttributes?.color ?? undefined}
                 required
                 className={`${inputBase} mt-1`}
               >
@@ -174,7 +144,7 @@ export default function ListingForm({ action, initial, identityVerified, szukamC
 <ListingFieldError name="color" />
             </div>
 
-            <GarmentTypeFields garmentType={initial?.garmentType ?? undefined} accessoryType={initial?.accessoryType ?? undefined} initialOtherGarment={initial?.otherGarmentType ?? undefined} initialOtherAccessory={initial?.otherAccessoryType ?? undefined} required className="md:col-span-2" inputClassName={`${inputBase} mt-1`} /><ListingFieldError name="garmentType" /><ListingFieldError name="accessoryType" /><ListingFieldError name="otherGarmentType" /><ListingFieldError name="otherAccessoryType" />
+            <GarmentTypeFields garmentType={initial?.garmentType ?? szukamAttributes?.garmentType ?? undefined} accessoryType={initial?.accessoryType ?? szukamAttributes?.accessoryType ?? undefined} initialOtherGarment={initial?.otherGarmentType ?? szukamAttributes?.otherGarmentType ?? undefined} initialOtherAccessory={initial?.otherAccessoryType ?? szukamAttributes?.otherAccessoryType ?? undefined} required className="md:col-span-2" inputClassName={`${inputBase} mt-1`} /><ListingFieldError name="garmentType" /><ListingFieldError name="accessoryType" /><ListingFieldError name="otherGarmentType" /><ListingFieldError name="otherAccessoryType" />
 
             <div className="md:col-span-2">
               <label className={labelBase} htmlFor="material">
@@ -182,7 +152,7 @@ export default function ListingForm({ action, initial, identityVerified, szukamC
               </label>
               <select
                 id="material"
-                name="material" defaultValue={Array.isArray(initial?.materials) ? String(initial.materials[0] ?? "") : ""}
+                name="material" defaultValue={Array.isArray(initial?.materials) ? String(initial.materials[0] ?? "") : szukamAttributes?.material ?? ""}
                 required
                 className={`${inputBase} mt-1`}
               >
@@ -207,7 +177,7 @@ export default function ListingForm({ action, initial, identityVerified, szukamC
                   </select>
                 </label>
                 <ListingFieldError name="sport" />
-                {equipmentSport === "INNY" && <label className={labelBase}>Jaki sport?<input name="otherSport" maxLength={120} required defaultValue={initial?.otherSport ?? ''} className={`${inputBase} mt-1`} /></label>}
+                {equipmentSport === "INNY" && <label className={labelBase}>Jaki sport?<input name="otherSport" maxLength={120} required defaultValue={initial?.otherSport ?? szukamAttributes?.otherSport ?? ''} className={`${inputBase} mt-1`} /></label>}
               </>}
               <label className={labelBase}>Rodzaj przedmiotu
                 <select key={category} name="itemType" required value={equipmentType} disabled={category === "SPORT" && !equipmentSport}
@@ -218,10 +188,10 @@ export default function ListingForm({ action, initial, identityVerified, szukamC
               </label>
               <ListingFieldError name="itemType" />
               {category === "HOME" ? <>
-                <label className={labelBase}>Model<input name="model" defaultValue={initial?.model ?? ''} maxLength={120} className={`${inputBase} mt-1`} /></label>
-                <label className={labelBase}>Parametry techniczne<textarea name="specifications" defaultValue={initial?.specifications ?? ''} maxLength={500} className={`${inputBase} mt-1`} /></label>
+                <label className={labelBase}>Model<input name="model" defaultValue={initial?.model ?? szukamAttributes?.model ?? ''} maxLength={120} className={`${inputBase} mt-1`} /></label>
+                <label className={labelBase}>Parametry techniczne<textarea name="specifications" defaultValue={initial?.specifications ?? szukamAttributes?.specifications ?? ''} maxLength={500} className={`${inputBase} mt-1`} /></label>
                 <ListingFieldError name="specifications" />
-              </> : <label className={labelBase}>Rozmiar / wymiary<input name="dimensions" defaultValue={initial?.dimensions ?? ''} maxLength={120} className={`${inputBase} mt-1`} /></label>}
+              </> : <label className={labelBase}>Rozmiar / wymiary<input name="dimensions" defaultValue={initial?.dimensions ?? szukamAttributes?.dimensions ?? ''} maxLength={120} className={`${inputBase} mt-1`} /></label>}
             </>}
           </div>
         </div>
