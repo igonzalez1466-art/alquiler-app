@@ -80,7 +80,6 @@ export function readListingFields(formData: FormData, fixed?: { title: string; m
   const marca = String(formData.get("marca") || "").trim();
 
   const genderRaw = String(formData.get("gender") || "").trim();
-  const sportEnabled = formData.get("isSport") === "yes";
   const sportRaw = String(formData.get("sport") || "").trim();
   const pregnancy = formData.get("pregnancy") === "yes";
   const garmentTypeRaw = String(formData.get("garmentType") || "").trim();
@@ -122,9 +121,15 @@ export function readListingFields(formData: FormData, fixed?: { title: string; m
     if (!estado || !metodoEnvio) return {error:"Wybierz stan i sposób przekazania.",field:!estado?"estado":"metodoEnvio"};
     const sport = category === "SPORT" ? sportRaw : null;
     if (category === "SPORT" && !isSportCode(sportRaw)) return {error:"Wybierz dyscyplinę sportu.",field:"sport"};
-    const other=validateOtherListingFields({sport,otherSport:String(formData.get("otherSport")??"")});
+    const sportCategory = category === "SPORT";
+    const gender = sportCategory && ALLOWED_GENDERS.has(genderRaw as Gender) ? genderRaw as Gender : null;
+    const color = sportCategory && ALLOWED_COLORS.has(colorRaw as Color) ? colorRaw as Color : null;
+    const garmentType = sportCategory && ALLOWED_GARMENT_TYPES.has(garmentTypeRaw as GarmentType) ? garmentTypeRaw as GarmentType : null;
+    const accessoryRaw = String(formData.get("accessoryType") ?? "");
+    const accessoryType = garmentType === "ACCESORIO" && isAccessoryCode(accessoryRaw) ? accessoryRaw : null;
+    const other=validateOtherListingFields({sport,garmentType,accessoryType,otherGarmentType:String(formData.get("otherGarmentType")??""),otherAccessoryType:String(formData.get("otherAccessoryType")??""),otherSport:String(formData.get("otherSport")??"")});
     if ("error" in other) return other;
-    return {values:{...extra.values,title,description:description||null,pricePerDay,minimumRentalDays,fianza,marca:marca||null,city,postalCode:postalCode||null,country:"PL",lat,lng,gender:null,sport,pregnancy:false,size:null,color:null,garmentType:null,accessoryType:null,...other.values,materials:[],estado,metodoEnvio}};
+    return {values:{...extra.values,title,description:description||null,pricePerDay,minimumRentalDays,fianza,marca:marca||null,city,postalCode:postalCode||null,country:"PL",lat,lng,gender,sport,pregnancy:sportCategory && pregnancy && gender==="WOMAN",size:sportCategory ? size||null : null,color,garmentType,accessoryType,...other.values,materials:sportCategory && ALLOWED_MATERIALS.has(material as (typeof MATERIALS)[number]["value"]) ? [material] : [],estado,metodoEnvio}};
   }
   // ✅ Color (enum Prisma Color)
   const color: Color | null = ALLOWED_COLORS.has(colorRaw as Color)
@@ -149,13 +154,13 @@ export function readListingFields(formData: FormData, fixed?: { title: string; m
     : null;
 
   if (!gender) return { error: "Nieprawidłowa płeć", field: "gender" };
-  if (sportEnabled && !isSportCode(sportRaw)) return { error: "Wybierz dyscyplinę sportu.", field: "sport" };
+  if (formData.get("isSport") === "yes") return { error: "Odzież sportową dodaj w kategorii Sport i rekreacja.", field: "category" };
   if (pregnancy && gender !== "WOMAN") return { error: "Odzież ciążowa jest dostępna tylko dla kategorii Kobieta.", field: "pregnancy" };
   if (!garmentType) return { error: "Nieprawidłowy typ ubrania", field: "garmentType" };
   const accessoryRaw = String(formData.get("accessoryType") || "").trim();
   if (garmentType === "ACCESORIO" && !isAccessoryCode(accessoryRaw)) return { error: "Wybierz rodzaj akcesorium.", field: "accessoryType" };
   const accessoryType = garmentType === "ACCESORIO" ? accessoryRaw : null;
-  const sport = sportEnabled ? sportRaw : null;
+  const sport = null;
   const otherFields = validateOtherListingFields({ garmentType, accessoryType, sport, otherGarmentType: String(formData.get("otherGarmentType") ?? ""), otherAccessoryType: String(formData.get("otherAccessoryType") ?? ""), otherSport: String(formData.get("otherSport") ?? "") });
   if ("error" in otherFields) return otherFields;
 

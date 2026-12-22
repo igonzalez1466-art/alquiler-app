@@ -38,8 +38,8 @@ export function matchesSzukamCategory(category: unknown, listingCategory: unknow
 }
 
 // Existing, uncategorized offers remain usable. New offers require a categorized request.
-export function matchesExistingSzukamOfferCategory(category: string | null, listingCategory: unknown) {
-  return category === null || matchesSzukamCategory(category, listingCategory);
+export function matchesExistingSzukamOfferCategory(category: string | null, listingCategory: unknown, legacyGarmentType?: unknown) {
+  return category === null || matchesSzukamCategory(category, listingCategory) || (category === "FASHION" && listingCategory === "SPORT" && !!legacyGarmentType);
 }
 
 export function szukamRequestFilters(category: unknown, district: unknown) {

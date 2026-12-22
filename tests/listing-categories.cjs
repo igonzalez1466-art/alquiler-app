@@ -24,3 +24,18 @@ test('changing discipline clears an incompatible article without clearing the di
 test('legacy equipment categories are preserved without renaming stored values',()=>{
  for(const [itemType,sport] of [['Narty','NARCIARSTWO'],['Snowboard','SNOWBOARD'],['Rower','ROWER'],['Sprzęt fitness','JOGA'],['Sprzęt turystyczny','WSPINACZKA'],['Inne','TENIS']])assert.equal(categoryFields('SPORT',{itemType,sport}).values.itemType,itemType);
 });
+
+test('fashion rejects sport and sports disciplines offer apparel independently',()=>{
+ assert.equal(categoryFields('FASHION',{sport:'NARCIARSTWO'}).field,'category');
+ assert.equal(categoryFields('HOME',{itemType:'Narzędzia',sport:'TENIS'}).field,'category');
+ assert.equal(categoryFields('SPORT',{sport:'NARCIARSTWO',itemType:'Kurtka narciarska'}).values.itemType,'Kurtka narciarska');
+ assert.equal(categoryFields('SPORT',{sport:'TENIS',itemType:'Kurtka narciarska'}).field,'itemType');
+ const {readRequestAttributes}=load('app/lib/szukamAttributes.ts');
+ const read=(category,values)=>readRequestAttributes(category,{get:key=>values[key]});
+ assert.equal(read('FASHION',{garmentType:'CHAQUETA',gender:'WOMAN',size:'M',sport:'NARCIARSTWO'}),null);
+ assert.equal(read('SPORT',{sport:'NARCIARSTWO',itemType:'Kurtka narciarska',gender:'WOMAN',size:'M'}).size,'M');
+ const {matchesExistingSzukamOfferCategory,matchesSzukamCategory}=load('app/lib/szukam.ts');
+ assert.equal(matchesExistingSzukamOfferCategory('FASHION','SPORT','CHAQUETA'),true);
+ assert.equal(matchesExistingSzukamOfferCategory('FASHION','SPORT',null),false);
+ assert.equal(matchesSzukamCategory('FASHION','SPORT'),false);
+});

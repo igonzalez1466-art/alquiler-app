@@ -27,17 +27,15 @@ export function readRequestAttributes(category: string, input: {get(name:string)
   if (category === 'FASHION') {
     if (!pick('garmentType',codes(GARMENT_OPTIONS),true) || !pick('gender',codes(GENDER_OPTIONS),true) || !pick('size',LISTING_SIZES,true) || !pick('color',codes(COLORS)) || !pick('material',codes(MATERIALS))) return null;
     if (values.garmentType === 'ACCESORIO' && !pick('accessoryType',codes(ACCESSORY_OPTIONS),true)) return null;
-    if (read('isSport') === 'yes' || !required) {
-      if (!pick('sport',codes(SPORT_OPTIONS),read('isSport') === 'yes')) return null;
-    }
+    if (read('sport') || read('isSport') === 'yes') return null;
     if (read('pregnancy') === 'yes') {
       if (values.gender !== 'WOMAN') return null;
       values.pregnancy = true;
     }
   } else if (category === 'HOME') {
-    if (!pick('itemType',HOME_TYPES,true) || !free('model') || !free('specifications',500)) return null;
+    if (read('sport') || !pick('itemType',HOME_TYPES,true) || !free('model') || !free('specifications',500)) return null;
   } else {
-    if (!pick('sport',codes(SPORT_OPTIONS),true) || !pick('itemType',sportItemTypes(values.sport ?? ''),true) || !free('dimensions')) return null;
+    if (!pick('sport',codes(SPORT_OPTIONS),true) || !pick('itemType',sportItemTypes(values.sport ?? ''),true) || !free('dimensions') || !pick('gender',codes(GENDER_OPTIONS)) || !pick('size',LISTING_SIZES) || !pick('color',codes(COLORS)) || !pick('material',codes(MATERIALS))) return null;
 
   }
   const other = validateOtherListingFields({...values, otherGarmentType:read('otherGarmentType'),otherAccessoryType:read('otherAccessoryType'),otherSport:read('otherSport')});

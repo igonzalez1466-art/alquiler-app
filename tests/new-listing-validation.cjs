@@ -176,7 +176,7 @@ function form(changes = {}) {
   assert.match(error.error, /Cena za dzień/); assert.equal(created, 1);
   for (const value of ['0','1','2','2.5','','2147483648']) { const result = await action(form({ minimumRentalDays: value })); assert.equal(result.field,'minimumRentalDays'); assert.equal(created,1); }
   for (const value of ['3','7','10']) { await assert.rejects(action(form({ minimumRentalDays:value,city:'Warszawa',lat:'52',lng:'21' })),e=>e.digest==='NEXT_REDIRECT;/listing?ok=1'); assert.equal(saved.minimumRentalDays,Number(value)); }
-  for (const [selection, field] of [[{garmentType:'OTRO'},'otherGarmentType'],[{garmentType:'ACCESORIO',accessoryType:'INNE'},'otherAccessoryType'],[{isSport:'yes',sport:'INNY'},'otherSport']]) {
+  for (const [selection, field] of [[{garmentType:'OTRO'},'otherGarmentType'],[{garmentType:'ACCESORIO',accessoryType:'INNE'},'otherAccessoryType'],[{category:'SPORT',itemType:'Inne',sport:'INNY'},'otherSport']]) {
     for (const value of ['', '   ', 'x'.repeat(121)]) {
       const beforeCreated=created, beforeUploads=uploads;
       const data=form({city:'Warszawa',lat:'52',lng:'21',...selection,[field]:value});

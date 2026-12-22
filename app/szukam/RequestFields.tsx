@@ -19,8 +19,7 @@ export default function RequestFields({initialCategory='',initial={},required=fa
   const [sport,setSport]=useState(initial.sport??'');
   const [itemType,setItemType]=useState(initial.itemType??'');
   const [gender,setGender]=useState(initial.gender??'');
-  const [sportEnabled,setSportEnabled]=useState(!!initial.sport);
-  const reset = (next:string) => {setCategory(next);setSport('');setItemType('');setGender('');setSportEnabled(false);};
+  const reset = (next:string) => {setCategory(next);setSport('');setItemType('');setGender('');};
   return <div className="grid gap-3">
     <Select name="category" label="Kategoria" options={CATEGORIES} value={category} onChange={reset} required={required}/>
     {category && <div key={category} className="grid gap-3">
@@ -31,14 +30,19 @@ export default function RequestFields({initialCategory='',initial={},required=fa
         <Select name="color" label="Kolor" options={COLORS} initial={initial.color}/>
         <Select name="material" label="Materiał główny" options={MATERIALS} initial={initial.material}/>
         {gender==='WOMAN' && <label><input type="checkbox" name="pregnancy" value="yes" defaultChecked={!!initial.pregnancy}/> Odzież ciążowa</label>}
-        <label><input type="checkbox" name="isSport" value="yes" checked={sportEnabled} onChange={event=>{setSportEnabled(event.target.checked);setSport('');}}/> Sport</label>
       </>}
-      {(category==='SPORT'||(category==='FASHION'&&sportEnabled)) && <>
+      {category==='SPORT' && <>
         <Select name="sport" label="Dyscyplina sportu" options={SPORT_OPTIONS} required={required} value={sport} onChange={value=>{setSport(value);setItemType('');}}/>
         {sport==='INNY' && <Text name="otherSport" label="Jaki sport?" initial={initial.otherSport} required={required}/>}
       </>}
       {category!=='FASHION' && <Select name="itemType" label="Rodzaj przedmiotu" options={optionList(category==='HOME'?HOME_TYPES:sportItemTypes(sport))} required={required} disabled={category==='SPORT'&&!sport} value={itemType} onChange={setItemType}/>}
-      {category==='SPORT' && <Text name="dimensions" label="Rozmiar / wymiary" initial={initial.dimensions}/>}
+      {category==='SPORT' && <>
+        <Text name="dimensions" label="Rozmiar / wymiary" initial={initial.dimensions}/>
+        <Select name="gender" label="Płeć (opcjonalnie)" options={GENDER_OPTIONS} initial={initial.gender}/>
+        <Select name="size" label="Rozmiar odzieży / obuwia (opcjonalnie)" options={optionList(LISTING_SIZES)} initial={initial.size}/>
+        <Select name="color" label="Kolor (opcjonalnie)" options={COLORS} initial={initial.color}/>
+        <Select name="material" label="Materiał (opcjonalnie)" options={MATERIALS} initial={initial.material}/>
+      </>}
       {category==='HOME' && <><Text name="model" label="Model" initial={initial.model}/><Text name="specifications" label="Parametry techniczne" initial={initial.specifications} maxLength={500}/></>}
       <Text name="marca" label="Marka" initial={initial.marca}/>
     </div>}

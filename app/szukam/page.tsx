@@ -126,7 +126,7 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
           <p>{PERSONAL_PICKUP} · {request.district}, {SZUKAM_CITY} · {offer.pickupFrom}–{offer.pickupTo}</p>
               <p>Za cały okres: <strong>{money.format(offer.rentAmountCents / 100)}</strong></p>
               {offer.booking ? <Link href={`/bookings/${offer.booking.id}`}>Zobacz rezerwację</Link> : userId === request.renterId &&
-                (isSzukamListing(offer.listing) && matchesExistingSzukamOfferCategory(request.category, offer.listing.category) && matchesRequestAttributes(request,offer.listing) && currentCents === offer.rentAmountCents
+                (isSzukamListing(offer.listing) && matchesExistingSzukamOfferCategory(request.category, offer.listing.category, offer.listing.garmentType) && matchesRequestAttributes(request,offer.listing) && currentCents === offer.rentAmountCents
                   ? <Link className="ui-btn ui-btn-primary w-full sm:w-auto" href={`/listing/${offer.listingId}?szukam=${offer.id}`}>Zobacz ofertę i zarezerwuj</Link>
                   : <p>Oferta jest już niedostępna.</p>)}
             </section>;

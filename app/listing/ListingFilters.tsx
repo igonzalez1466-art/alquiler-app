@@ -169,6 +169,10 @@ export default function ListingFilters({
             <label>Model<input name="model" defaultValue={model} className="w-full border rounded-lg px-3 py-2" /></label>
             <label>Parametry techniczne<input name="specifications" defaultValue={specifications} className="w-full border rounded-lg px-3 py-2" /></label>
           </> : <label>Rozmiar / wymiary<input name="dimensions" defaultValue={dimensions} className="w-full border rounded-lg px-3 py-2" /></label>}
+          {category === "SPORT" && <>
+            <label>Płeć<select name="gender" defaultValue={gender} className="w-full border rounded-lg px-3 py-2"><option value="">Wszyscy</option><option value="WOMAN">Kobieta</option><option value="MAN">Mężczyzna</option><option value="UNISEX">Unisex</option><option value="KIDS">Dziecko</option></select></label>
+            <label>Rozmiar odzieży / obuwia<select name="size" defaultValue={size} className="w-full border rounded-lg px-3 py-2"><option value="">Wszystkie</option>{SIZES.map(value=><option key={value}>{value}</option>)}</select></label>
+          </>}
           <label>Marka<input name="marca" defaultValue={marca} className="w-full border rounded-lg px-3 py-2" /></label>
         </div>}
         {/* Filtros principales */}
@@ -257,14 +261,6 @@ export default function ListingFilters({
                   {m.label}
                 </option>
               ))}
-            </select>
-          </label>
-          <label className="text-sm">
-            <span className="block text-xs text-gray-600 mb-1">Sport</span>
-            <select name="sport" defaultValue={sport} className="w-full border rounded-lg px-3 py-2 text-sm">
-              <option value="">Bez filtra sportowego</option>
-              <option value="ANY">Wszystkie sporty</option>
-              {SPORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </label>
         </div>

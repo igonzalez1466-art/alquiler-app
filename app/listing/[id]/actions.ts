@@ -295,7 +295,7 @@ export async function createBookingAction(
       });
       if (!offer || offer.listingId !== listingId || offer.request.renterId !== renterId) redirect("/szukam?error=offer");
       if (offer.booking) redirect(`/bookings/${offer.booking.id}`);
-      if (!isSzukamListing(current) || !matchesExistingSzukamOfferCategory(offer.request.category, current.category) || !matchesRequestAttributes(offer.request,current) ||
+      if (!isSzukamListing(current) || !matchesExistingSzukamOfferCategory(offer.request.category, current.category, current.garmentType) || !matchesRequestAttributes(offer.request,current) ||
           startStr !== offer.request.startDate.toISOString().slice(0, 10) ||
           endStr !== offer.request.endDate.toISOString().slice(0, 10) ||
           startStr < warsawCalendarDate(new Date()) ||

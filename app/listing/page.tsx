@@ -178,7 +178,7 @@ export default async function ListingPage({
   /* ======================= WHERE ======================= */
   const where: Prisma.ListingWhereInput = {};
   const AND: Prisma.ListingWhereInput[] = [];
-  const marketplaceCategory = isListingCategory(p.marketplaceCategory) ? p.marketplaceCategory : "";
+  const marketplaceCategory = isListingCategory(p.marketplaceCategory) ? p.marketplaceCategory : sport ? "SPORT" : "";
   const requestedType=(p.itemType??"").trim();
   const sportsFilters = sportCatalogFilters(requestedType, sport);
   const itemType = marketplaceCategory === 'SPORT' ? sportsFilters.itemType :
@@ -187,6 +187,7 @@ export default async function ListingPage({
   const specifications=marketplaceCategory==='HOME'?(p.specifications??'').trim():'';
   const dimensions=marketplaceCategory==='SPORT'?(p.dimensions??'').trim():'';
   if (marketplaceCategory === 'SPORT') sport = sportsFilters.sport;
+  else sport = '';
   if(marketplaceCategory) AND.push({category:marketplaceCategory});
   if(itemType) AND.push({itemType});
   if(model) AND.push({model:{contains:model,mode:"insensitive"}});

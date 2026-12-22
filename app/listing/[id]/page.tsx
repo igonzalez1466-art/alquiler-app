@@ -171,7 +171,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
     where: {id: szukamId, listingId: id, request: {renterId: session.user.id}, booking: null},
     include: {request: true},
   }) : null;
-  const localPickup = offer && listing && isSzukamListing(listing) && matchesExistingSzukamOfferCategory(offer.request.category, listing.category) && matchesRequestAttributes(offer.request,listing) &&
+  const localPickup = offer && listing && isSzukamListing(listing) && matchesExistingSzukamOfferCategory(offer.request.category, listing.category, listing.garmentType) && matchesRequestAttributes(offer.request,listing) &&
     szukamRentCents(listing.pricePerDay, listing.minimumRentalDays, offer.request.startDate, offer.request.endDate) === offer.rentAmountCents
     ? {
       offerId: offer.id,
@@ -323,7 +323,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
 
             <div className="flex flex-wrap gap-2">
               {pill(`Marka: ${listing.marca ?? "—"}`)}
-              {listing.category!=="FASHION" ? <>{pill(listing.category==="HOME"?"Dom i ogród":"Sport i rekreacja")}{listing.itemType&&pill(listing.itemType)}{listing.model&&pill(`Model: ${listing.model}`)}{listing.specifications&&pill(listing.specifications)}{listing.dimensions&&pill(listing.dimensions)}{listing.sport&&pill(`Sport: ${sportLabel(listing.sport)??listing.sport}`)}</> : <>{pill(`Kategoria: ${labelEnum(listing.garmentType)}`)}
+              {listing.category!=="FASHION" ? <>{pill(listing.category==="HOME"?"Dom i ogród":"Sport i rekreacja")}{listing.itemType&&pill(listing.itemType)}{listing.model&&pill(`Model: ${listing.model}`)}{listing.specifications&&pill(listing.specifications)}{listing.dimensions&&pill(listing.dimensions)}{listing.sport&&pill(`Sport: ${sportLabel(listing.sport)??listing.sport}`)}{listing.gender&&pill(`Płeć: ${labelEnum(listing.gender)}`)}{listing.size&&pill(`Rozmiar: ${listing.size}`)}{listing.color&&pill(`Kolor: ${labelEnum(listing.color)}`)}{listing.otherGarmentType&&pill(listing.otherGarmentType)}{listing.otherAccessoryType&&pill(listing.otherAccessoryType)}</> : <>{pill(`Kategoria: ${labelEnum(listing.garmentType)}`)}
               {accessoryLabel(listing.accessoryType) && pill(`Akcesorium: ${listing.accessoryType === "INNE" && listing.otherAccessoryType ? listing.otherAccessoryType : accessoryLabel(listing.accessoryType)}`)}
               {pill(`Płeć: ${labelEnum(listing.gender)}`)}
               {listing.garmentType === "OTRO" && listing.otherGarmentType && pill(`Przedmiot: ${listing.otherGarmentType}`)}

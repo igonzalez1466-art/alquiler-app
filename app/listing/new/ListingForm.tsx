@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { CATEGORIES, HOME_TYPES, sportItemTypes, isEquipmentSportCompatible, type ListingCategory } from "@/app/lib/listingCategories";
 import type {RequestAttributes} from "@/app/lib/szukamAttributes";
-import { SPORT_OPTIONS, LISTING_SIZES } from "@/app/lib/listingAttributes";
+import { SPORT_OPTIONS, LISTING_SIZES, GENDER_OPTIONS } from "@/app/lib/listingAttributes";
 import type { Image, Listing } from "@prisma/client";
 import { DEPOSITS_ENABLED } from "@/app/lib/features";
 import GarmentTypeFields from "@/app/components/GarmentTypeFields";
@@ -106,7 +106,7 @@ export default function ListingForm({ action, initial, identityVerified, szukamC
               />
             </div>
 
-            {category === "FASHION" ? <><ListingAttributesFields initial={initial ?? (szukamAttributes ? {gender:szukamAttributes.gender??null,sport:szukamAttributes.sport??null,otherSport:szukamAttributes.otherSport??null,pregnancy:!!szukamAttributes.pregnancy}:undefined)} inputClassName={inputBase} labelClassName={labelBase} /><ListingFieldError name="gender" /><ListingFieldError name="sport" /><ListingFieldError name="otherSport" /><ListingFieldError name="pregnancy" />
+            {category === "FASHION" ? <><ListingAttributesFields initial={initial ?? (szukamAttributes ? {gender:szukamAttributes.gender??null,pregnancy:!!szukamAttributes.pregnancy}:undefined)} inputClassName={inputBase} labelClassName={labelBase} /><ListingFieldError name="gender" /><ListingFieldError name="pregnancy" />
 
             <div>
               <label className={labelBase} htmlFor="size">
@@ -191,7 +191,14 @@ export default function ListingForm({ action, initial, identityVerified, szukamC
                 <label className={labelBase}>Model<input name="model" defaultValue={initial?.model ?? szukamAttributes?.model ?? ''} maxLength={120} className={`${inputBase} mt-1`} /></label>
                 <label className={labelBase}>Parametry techniczne<textarea name="specifications" defaultValue={initial?.specifications ?? szukamAttributes?.specifications ?? ''} maxLength={500} className={`${inputBase} mt-1`} /></label>
                 <ListingFieldError name="specifications" />
-              </> : <label className={labelBase}>Rozmiar / wymiary<input name="dimensions" defaultValue={initial?.dimensions ?? szukamAttributes?.dimensions ?? ''} maxLength={120} className={`${inputBase} mt-1`} /></label>}
+              </> : <><label className={labelBase}>Rozmiar / wymiary<input name="dimensions" defaultValue={initial?.dimensions ?? szukamAttributes?.dimensions ?? ''} maxLength={120} className={`${inputBase} mt-1`} /></label>
+                <label className={labelBase}>Płeć (opcjonalnie)<select name="gender" defaultValue={initial?.gender ?? szukamAttributes?.gender ?? ''} className={`${inputBase} mt-1`}><option value="">Dowolna</option>{GENDER_OPTIONS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
+                <label className={labelBase}>Rozmiar odzieży / obuwia (opcjonalnie)<select name="size" defaultValue={initial?.size ?? szukamAttributes?.size ?? ''} className={`${inputBase} mt-1`}><option value="">Nie dotyczy</option>{LISTING_SIZES.map(o=><option key={o}>{o}</option>)}</select></label>
+                <label className={labelBase}>Kolor (opcjonalnie)<select name="color" defaultValue={initial?.color ?? szukamAttributes?.color ?? ''} className={`${inputBase} mt-1`}><option value="">Dowolny</option>{COLORS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
+                <label className={labelBase}>Materiał (opcjonalnie)<select name="material" defaultValue={(Array.isArray(initial?.materials) ? String(initial.materials[0] ?? '') : '') || szukamAttributes?.material || ''} className={`${inputBase} mt-1`}><option value="">Nie dotyczy</option>{MATERIALS.map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>
+                {(['garmentType','accessoryType','otherGarmentType','otherAccessoryType'] as const).map(key=>{const value=initial?.[key] ?? szukamAttributes?.[key];return value ? <input key={key} type="hidden" name={key} value={value}/> : null;})}
+                {(initial?.pregnancy || szukamAttributes?.pregnancy) && <input type="hidden" name="pregnancy" value="yes"/>}
+              </>}
             </>}
           </div>
         </div>
