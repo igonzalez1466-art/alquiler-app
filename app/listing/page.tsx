@@ -152,7 +152,6 @@ export default async function ListingPage({
   const gender = p.gender && ["WOMAN","MAN","UNISEX","KIDS"].includes(p.gender) ? p.gender : undefined;
   const sportRaw = (p.sport ?? "").trim();
   let sport = sportRaw === "ANY" || isSportCode(sportRaw) ? sportRaw : "";
-  const pregnancy = p.pregnancy === "1";
   const size = (p.size ?? "").trim();
 
   const colorRaw = String(p.color ?? "").trim();
@@ -179,6 +178,7 @@ export default async function ListingPage({
   const where: Prisma.ListingWhereInput = {};
   const AND: Prisma.ListingWhereInput[] = [];
   const marketplaceCategory = isListingCategory(p.marketplaceCategory) ? p.marketplaceCategory : sport ? "SPORT" : "";
+  const pregnancy = p.pregnancy === "1" && gender === "WOMAN" && (marketplaceCategory === "" || marketplaceCategory === "FASHION");
   const requestedType=(p.itemType??"").trim();
   const sportsFilters = sportCatalogFilters(requestedType, sport);
   const itemType = marketplaceCategory === 'SPORT' ? sportsFilters.itemType :

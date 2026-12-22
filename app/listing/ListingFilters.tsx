@@ -110,7 +110,7 @@ export default function ListingFilters({
   const [selectedSport,setSelectedSport]=useState(sport);
   const [open, setOpen] = useState(Boolean(marca || gender || sport || pregnancy || color || materials));
   const [selectedGender, setSelectedGender] = useState(gender ?? "");
-  const [pregnancyOnly, setPregnancyOnly] = useState(pregnancy);
+  const [pregnancyOnly, setPregnancyOnly] = useState(pregnancy && gender === "WOMAN");
 
   return (
     <div>
@@ -145,7 +145,7 @@ export default function ListingFilters({
           <div className="flex items-end"><button type="submit" className="ui-btn ui-btn-primary w-full">Szukaj ogłoszeń</button></div>
         </div>
 
-        <label className="block text-sm">Kategoria<select name="marketplaceCategory" value={category} onChange={e=>{setCategory(e.target.value);setSelectedType('');setSelectedSport('');}} className="w-full border rounded-lg px-3 py-2"><option value="">Wszystkie</option>{CATEGORIES.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
+        <label className="block text-sm">Kategoria<select name="marketplaceCategory" value={category} onChange={e=>{setCategory(e.target.value);setSelectedType('');setSelectedSport('');if (e.target.value === 'HOME' || e.target.value === 'SPORT') setPregnancyOnly(false);}} className="w-full border rounded-lg px-3 py-2"><option value="">Wszystkie</option>{CATEGORIES.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
         {(category === "HOME" || category === "SPORT") && <div className="grid gap-3 sm:grid-cols-2">
           {category === "SPORT" && <label>Dyscyplina sportu
             <select name="sport" value={selectedSport} onChange={event => {
@@ -265,13 +265,10 @@ export default function ListingFilters({
           </label>
         </div>
 
-        <label className="inline-flex items-center gap-2 text-sm">
-          <input type="checkbox" name="pregnancy" value="1" checked={pregnancyOnly} onChange={(event) => {
-            setPregnancyOnly(event.target.checked);
-            if (event.target.checked) setSelectedGender("WOMAN");
-          }} className="h-4 w-4" />
+        {selectedGender === "WOMAN" && <label className="inline-flex items-center gap-2 text-sm">
+          <input type="checkbox" name="pregnancy" value="1" checked={pregnancyOnly} onChange={event => setPregnancyOnly(event.target.checked)} className="h-4 w-4" />
           Odzież ciążowa
-        </label>
+        </label>}
 
         </div>
         </>}{/* Botones */}
