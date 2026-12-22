@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { CATEGORIES, HOME_TYPES, SPORT_TYPES, isEquipmentSportCompatible, type ListingCategory } from "@/app/lib/listingCategories";
+import { CATEGORIES, HOME_TYPES, sportItemTypes, isEquipmentSportCompatible, type ListingCategory } from "@/app/lib/listingCategories";
 import { SPORT_OPTIONS } from "@/app/lib/listingAttributes";
 import type { Image, Listing } from "@prisma/client";
 import { DEPOSITS_ENABLED } from "@/app/lib/features";
@@ -33,8 +33,9 @@ export default function ListingForm({ action, initial, identityVerified, szukamC
   szukamCategory?: ListingCategory;
 }) {
   const [category,setCategory]=useState<ListingCategory>((initial?.category as ListingCategory) || szukamCategory || "FASHION");
-  const [equipmentType,setEquipmentType]=useState(initial?.itemType ?? '');
-  const [equipmentSport,setEquipmentSport]=useState(isEquipmentSportCompatible(initial?.itemType ?? '',initial?.sport ?? '')?initial?.sport ?? '':'');
+  const [equipmentSport, setEquipmentSport] = useState(initial?.sport ?? '');
+  const [equipmentType, setEquipmentType] = useState(initial?.category === 'SPORT' &&
+    !isEquipmentSportCompatible(initial.itemType ?? '', initial.sport ?? '') ? '' : initial?.itemType ?? '');
   return (
     <>
       <nav aria-label="Sekcje ogłoszenia" className="mb-5 flex flex-wrap gap-2 text-sm">{[["listing-item", "1. Przedmiot"], ["listing-photos", "2. Zdjęcia"], ["listing-price", initial ? "3. Cena i lokalizacja" : "3. Cena i dostawa"]].map(([id, title]) => <a key={id} href={`#${id}`} className="rounded-full border bg-white px-4 py-2 hover:bg-indigo-50">{title}</a>)}</nav>
@@ -194,9 +195,33 @@ export default function ListingForm({ action, initial, identityVerified, szukamC
               </select>
 <ListingFieldError name="material" />
             </div></> : <>
-              <label className={labelBase}>Rodzaj przedmiotu<select key={category} name="itemType" required value={equipmentType} onChange={e=>{setEquipmentType(e.target.value);const options=SPORT_OPTIONS.filter(o=>isEquipmentSportCompatible(e.target.value,o.value));if(category==='SPORT'&&!isEquipmentSportCompatible(e.target.value,equipmentSport))setEquipmentSport(options.length===1?options[0].value:'');}} className={`${inputBase} mt-1`}><option value="">Wybierz</option>{(category==="HOME"?HOME_TYPES:SPORT_TYPES).map(type=><option key={type}>{type}</option>)}</select></label><ListingFieldError name="itemType" />
-              {category === "HOME" ? <><label className={labelBase}>Model<input name="model" defaultValue={initial?.model??""} maxLength={120} className={`${inputBase} mt-1`}/></label><label className={labelBase}>Parametry techniczne<textarea name="specifications" defaultValue={initial?.specifications??""} maxLength={500} className={`${inputBase} mt-1`}/></label></> : <><label className={labelBase}>Dyscyplina sportu<select required name="sport" value={equipmentSport} onChange={e=>setEquipmentSport(e.target.value)} className={`${inputBase} mt-1`}><option value="">Wybierz</option>{SPORT_OPTIONS.filter(o=>isEquipmentSportCompatible(equipmentType,o.value)).map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label>{equipmentSport==="INNY"&&<label className={labelBase}>Jaki sport?<input name="otherSport" maxLength={120} required defaultValue={initial?.otherSport??""} className={`${inputBase} mt-1`}/></label>}<label className={labelBase}>Rozmiar / wymiary<input name="dimensions" defaultValue={initial?.dimensions??""} maxLength={120} className={`${inputBase} mt-1`}/></label></>}
-              <ListingFieldError name="sport"/><ListingFieldError name="specifications"/>
+              {category === "SPORT" && <>
+                <label className={labelBase}>Dyscyplina sportu
+                  <select required name="sport" value={equipmentSport} onChange={event => {
+                    const next = event.target.value;
+                    setEquipmentSport(next);
+                    if (!isEquipmentSportCompatible(equipmentType, next)) setEquipmentType('');
+                  }} className={`${inputBase} mt-1`}>
+                    <option value="">Wybierz dyscyplinę</option>
+                    {SPORT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                </label>
+                <ListingFieldError name="sport" />
+                {equipmentSport === "INNY" && <label className={labelBase}>Jaki sport?<input name="otherSport" maxLength={120} required defaultValue={initial?.otherSport ?? ''} className={`${inputBase} mt-1`} /></label>}
+              </>}
+              <label className={labelBase}>Rodzaj przedmiotu
+                <select key={category} name="itemType" required value={equipmentType} disabled={category === "SPORT" && !equipmentSport}
+                  onChange={event => setEquipmentType(event.target.value)} className={`${inputBase} mt-1 disabled:bg-slate-100`}>
+                  <option value="">{category === "SPORT" && !equipmentSport ? "Najpierw wybierz dyscyplinę" : "Wybierz przedmiot"}</option>
+                  {(category === "HOME" ? HOME_TYPES : sportItemTypes(equipmentSport)).map(type => <option key={type}>{type}</option>)}
+                </select>
+              </label>
+              <ListingFieldError name="itemType" />
+              {category === "HOME" ? <>
+                <label className={labelBase}>Model<input name="model" defaultValue={initial?.model ?? ''} maxLength={120} className={`${inputBase} mt-1`} /></label>
+                <label className={labelBase}>Parametry techniczne<textarea name="specifications" defaultValue={initial?.specifications ?? ''} maxLength={500} className={`${inputBase} mt-1`} /></label>
+                <ListingFieldError name="specifications" />
+              </> : <label className={labelBase}>Rozmiar / wymiary<input name="dimensions" defaultValue={initial?.dimensions ?? ''} maxLength={120} className={`${inputBase} mt-1`} /></label>}
             </>}
           </div>
         </div>

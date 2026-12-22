@@ -1,5 +1,5 @@
 // app/listing/page.tsx
-import { CATEGORIES, isListingCategory, categoryLabel, HOME_TYPES, SPORT_TYPES, isEquipmentSportCompatible } from "@/app/lib/listingCategories";
+import { CATEGORIES, isListingCategory, categoryLabel, HOME_TYPES, sportCatalogFilters } from "@/app/lib/listingCategories";
 import { prisma } from "@/app/lib/prisma";
 import Link from "next/link";
 import ListingExplorer from "./ListingExplorer";
@@ -180,11 +180,13 @@ export default async function ListingPage({
   const AND: Prisma.ListingWhereInput[] = [];
   const marketplaceCategory = isListingCategory(p.marketplaceCategory) ? p.marketplaceCategory : "";
   const requestedType=(p.itemType??"").trim();
-  const itemType=(marketplaceCategory==='HOME'?HOME_TYPES:marketplaceCategory==='SPORT'?SPORT_TYPES:[]).includes(requestedType)?requestedType:'';
+  const sportsFilters = sportCatalogFilters(requestedType, sport);
+  const itemType = marketplaceCategory === 'SPORT' ? sportsFilters.itemType :
+    marketplaceCategory === 'HOME' && HOME_TYPES.includes(requestedType) ? requestedType : '';
   const model=marketplaceCategory==='HOME'?(p.model??'').trim():'';
   const specifications=marketplaceCategory==='HOME'?(p.specifications??'').trim():'';
   const dimensions=marketplaceCategory==='SPORT'?(p.dimensions??'').trim():'';
-  if (marketplaceCategory==='SPORT' && sport && (sport==='ANY' || !isEquipmentSportCompatible(itemType,sport))) sport='';
+  if (marketplaceCategory === 'SPORT') sport = sportsFilters.sport;
   if(marketplaceCategory) AND.push({category:marketplaceCategory});
   if(itemType) AND.push({itemType});
   if(model) AND.push({model:{contains:model,mode:"insensitive"}});

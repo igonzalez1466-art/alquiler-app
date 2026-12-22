@@ -1,6 +1,6 @@
 "use client";
 
-import { CATEGORIES, HOME_TYPES, SPORT_TYPES, isEquipmentSportCompatible } from "@/app/lib/listingCategories";
+import { CATEGORIES, HOME_TYPES, sportItemTypes, isEquipmentSportCompatible } from "@/app/lib/listingCategories";
 import GarmentTypeFields from "@/app/components/GarmentTypeFields";
 import { useState } from "react";
 import Link from "next/link";
@@ -146,7 +146,31 @@ export default function ListingFilters({
         </div>
 
         <label className="block text-sm">Kategoria<select name="marketplaceCategory" value={category} onChange={e=>{setCategory(e.target.value);setSelectedType('');setSelectedSport('');}} className="w-full border rounded-lg px-3 py-2"><option value="">Wszystkie</option>{CATEGORIES.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
-        {(category==="HOME"||category==="SPORT")&&<div className="grid gap-3 sm:grid-cols-2"><label>Rodzaj przedmiotu<select key={category} name="itemType" value={selectedType} onChange={e=>{setSelectedType(e.target.value);if(!isEquipmentSportCompatible(e.target.value,selectedSport))setSelectedSport('');}} className="w-full border rounded-lg px-3 py-2"><option value="">Wszystkie</option>{(category==="HOME"?HOME_TYPES:SPORT_TYPES).map(t=><option key={t}>{t}</option>)}</select></label>{category==="HOME"?<><label>Model<input name="model" defaultValue={model} className="w-full border rounded-lg px-3 py-2"/></label><label>Parametry techniczne<input name="specifications" defaultValue={specifications} className="w-full border rounded-lg px-3 py-2"/></label></>:<><label>Dyscyplina sportu<select name="sport" value={selectedSport} onChange={e=>setSelectedSport(e.target.value)} className="w-full border rounded-lg px-3 py-2"><option value="">Wszystkie</option>{SPORT_OPTIONS.filter(o=>isEquipmentSportCompatible(selectedType,o.value)).map(o=><option key={o.value} value={o.value}>{o.label}</option>)}</select></label><label>Rozmiar / wymiary<input name="dimensions" defaultValue={dimensions} className="w-full border rounded-lg px-3 py-2"/></label></>}<label>Marka<input name="marca" defaultValue={marca} className="w-full border rounded-lg px-3 py-2"/></label></div>}
+        {(category === "HOME" || category === "SPORT") && <div className="grid gap-3 sm:grid-cols-2">
+          {category === "SPORT" && <label>Dyscyplina sportu
+            <select name="sport" value={selectedSport} onChange={event => {
+              const next = event.target.value;
+              setSelectedSport(next);
+              if (!isEquipmentSportCompatible(selectedType, next)) setSelectedType('');
+            }} className="w-full border rounded-lg px-3 py-2">
+              <option value="">Wszystkie dyscypliny</option>
+              {SPORT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          </label>}
+          <label>Rodzaj przedmiotu
+            <select key={category} name="itemType" value={selectedType} disabled={category === "SPORT" && !selectedSport}
+              onChange={event => setSelectedType(event.target.value)} className="w-full border rounded-lg px-3 py-2 disabled:bg-slate-100">
+              <option value="">{category === "SPORT" && !selectedSport ? "Najpierw wybierz dyscyplinę" : "Wszystkie"}</option>
+              {(category === "HOME" ? HOME_TYPES : selectedSport ? sportItemTypes(selectedSport) : selectedType ? [selectedType] : []).map(type => <option key={type}>{type}</option>)}
+            </select>
+            {category === "SPORT" && !selectedSport && selectedType && <input type="hidden" name="itemType" value={selectedType} />}
+          </label>
+          {category === "HOME" ? <>
+            <label>Model<input name="model" defaultValue={model} className="w-full border rounded-lg px-3 py-2" /></label>
+            <label>Parametry techniczne<input name="specifications" defaultValue={specifications} className="w-full border rounded-lg px-3 py-2" /></label>
+          </> : <label>Rozmiar / wymiary<input name="dimensions" defaultValue={dimensions} className="w-full border rounded-lg px-3 py-2" /></label>}
+          <label>Marka<input name="marca" defaultValue={marca} className="w-full border rounded-lg px-3 py-2" /></label>
+        </div>}
         {/* Filtros principales */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           {/* Garment */}
