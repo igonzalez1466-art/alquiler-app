@@ -29,6 +29,8 @@ const nodes=n=>Array.isArray(n)?n.flatMap(nodes):n&&typeof n==='object'?[n,...no
  let categoryResponse=await POST({json:async()=>({...body,category:'HOME',itemType:'Narzędzia',marca:'Bosch',model:' GSR ',specifications:'18 V'})});assert.equal(categoryResponse.status,200);assert.equal(saved.category,'HOME');assert.equal(saved.model,'GSR');assert.equal(saved.marca,'Bosch');
  categoryResponse=await POST({json:async()=>({...body,category:'SPORT',itemType:'Narty',sport:'NARCIARSTWO',dimensions:'170 cm'})});assert.equal(categoryResponse.status,200);assert.equal(saved.dimensions,'170 cm');
  assert.equal((await POST({json:async()=>({...body,category:'HOME',itemType:'Narty'})})).status,400);assert.equal((await POST({json:async()=>({...body,category:'SPORT',itemType:'Narty'})})).status,400);
+ saved=null;assert.equal((await POST({json:async()=>({...body,description:"tel. 123/456/789"})})).status,400);assert.equal(saved,null);
+ assert.equal((await POST({json:async()=>({...body,isDraft:true,description:"tel. 123/456/789"})})).status,200);assert.equal(saved.isDraft,true);
  user=null;saved=null;assert.equal((await POST({json:async()=>body})).status,401);assert.equal(saved,null);
  console.log('Other listing checks passed: conditional required fields, Polish Unicode and whitespace rules, unrestricted search filters, sport toggle, API enforcement, trimmed storage, irrelevant values cleared and authorization. No database writes.');
 })().catch(e=>{console.error(e);process.exitCode=1});

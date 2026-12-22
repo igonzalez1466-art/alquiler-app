@@ -71,6 +71,7 @@ function load(file) {
     if (id === './MinimumRentalDaysField') return 'MinimumRentalDaysField';
     if (id === '@/app/lib/minimumRentalDays') return load('app/lib/minimumRentalDays.ts');
     if (id === '@/app/lib/listingCategories') return load('app/lib/listingCategories.ts');
+    if (id === '@/app/lib/chatSafety') return load('app/lib/chatSafety.ts');
     if (id === '@/app/lib/listingAttributes') return load('app/lib/listingAttributes.ts');
     if (id === '@/app/lib/listingTerms') return load('app/lib/listingTerms.ts');
     if (id === '@/app/lib/privateListerDeclaration') return load('app/lib/privateListerDeclaration.ts');
@@ -140,6 +141,9 @@ function form(changes = {}) {
   assert.equal(unverified.verifyUrl, '/account?returnTo=%2Flisting%2Fnew#telefon');
   assert.equal(uploads, 0); assert.equal(created, 0);
   contact.phoneVerifiedAt = new Date();
+  const blockedText = form({city:"Warszawa",lat:"52",lng:"21",description:"qa at example dot invalid"});
+  assert.equal((await action(blockedText)).field,"description");
+  assert.equal(uploads,0); assert.equal(created,0);
   const data = form();
   let resets = 0, prevented = 0;
   const original = Array.from(data);

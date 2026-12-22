@@ -13,6 +13,7 @@ import { prisma } from "@/app/lib/prisma";
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
 import { isListingCategory } from "@/app/lib/listingCategories";
 import { matchesSzukamCategory, isSzukamListing, SZUKAM_DISTRICTS, szukamDate, szukamListingSelect, szukamRentCents, szukamReturnUrl } from "@/app/lib/szukam";
+import { publicTextViolation } from "@/app/lib/chatSafety";
 import { readRequestAttributes, matchesRequestAttributes } from "@/app/lib/szukamAttributes";
 import { sendSzukamOfferNotice } from "@/app/lib/szukamOfferEmail";
 
@@ -38,6 +39,7 @@ export async function publishSzukamRequest(form: FormData) {
   }
   const attributes = readRequestAttributes(category, form);
   if (!attributes) redirect("/szukam?error=request");
+  if (publicTextViolation({...attributes,title})) redirect("/szukam?error=contact");
   await prisma.$transaction(async tx => {
     await assertMarketplaceAccountsActive(tx, renterId);
     await tx.szukamRequest.create({data: {renterId, title, category, district, startDate, endDate, ...attributes}});

@@ -1,5 +1,6 @@
 "use server";
 
+import { publicTextFields, publicTextViolation } from "@/app/lib/chatSafety";
 import { accountIdentityUrl, getRequiredIdentity } from "@/app/lib/identityRequirement";
 import { prisma } from "@/app/lib/prisma";
 import { getServerSession } from "next-auth/next";
@@ -47,6 +48,9 @@ export async function createListing(formData: FormData): Promise<void> {
   if (!Number.isFinite(pricePerDay) || !Number.isInteger(pricePerDay) || pricePerDay <= 0) {
     throw new Error("Cena za dzień musi być dodatnią liczbą całkowitą.");
   }
+
+  const violation = publicTextViolation({title,description});
+  if (violation) throw new Error(violation.error);
 
   // Crear anuncio
   const listing = await createMarketplaceListing({ title, description: description || null, pricePerDay,
@@ -115,7 +119,7 @@ export async function toggleListingAvailable(formData: FormData): Promise<void> 
     await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${listingId} FOR UPDATE`;
     const listing = await tx.listing.findUnique({
       where: { id: listingId },
-      select: { userId: true, available: true, isDraft: true, moderationBlockedAt: true, ...privateListerDeclarationSelect,
+      select: { userId: true, available: true, isDraft: true, moderationBlockedAt: true, ...privateListerDeclarationSelect, ...publicTextFields,
         _count: { select: { images: true } } },
     });
     if (!listing || listing.userId !== uid) throw new Error("Brak uprawnień do ogłoszenia.");
@@ -135,6 +139,8 @@ export async function toggleListingAvailable(formData: FormData): Promise<void> 
       return "inactive";
     }
     if (listing.isDraft || !listing.available) {
+      const violation = publicTextViolation(listing);
+      if (violation) redirect(`${path}?availability=contact-required`);
       if (!await hasVerifiedListingPhone(uid, tx)) redirect(listingPhoneVerificationUrl(path));
       if (listing.isDraft && listing._count.images < 3) throw new Error("Dodaj co najmniej 3 zdjęcia przed publikacją.");
       await tx.listing.update({

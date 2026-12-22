@@ -1,3 +1,4 @@
+import { PUBLIC_TEXT_CONTACT_REQUIRED } from "@/app/lib/chatSafety";
 import { isSzukamEnabled } from "@/app/lib/szukamEnvironment";
 import { verifiedPhone } from "@/app/lib/phoneVerification";
 import { blockingBookingDates } from "@/app/lib/approvalExpiry";
@@ -371,6 +372,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
                 <strong>{listing.isDraft ? "Szkic — prywatny" : listing.available ? "Aktywne" : "Nieaktywne"}</strong>
               </div>
 
+              {sp.availability === "contact-required" && <p role="alert" className="text-sm text-red-700">{PUBLIC_TEXT_CONTACT_REQUIRED}</p>}
               {sp.availability === "terms-required" && <p role="alert" className="text-sm text-red-700">{LISTING_TERMS_REQUIRED}</p>}
               {sp.availability === "declaration-required" && <p role="alert" className="text-sm text-red-700">{PRIVATE_LISTER_DECLARATION_REQUIRED}</p>}
               {sp.availability === "declared" && ownerDeclared && <p role="status" className="text-sm text-emerald-800">Oświadczenie zostało zapisane.</p>}

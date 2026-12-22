@@ -58,6 +58,7 @@ function setup({listingOverride = {}, requestOverride = {}, overlap = false, pre
     "@/app/lib/listingCategories": categories,
     "@/app/lib/szukam": policy,
     "@/app/lib/szukamAttributes": attributes,
+    "@/app/lib/chatSafety": load("app/lib/chatSafety.ts", {}),
     "@/app/lib/szukamOfferEmail": {sendSzukamOfferNotice: async data => {notices.push(data);}},
   });
   const form = new FormData();
@@ -193,4 +194,9 @@ test("offer rejects listing with wrong requested size and allows compatible list
   const right=setup({requestOverride,listingOverride:requestOverride});
   await assert.rejects(right.actions.submitSzukamOffer(right.form),/szukam\?request=request/);
   assert.equal(right.saved.length,1); assert.equal(right.notices.length,1);
+});
+
+test('public Szukam request blocks contact details before saving', async()=>{
+  const {actions,saved}=setup();const request=new FormData();for(const [key,value] of Object.entries({title:'Szukam wiertarki — qa at example dot invalid',category:'HOME',itemType:'Narzędzia',district:'Krzyki',startDate:'2099-12-18',endDate:'2099-12-20'})) request.set(key,value);
+  await assert.rejects(actions.publishSzukamRequest(request),/error=contact/);assert.equal(saved.length,0);
 });

@@ -9,6 +9,7 @@ import { categoryLabel, isListingCategory } from "@/app/lib/listingCategories";
 import { matchesSzukamCategory, matchesExistingSzukamOfferCategory, szukamRequestFilters, isSzukamListing, PERSONAL_PICKUP, SZUKAM_CITY, SZUKAM_DISTRICTS, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
 import { publishSzukamRequest } from "./actions";
 import OfferForm from "./OfferForm";
+import { PUBLIC_TEXT_CONTACT_REQUIRED } from "@/app/lib/chatSafety";
 import RequestFields from "./RequestFields";
 import { readRequestAttributes, matchesRequestAttributes, requestAttributeLabels, type RequestAttributes } from "@/app/lib/szukamAttributes";
 
@@ -59,6 +60,7 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
       </nav>}
       {error && <p role="alert" className="text-red-700">
         {error === "request" ? "Sprawdź tytuł, kategorię, cechy przedmiotu, dzielnicę i daty." :
+          error === "contact" ? PUBLIC_TEXT_CONTACT_REQUIRED :
           error === "pickup" ? "Potwierdź, że możesz przekazać przedmiot osobiście." :
           "Sprawdź dostępność ogłoszenia, okres najmu i godziny odbioru."}
       </p>}

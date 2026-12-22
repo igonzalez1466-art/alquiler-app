@@ -1,7 +1,7 @@
 "use server";
 
 import { chatBookingSelect, isChatClosed } from "@/app/lib/chatAccess";
-import { chatSafetyMessage, detectChatSafetyReason, restrictChatBeforePayment } from "@/app/lib/chatSafety";
+import { chatSafetyMessage, detectChatSafetyReason, detectSplitChatSafetyReason, restrictChatBeforePayment } from "@/app/lib/chatSafety";
 import { prisma } from "@/app/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { getServerSession } from "next-auth/next";
@@ -174,9 +174,16 @@ export async function sendMessageAction(
     if (!isBuyer && userId !== chat.sellerId) throw new Error("Brak uprawnień");
     if (isChatClosed(chat)) throw new Error("Ten czat jest zamknięty. Nie możesz wysyłać wiadomości.");
 
-    if (restrictChatBeforePayment(chat.booking)) {
+    const restricted = restrictChatBeforePayment(chat.booking);
+    if (restricted) {
       const reason = detectChatSafetyReason(text);
       if (reason) return { ok: false as const, message: chatSafetyMessage(reason) };
+      const recent = await tx.message.findMany({
+        where: { conversationId, senderId: userId, createdAt: { gte: new Date(Date.now() - 5 * 60_000) } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 3, select: { text: true },
+      });
+      const splitReason = detectSplitChatSafetyReason(recent.reverse().map(message => message.text), text);
+      if (splitReason) return { ok: false as const, message: chatSafetyMessage(splitReason) };
     }
 
     const createdMsg = await tx.message.create({
@@ -184,15 +191,15 @@ export async function sendMessageAction(
       select: { id: true, createdAt: true, senderId: true, text: true },
     });
     await tx.conversation.update({ where: { id: conversationId }, data: isBuyer ? { buyerLastReadAt: new Date() } : { sellerLastReadAt: new Date() } });
-    return { ok: true as const, createdMsg, recipient: isBuyer ? chat.seller : chat.buyer };
+    return { ok: true as const, createdMsg, restricted, recipient: isBuyer ? chat.seller : chat.buyer };
   });
 
   if (!result.ok) return result;
-  const { createdMsg, recipient } = result;
+  const { createdMsg, recipient, restricted } = result;
 
   console.log("[sendMessageAction] recipient", {
     recipientId: recipient?.id,
-    recipientEmail: recipient?.email,
+    hasRecipientEmail: !!recipient?.email,
   });
 
   // ✅ Realtime (no crítico)
@@ -212,13 +219,14 @@ export async function sendMessageAction(
   if (EMAIL_ENABLED) {
     const baseUrl = getEmailBaseUrl();
     const chatUrl = `${baseUrl}/chat/${conversationId}`;
-    const to = recipient?.email || process.env.DEV_FALLBACK_TO || "";
+    const to = recipient?.email || "";
 
-    console.log("[sendMessageAction] email debug", { to, baseUrl });
+    console.log("[sendMessageAction] email recipient available", { available: !!to });
 
     if (to) {
       const appName = "Moja Szafa"; // <-- cambia tu marca
-      const safeMessageText = escapeHtml(text);
+      const notificationText = restricted ? "Otwórz czat w MojaSzafa, aby przeczytać wiadomość." : createdMsg.text;
+      const safeMessageText = escapeHtml(notificationText);
 
       const html = buildEmailHtml({
         appName,
@@ -229,11 +237,11 @@ export async function sendMessageAction(
       try {
         await sendMail({
           to,
-          subject: `${appName} — Nowa wiadomość od ${
+          subject: restricted ? `${appName} — Nowa wiadomość` : `${appName} — Nowa wiadomość od ${
             getUserNameFromSession(session) ?? "użytkownika"
           }`,
           html,
-          text: `Nowa wiadomość:\n\n${text}\n\nOtwórz czat: ${chatUrl}\n\nPozdrawiamy,\nZespół ${appName}\n\nTa wiadomość została wysłana automatycznie — prosimy na nią nie odpowiadać.`,
+          text: `Nowa wiadomość:\n\n${notificationText}\n\nOtwórz czat: ${chatUrl}\n\nPozdrawiamy,\nZespół ${appName}\n\nTa wiadomość została wysłana automatycznie — prosimy na nią nie odpowiadać.`,
         });
 
         console.log("[sendMessageAction] email sent OK");

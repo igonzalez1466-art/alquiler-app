@@ -38,26 +38,26 @@ test('only a paid or previously refunded linked booking removes prepayment restr
   for(const paymentStatus of ['PENDING','AUTHORIZED','FAILED','CANCELLED']) assert.equal(policy.restrictChatBeforePayment({paymentStatus}), true);
   for(const paymentStatus of ['PAID','REFUNDED']) assert.equal(policy.restrictChatBeforePayment({paymentStatus}), false);
 });
-function harness(paymentStatus, { userId = 'buyer', closed = false, changeOnLock } = {}) {
-  const calls = [];
+function harness(paymentStatus, { userId = 'buyer', closed = false, changeOnLock, recent = [], userName = "QA Sender" } = {}) {
+  const calls = []; const emails = []; let recentQuery;
   const chat = { buyerId:'buyer',sellerId:'seller',booking: paymentStatus ? {paymentStatus} : null, buyer:{id:'buyer',email:'buyer@example.invalid'},seller:{id:'seller',email:'seller@example.invalid'} };
   const tx = {
     conversation: {findUnique: async ({select}) => select ? {bookingId:chat.booking?'booking':null,listingId:'listing'} : chat, update:async()=>calls.push('read-marker')},
     $queryRaw: async()=>{ calls.push('lock'); if(changeOnLock) chat.booking.paymentStatus=changeOnLock; },
-    message:{create:async({data})=>{calls.push('message'); return {id:'message',...data};}}
+    message:{findMany:async(query)=>{recentQuery=query;return [...recent].reverse().map(text=>({text}));},create:async({data})=>{calls.push('message'); return {id:'message',...data};}}
   };
   const action=load('app/chat/[id]/actions.ts',{
     '@/app/lib/chatAccess':{chatBookingSelect:{paymentStatus:true},isChatClosed:()=>closed},
     '@/app/lib/chatSafety':policy,
     '@/app/lib/prisma':{prisma:{$transaction:fn=>fn(tx)}},
     'next/cache':{revalidatePath:()=>calls.push('revalidate')},
-    'next-auth/next':{getServerSession:async()=>userId?{user:{id:userId}}:null},
+    'next-auth/next':{getServerSession:async()=>userId?{user:{id:userId,name:userName}}:null},
     '@/auth.config':{authConfig:{}},
     '@/app/lib/pusher':{pusherServer:{trigger:async()=>calls.push('pusher')}},
-    '@/app/lib/mailer':{sendMail:async()=>calls.push('email')},
+    '@/app/lib/mailer':{sendMail:async mail=>{emails.push(mail);calls.push('email');}},
   },{EMAIL_ENABLED:'true',APP_URL:'http://localhost:3000'}).sendMessageAction;
   const send=async text=>action('chat',{get:()=>text});
-  return {send,calls};
+  return {send,calls,emails,get recentQuery(){return recentQuery;}};
 }
 test('server rejects flagged messages in inquiry and every unpaid state without persistence or notification',async()=>{
   for(const status of [null,'PENDING','AUTHORIZED','FAILED','CANCELLED']){
@@ -77,4 +77,32 @@ test('session, conversation ownership and closed chat restrictions still apply',
   for(const options of [{userId:null},{userId:'stranger'},{closed:true}]){
     const {send,calls}=harness('PAID',options);await assert.rejects(()=>send('123456789'));assert.ok(!calls.includes('message'));assert.ok(!calls.includes('email'));
   }
+});
+
+test('regression: staged contact and payment bypasses are rejected',()=>{
+  const contact=['QA test: qa at example dot invalid','qa małpa example kropka invalid','tel. 123/456/789','123_456_789','123\u2060456\u2060789','Instagram: qa.user','Napisz na e-mail','#123456789'];
+  for(const sample of contact)assert.equal(policy.detectChatSafetyReason(sample),'CONTACT',sample);
+  for(const sample of ['QA test: zapłacisz mi przy odbiorze','Rozlicz się ze mną gotówką','Pay me directly','Paga en efectivo','Dogadajmy się na priv'])assert.ok(policy.detectChatSafetyReason(sample),sample);
+  for(const sample of ['Umówmy się na miejscu o 12:00','12/12/2026','Czy mogę zapłacić BLIK w aplikacji?','Rezerwacja #10170','Cena 100 PLN','Odbiór osobisty w Krzykach'])assert.equal(policy.detectChatSafetyReason(sample),null,sample);
+});
+test('both participants cannot send staged bypass variants before payment',async()=>{
+  for(const userId of ['buyer','seller'])for(const status of [null,'PENDING'])for(const sample of ['qa at example dot invalid','tel. 123/456/789','zapłacisz mi przy odbiorze']){
+    const h=harness(status,{userId});assert.equal((await h.send(sample)).ok,false);assert.deepEqual(h.calls,['lock']);assert.equal(h.emails.length,0);
+  }
+});
+test('split contacts are rejected under the conversation lock and only same-sender recent messages are queried',async()=>{
+  for(const [recent,text] of [[['123','456'],'789'],[['qa at'],'example dot invalid'],[['qa@'],'example.invalid']]){
+    const h=harness(null,{recent});assert.equal((await h.send(text)).ok,false);assert.deepEqual(h.calls,['lock']);assert.equal(h.recentQuery.where.senderId,'buyer');assert.equal(h.recentQuery.where.conversationId,'chat');assert.equal(h.recentQuery.take,3);assert.ok(h.recentQuery.where.createdAt.gte instanceof Date);
+  }
+  const h=harness(null,{recent:['Cena 90 PLN','Rezerwacja #10170']});assert.equal((await h.send('Czy odbiór o 12:00?')).ok,true);
+});
+test('prepayment notification includes only a link and omits sender name and message in HTML and text',async()=>{
+  const h=harness('PENDING',{userName:'qa@example.invalid'});const text='Czy kurtka jest dostępna?';assert.equal((await h.send(text)).ok,true);assert.equal(h.emails.length,1);const mail=h.emails[0];assert.equal(mail.to,'seller@example.invalid');assert.doesNotMatch(mail.subject,/qa@example\.invalid/);for(const body of [mail.html,mail.text]){assert.ok(!body.includes(text));assert.match(body,/http:\/\/localhost:3000\/chat\/chat/);assert.match(body,/Otwórz czat/);}
+  const paid=harness('PAID');assert.equal((await paid.send('Mój telefon 123456789')).ok,true);assert.match(paid.emails[0].html,/123456789/);assert.match(paid.emails[0].text,/123456789/);
+});
+test('public text guard rejects contact details and off-platform proposals in listing and request fields',()=>{
+  assert.equal(policy.publicTextViolation({title:'Kurtka',description:'qa at example dot invalid'}).field,'description');
+  assert.equal(policy.publicTextViolation({title:'Szukam rakiety',model:'tel. 123/456/789'}).field,'model');
+  assert.equal(policy.publicTextViolation({title:'Zapłacisz mi przy odbiorze'}).field,'title');
+  assert.equal(policy.publicTextViolation({title:'Rakieta tenisowa',dimensions:'68 cm',marca:'QA Bosch'}),null);
 });

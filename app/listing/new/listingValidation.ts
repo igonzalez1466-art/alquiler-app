@@ -1,3 +1,4 @@
+import { publicTextViolation } from "@/app/lib/chatSafety";
 import { categoryFields, isListingCategory } from "@/app/lib/listingCategories";
 import type { Gender, GarmentType, Color, Estado, MetodoEnvio } from "@prisma/client";
 import { MATERIALS, isAccessoryCode, isSportCode, validateOtherListingFields } from "@/app/lib/listingAttributes";
@@ -90,6 +91,8 @@ export function readListingFields(formData: FormData, fixed?: { title: string; m
 
   /* ===== VALIDACIONES ===== */
 
+  const violation = (fixed || formData.get("intent") !== "draft") ? publicTextViolation({ ...Object.fromEntries(formData), title, description, marca }) : null;
+  if (violation) return violation;
   if (!title) return { error: "Tytuł jest obowiązkowy", field: "title" };
 
   if (

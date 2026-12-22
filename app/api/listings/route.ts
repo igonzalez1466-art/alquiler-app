@@ -1,3 +1,4 @@
+import { publicTextViolation } from "@/app/lib/chatSafety";
 import { accountIdentityUrl, getRequiredIdentity, IDENTITY_REQUIRED_MESSAGE } from "@/app/lib/identityRequirement";
 import { MINIMUM_RENTAL_DAYS, MAXIMUM_RENTAL_DAYS } from "@/app/lib/minimumRentalDays";
 import { NextResponse } from "next/server";
@@ -79,6 +80,8 @@ export async function POST(req: Request) {
     if ("error" in extra) return NextResponse.json({error:extra.error},{status:400});
     if(data.category==="SPORT" && !data.sport) return NextResponse.json({error:"Wybierz dyscyplinę sportu."},{status:400});
     if(data.category!=="FASHION" && (data.gender || data.garmentType || data.accessoryType || data.pregnancy || (data.category==="HOME" && data.sport))) return NextResponse.json({error:"Pola nie pasują do kategorii."},{status:400});
+    const violation = !isDraft ? publicTextViolation({...data,...extra.values,...otherFields.values}) : null;
+    if (violation) return NextResponse.json(violation,{status:400});
     const listing = await createMarketplaceListing({
       ...data, ...extra.values, ...otherFields.values, fianza: DEPOSITS_ENABLED ? data.fianza : null, userId, ...declaration, ...terms,
     }, isDraft);

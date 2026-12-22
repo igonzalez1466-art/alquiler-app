@@ -102,6 +102,10 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  assert.equal(listings.item.isDraft,true);assert.equal(listings.item.available,false);
  assert.equal(listings.item.listingTermsAcceptedAt,undefined);
  users.owner=verified();
+ listings.item.description='qa at example dot invalid';
+ await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=contact-required');
+ assert.equal(listings.item.available,false);
+ listings.item.description='Opis';
  await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=active');
  assert.equal(listings.item.isDraft,false);assert.equal(listings.item.available,true);
  assert.equal(listings.item.privateListerDeclaredById,'owner');assert.equal(listings.item.privateListerDeclarationVersion,declarationVersion);
@@ -131,6 +135,10 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  await redirected(()=>actions.toggleListingAvailable(toggle),'/account?returnTo=%2Flisting%2Fitem#telefon');
  assert.equal(listings.item.available,false);assert.equal(listings.item.listingTermsAcceptedAt,firstTermsAcceptedAt);
  users.owner=verified();
+ listings.item.description='qa at example dot invalid';
+ await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=contact-required');
+ assert.equal(listings.item.available,false);
+ listings.item.description='Opis';
  await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=active');
  assert.ok(listings.item.privateListerDeclaredAt instanceof Date);
  assert.notEqual(listings.item.privateListerDeclaredAt,firstAcceptedAt);
