@@ -40,22 +40,23 @@
 .mobile-bottom-nav {
   position: fixed; inset-inline: 0; bottom: 0; z-index: 40;
   height: var(--mobile-nav-height); padding: 5px 5px calc(7px + env(safe-area-inset-bottom, 0px));
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end;
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: end;
   background: white; border-top: 1px solid #e2e8f0; box-shadow: 0 -4px 18px #28324d08;
 }
 .mobile-nav-link {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   min-height: 58px; border: 0; background: transparent; padding: 2px 0; gap: 3px;
-  color: #64748b; font-size: 11px; font-weight: 600; text-decoration: none; line-height: 1.25;
+  color: #64748b; font-size: clamp(9px, 2.65vw, 11px); font-weight: 600; text-decoration: none; line-height: 1.25;
 }
 .mobile-nav-link[aria-current="page"] { color: #6d28d9; font-weight: 700; }
 .mobile-nav-icon { position: relative; display: grid; place-items: center; height: 29px; width: 41px; border-radius: 14px; }
 .mobile-nav-link[aria-current="page"] .mobile-nav-icon { background: #f3ebff; }
-.mobile-chat-badge {
+.mobile-chat-badge, .mobile-booking-badge {
   position: absolute; top: -3px; right: 2px; min-width: 18px; height: 18px;
   padding-inline: 3px; border: 2px solid white; border-radius: 999px;
   background: #dc2626; color: white; font-size: 10px; font-weight: 750; display: grid; place-items: center;
 }
+.mobile-booking-badge { background: #b45309; }
 .mobile-nav-add { color: #6d28d9; gap: 2px; }
 .mobile-nav-plus { display: grid; place-items: center; width: 43px; height: 43px; border-radius: 15px; background: #6d28d9; color: white; box-shadow: 0 5px 10px #6d28d933; }
 .mobile-add-dialog {

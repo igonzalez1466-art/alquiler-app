@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { usePathname } from "next/navigation";
 import PendingTasksBell from "./PendingTasksBell";
 import { ChatBellLink, useUnreadChatTotal } from "@/app/components/ChatBell";
@@ -29,6 +30,7 @@ export default function NavbarResponsive({
   szukamEnabled: boolean;
 }) {
   const pathname = usePathname();
+  const [bookingCount, setBookingCount] = useState(0);
   const unread = useUnreadChatTotal(isLoggedIn ? userId : null);
 
   const isActive = (href: string) =>
@@ -52,7 +54,7 @@ export default function NavbarResponsive({
 
         <div className="ml-auto flex items-center gap-1 lg:mr-3">
           <GuidedHelp />
-          {isLoggedIn && userId && <PendingTasksBell key={userId} userId={userId} />}
+          {isLoggedIn && userId && <PendingTasksBell key={userId} userId={userId} onBookingCountChange={setBookingCount} />}
         </div>
 
         {/* Menú escritorio */}
@@ -94,7 +96,7 @@ export default function NavbarResponsive({
       </nav>
 
     </header>
-    <MobileNavigation isLoggedIn={isLoggedIn} szukamEnabled={szukamEnabled} unread={unread}/>
+    <MobileNavigation isLoggedIn={isLoggedIn} szukamEnabled={szukamEnabled} unread={unread} bookingCount={bookingCount}/>
     </>
   );
 }

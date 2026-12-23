@@ -17,16 +17,16 @@ function render(pathname,props) {
   const tree=nodes(exports.default(props));
   return {tree,refs,nav:nodes(tree.find(n=>n.type==='nav')),dialog:nodes(tree.find(n=>n.type==='dialog'))};
 }
-const base={isLoggedIn:true,szukamEnabled:true,unread:3};
-test('mobile navigation has five controls, correct links, active route and real unread badge',()=>{
+const base={isLoggedIn:true,szukamEnabled:true,unread:3,bookingCount:2};
+test('mobile navigation has six controls, correct links, active route and real unread badge',()=>{
   const result=render('/chat/example',base);
   const links=result.nav.filter(n=>n.type==='Link');
-  assert.deepEqual(links.map(n=>n.props.href),['/','/listing','/chat','/account']);
+  assert.deepEqual(links.map(n=>n.props.href),['/','/listing','/bookings','/chat','/account']);
   assert.equal(result.nav.filter(n=>n.type==='button').length,1);
   assert.equal(links.find(n=>n.props.href==='/chat').props['aria-current'],'page');
   assert.equal(result.nav.find(n=>n.type==='Badge').props.total,3);
   assert.equal(links.find(n=>n.props.href==='/chat').props['aria-label'],'Chat, 3 nieprzeczytanych wiadomości');
-  for(const [route,href] of [['/','/'],['/listing/item','/listing'],['/szukam','/listing'],['/bookings/id','/account']]){
+  for(const [route,href] of [['/','/'],['/listing/item','/listing'],['/szukam','/listing'],['/bookings','/bookings'],['/bookings/id','/bookings'],['/account','/account']]){
     assert.equal(render(route,base).nav.find(n=>n.props?.['aria-current']==='page').props.href,href);
   }
   assert.equal(render('/listing/new',base).nav.find(n=>n.type==='button').props['aria-current'],'page');
@@ -40,8 +40,17 @@ test('Dodaj opens a native modal; choices respect authentication and feature fla
   assert.deepEqual(links.map(n=>n.props.href),['/listing/new','/szukam?new=1#szukam-new']);
   links[0].props.onClick();assert.equal(closed,1);
   assert.equal(render('/',{...base,szukamEnabled:false}).dialog.filter(n=>n.type==='Link').length,1);
-  const guest=render('/',{isLoggedIn:false,szukamEnabled:true,unread:0});
+  const guest=render('/',{isLoggedIn:false,szukamEnabled:true,unread:0,bookingCount:2});
   assert.equal(guest.nav.filter(n=>n.type==='Badge').length,0);
   assert.equal(guest.nav.filter(n=>n.type==='Link').at(-2).props.href,'/login?callbackUrl=%2Fchat');
   assert.equal(guest.dialog.filter(n=>n.type==='Link')[1].props.href,'/login?callbackUrl=%2Fszukam%3Fnew%3D1%23szukam-new');
+});
+test('booking actions have an independent badge and login redirect',()=>{
+  const badge=nav=>nav.find(n=>n.props?.className==='mobile-booking-badge');
+  assert.equal(badge(render('/bookings/id',base).nav).props.children,2);
+  assert.equal(badge(render('/',{...base,bookingCount:0}).nav),undefined);
+  assert.equal(badge(render('/',{...base,bookingCount:100}).nav).props.children,'99+');
+  const guest=render('/',{...base,isLoggedIn:false});
+  assert.equal(badge(guest.nav),undefined);
+  assert.equal(guest.nav.filter(n=>n.type==='Link')[2].props.href,'/login?callbackUrl=%2Fbookings');
 });

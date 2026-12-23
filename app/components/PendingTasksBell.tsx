@@ -16,13 +16,15 @@ function TaskNavigationFeedback({ panel }: { panel: RefObject<HTMLDetailsElement
     Otwieranie…
   </span> : null;
 }
-export default function PendingTasksBell({ userId }: { userId: string }) {
+export default function PendingTasksBell({ userId, onBookingCountChange }: { userId: string; onBookingCountChange: (count: number) => void }) {
   const pathname = usePathname();
   const [tasks, setTasks] = useState<PendingTask[] | null>(null);
   const [error, setError] = useState(false);
   const [clock, setClock] = useState(0);
   const serverClock = useRef<{ time: number; received: number } | null>(null);
   const visibleTasks = tasks ? actionableTasks(tasks, clock) : null;
+  const bookingCount = visibleTasks?.filter(task => task.bookingNumber !== null).length ?? 0;
+  useEffect(() => { onBookingCountChange(bookingCount); }, [bookingCount, onBookingCountChange]);
   const panel = useRef<HTMLDetailsElement>(null);
   const reload = useRef<() => void>(() => {});
   useEffect(() => { if (panel.current) panel.current.open = false; }, [pathname]);
