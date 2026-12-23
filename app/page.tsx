@@ -25,7 +25,7 @@ export default function Home() {
             <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1.5 text-xs text-slate-700"><svg aria-hidden="true" viewBox="0 0 32 32" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="16" cy="8" r="3.5"/><circle cx="6.5" cy="10" r="3"/><circle cx="25.5" cy="10" r="3"/><path d="M9 28v-5a7 7 0 0 1 14 0v5H9ZM8 15.5A5.5 5.5 0 0 0 1 21v3h5M24 15.5a5.5 5.5 0 0 1 7 5.5v3h-5"/></svg>Zaufana społeczność</span>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Link href="/listing" className="ui-btn ui-btn-primary">Wypożycz przedmiot →</Link>
+            <Link href="/listing" className="ui-btn ui-btn-primary">Wypożycz przedmiot →</Link><Link href="/nearby" className="ui-btn border-violet-300 text-violet-700">⌖ Wypożycz w pobliżu</Link>
             <Link href="/listing/new" className="ui-btn border-violet-300 text-violet-700">Wystaw przedmiot</Link>
             <Link href="/jak-to-dziala" className="ui-btn sm:col-span-2">Jak to działa? →</Link>
             {isSzukamEnabled() && <Link href="/szukam" className="ui-btn sm:col-span-2">Szukam do wypożyczenia · Wrocław →</Link>}

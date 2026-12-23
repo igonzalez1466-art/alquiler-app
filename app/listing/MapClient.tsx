@@ -3,6 +3,8 @@
 import dynamic from "next/dynamic";
 
 /* ===== Tipo compartido ===== */
+export type MapRegion = { center: { lat: number; lng: number }; radius: number };
+
 export type MarkerData = {
   id: string;
   title: string;
@@ -28,15 +30,15 @@ function isMarkerData(x: unknown): x is MarkerData {
 }
 
 /* ===== Dynamic import tipado ===== */
-const ListingMap = dynamic<{ markers: MarkerData[] }>(
+const ListingMap = dynamic<{ markers: MarkerData[]; region?: MapRegion }>(
   () => import("./components/ListingMap"),
   { ssr: false }
 );
 
 /* ===== Wrapper ===== */
-export default function MapClient(props: { markers: unknown[] }) {
+export default function MapClient(props: { markers: unknown[]; region?: MapRegion }) {
   // 🔒 Convertimos unknown[] → MarkerData[]
   const markers: MarkerData[] = props.markers.filter(isMarkerData);
 
-  return <ListingMap markers={markers} />;
+  return <ListingMap markers={markers} region={props.region} />;
 }

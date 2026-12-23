@@ -1,7 +1,8 @@
 "use client";
 
-import { MapContainer, TileLayer, Marker, Popup, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, TileLayer, Circle, Marker, Popup, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
+import type { MapRegion } from "../MapClient";
 import "leaflet/dist/leaflet.css";
 import "@/app/leaflet-fix.css";
 import { useEffect, useMemo, useState } from "react";
@@ -100,16 +101,25 @@ function MapMarkers({ markers }: { markers: MarkerData[] }) {
   })}</>;
 }
 
-export default function ListingMap({ markers }: { markers: MarkerData[] }) {
+function FitRegion({ region }: {region: MapRegion}) {
+  const map = useMap();
+  const { lat, lng } = region.center;
+  useEffect(() => {
+    map.fitBounds(L.latLng(lat, lng).toBounds(region.radius * 2000), { padding: [12, 12] });
+  }, [map, lat, lng, region.radius]);
+  return <Circle center={[lat, lng]} radius={region.radius * 1000} pathOptions={{color: "#6924dd", fillOpacity: 0.1}}/>;
+}
+
+export default function ListingMap({ markers, region }: { markers: MarkerData[]; region?: MapRegion }) {
   const DEFAULT_CENTER: [number, number] = [52.2297, 21.0122]; // Warszawa
-  const center: [number, number] = markers.length
+  const center: [number, number] = region ? [region.center.lat, region.center.lng] : markers.length
     ? [markers[0].lat, markers[0].lng]
     : DEFAULT_CENTER;
 
   const zoom = markers.length ? 10 : 6;
 
   return (
-    <div className="relative z-0 w-full h-[480px] rounded overflow-hidden border bg-gray-100">
+    <div className={region ? "relative z-0 w-full h-[340px] sm:h-[480px] rounded overflow-hidden border bg-gray-100" : "relative z-0 w-full h-[480px] rounded overflow-hidden border bg-gray-100"}>
       <MapContainer
         center={center}
         zoom={zoom}
@@ -121,7 +131,7 @@ export default function ListingMap({ markers }: { markers: MarkerData[] }) {
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
 
-        <FitToMarkers markers={markers} />
+        {region ? <FitRegion region={region}/> : <FitToMarkers markers={markers} />}
 
         <MapMarkers markers={markers} />
       </MapContainer>

@@ -340,7 +340,7 @@ export default async function ListingPage({
   return <div className="catalog-page mx-auto space-y-3 pb-8 lg:space-y-5">
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div><p className="hidden text-xs font-semibold uppercase tracking-widest text-violet-700">{tab === "my" ? "Twoja szafa" : "Odkryj coś dla siebie"}</p><h1 className="text-2xl font-bold tracking-tight lg:text-3xl">{tab === "my" ? "Moje ogłoszenia" : marketplaceCategory ? categoryLabel(marketplaceCategory) : "Ogłoszenia"}</h1><p className="mt-2 hidden text-sm text-slate-500 lg:block">{tab === "my" ? "Zarządzaj publikacjami i przygotuj nowe ogłoszenia." : "Wypożycz na wyjątkową okazję. Znajdź coś w swojej okolicy."}</p></div>
-      <div className="flex items-center gap-2"><Link href="/listing?tab=my" aria-current={tab==='my'?'page':undefined} className="ui-btn bg-white px-2 text-xs lg:px-4 lg:text-sm">Moje ogłoszenia</Link><Link href="/listing/new" className="ui-btn ui-btn-primary hidden lg:inline-flex">+ Dodaj ogłoszenie</Link></div>
+      <div className="flex flex-wrap items-center gap-2"><Link href="/nearby" className="ui-btn bg-violet-50 text-violet-700">⌖ W pobliżu</Link><Link href="/listing?tab=my" aria-current={tab==='my'?'page':undefined} className="ui-btn bg-white px-2 text-xs lg:px-4 lg:text-sm">Moje ogłoszenia</Link><Link href="/listing/new" className="ui-btn ui-btn-primary hidden lg:inline-flex">+ Dodaj ogłoszenie</Link></div>
     </header>
     <nav className="grid grid-cols-4 gap-1.5 lg:gap-3" aria-label="Kategorie ogłoszeń">
       {[{value:'',label:'Wszystkie'},...CATEGORIES].map(c => {

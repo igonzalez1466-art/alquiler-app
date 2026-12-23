@@ -8,7 +8,7 @@ import { blockingBookingDates } from "@/app/lib/approvalExpiry";
 import { occupiedDeliveryMethod, PERSONAL_PICKUP_NOTICE, PERSONAL_RETURN_NOTICE, shippingRangesOverlap, shiftBookingDay } from "@/app/lib/bookingShippingBuffer";
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
 import { categoryLabel, isListingCategory } from "@/app/lib/listingCategories";
-import { matchesSzukamCategory, matchesExistingSzukamOfferCategory, szukamRequestFilters, isSzukamListing, PERSONAL_PICKUP, SZUKAM_CITY, SZUKAM_DISTRICTS, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
+import { matchesSzukamCategory, matchesExistingSzukamOfferCategory, szukamRequestFilters, isSzukamListing, PERSONAL_PICKUP, SZUKAM_CITY, SZUKAM_DISTRICTS, szukamListingSelect, szukamRentCents, szukamDate } from "@/app/lib/szukam";
 import { publishSzukamRequest } from "./actions";
 import OfferForm from "./OfferForm";
 import { PUBLIC_TEXT_CONTACT_REQUIRED } from "@/app/lib/chatSafety";
@@ -28,6 +28,15 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
   const attributes: RequestAttributes = filters.category ? readRequestAttributes(filters.category,{get:key=>params[key]},false) ?? {} : {};
   const attributeFilters = Object.fromEntries(Object.entries(attributes).map(([key,value])=>[key,typeof value === "string" ? {equals:value,mode:"insensitive"} : value]));
   const today = warsawCalendarDate(new Date());
+  const draftCategory = isListingCategory(params.draftCategory) ? params.draftCategory : undefined;
+  const draftDistrict = SZUKAM_DISTRICTS.find(district => district === params.draftDistrict);
+  const draftDay = (value: string | undefined) => {
+    const parsed = value && szukamDate(value);
+    return parsed && value! >= today ? value : undefined;
+  };
+  const draftFrom = draftDay(params.draftFrom);
+  const draftTo = draftDay(params.draftTo);
+  const loginCallback = "/szukam?" + new URLSearchParams(Object.entries(params).filter(([key, value]) => (key === "new" || key.startsWith("draft")) && typeof value === "string") as [string, string][]).toString();
   const focused = typeof requestId === 'string' && !!requestId;
   const requestedMine = !!userId && view === 'mine';
   const viewFilter = userId ? { renterId: requestedMine ? userId : {not: userId} } : {};
@@ -73,21 +82,21 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
       {userId ? <details id="szukam-new" open={params.new === "1" || undefined} className="surface-card scroll-mt-24 space-y-3 p-4">
         <summary className="cursor-pointer font-semibold text-violet-700">+ Dodaj własną prośbę</summary>
         <form action={publishSzukamRequest} className="grid gap-3">
-          <label className="grid gap-1">Czego szukasz?<input className="ui-input" name="title" placeholder="Np. wiertarka, kurtka narciarska" required maxLength={120} /></label>
-          <RequestFields required />
-          <label className="grid gap-1">Dzielnica<select className="ui-input" name="district" required>
+          <label className="grid gap-1">Czego szukasz?<input className="ui-input" name="title" defaultValue={typeof params.draftTitle === "string" ? params.draftTitle.slice(0,120) : undefined} placeholder="Np. wiertarka, kurtka narciarska" required maxLength={120} /></label>
+          <RequestFields required initialCategory={draftCategory} />
+          <label className="grid gap-1">Dzielnica<select className="ui-input" name="district" required defaultValue={draftDistrict}>
             <option value="">Wybierz dzielnicę</option>
             {SZUKAM_DISTRICTS.map(district => <option key={district}>{district}</option>)}
           </select></label>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1">Dzień odbioru<input className="ui-input" type="date" name="startDate" min={today} required /></label>
-            <label className="grid gap-1">Dzień zwrotu<input className="ui-input" type="date" name="endDate" min={today} required /></label>
+            <label className="grid gap-1">Dzień odbioru<input className="ui-input" type="date" name="startDate" min={today} defaultValue={draftFrom} required /></label>
+            <label className="grid gap-1">Dzień zwrotu<input className="ui-input" type="date" name="endDate" min={today} defaultValue={draftTo} required /></label>
           </div>
           <p className="text-sm text-slate-600">Możliwy odbiór od dziś. {PERSONAL_RETURN_NOTICE}</p>
           <p className="text-sm text-slate-600">{PERSONAL_PICKUP_NOTICE}</p>
           <button className="ui-btn ui-btn-primary">Opublikuj prośbę</button>
         </form>
-      </details> : <Link className="ui-btn ui-btn-primary" href="/login?callbackUrl=%2Fszukam">Zaloguj się, aby dodać prośbę lub ofertę</Link>}
+      </details> : <Link className="ui-btn ui-btn-primary" href={"/login?callbackUrl=" + encodeURIComponent(loginCallback)}>Zaloguj się, aby dodać prośbę lub ofertę</Link>}
       {!focused && <details className="surface-card p-4" open={filters.category || filters.district ? true : undefined}>
         <summary className="cursor-pointer font-semibold text-slate-700">Filtruj prośby{(filters.category || filters.district) && <span className="ml-2 text-sm text-violet-700">(aktywne)</span>}</summary>
         <form method="get" className="mt-3 grid gap-3" aria-label="Filtruj prośby">
