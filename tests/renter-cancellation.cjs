@@ -78,6 +78,14 @@ let checks=0;async function test(name,fn){reset();await fn();checks++;console.lo
     assert.equal(policy.canRecordDispatchAt(booking.startDate,deadline),false);
     assert.equal(policy.canRecordDispatchAt(booking.startDate,new Date(+deadline+1)),true);
   });
+  await test('reservation warning uses the exact inclusive seven-day deadline',()=>{
+    const {isRenterCancellationDeadlinePassed}=load('app/lib/renterCancellationDeadline.ts');
+    const start=new Date('2027-01-08T00:00:00Z'),deadline=policy.renterCancellationDeadline(start);
+    assert.equal(isRenterCancellationDeadlinePassed(start,new Date(+deadline-1)),false);
+    assert.equal(isRenterCancellationDeadlinePassed(start,deadline),false);
+    assert.equal(isRenterCancellationDeadlinePassed(start,new Date(+deadline+1)),true);
+    assert.equal(isRenterCancellationDeadlinePassed(start,start),true);
+  });
   await test('seven-day deadline inclusive; one millisecond late is blocked',()=>{const deadline=policy.renterCancellationDeadline(booking.startDate);assert.equal(policy.canRenterCancelBooking(booking,'renter',deadline),true);assert.equal(policy.canRenterCancelBooking(booking,'renter',new Date(+deadline+1)),false);});
   await test('only renter can cancel, owner and stranger cannot',async()=>{for(const who of ['owner','stranger'])await assert.rejects(actions.cancelBookingByRenter('b',who));assert.equal(booking.status,'CONFIRMED');assert.equal(refundCreates,0);assert.equal(mails.length,0);});
   await test('less than seven days prevents cancellation and all side effects',async()=>{booking.startDate=new Date(Date.now()+6*86400000);await assert.rejects(actions.cancelBookingByRenter('b','renter'));assert.equal(booking.status,'CONFIRMED');assert.equal(refundCreates,0);});

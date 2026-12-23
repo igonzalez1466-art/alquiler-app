@@ -3,6 +3,7 @@ import { earliestRentalStart, PERSONAL_PICKUP_NOTICE, PERSONAL_RETURN_NOTICE, sh
 
 
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
+import { isRenterCancellationDeadlinePassed } from "@/app/lib/renterCancellationDeadline";
 import { effectiveMinimumRentalDays } from "@/app/lib/minimumRentalDays";
 import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -280,6 +281,12 @@ export default function BookingForm({
         </div>
       )}
 
+      {summary && !("error" in summary) && isRenterCancellationDeadlinePassed(summary.start) && (
+        <div role="status" className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <p className="font-semibold">Termin bezpłatnego anulowania rezerwacji już upłynął.</p>
+          <p>Dokonujesz rezerwacji po upływie terminu 7 dni przed rozpoczęciem najmu. Zgłoszenia problemów z realizacją rezerwacji są nadal możliwe zgodnie z regulaminem.</p>
+        </div>
+      )}
       {/* ===== CHECKBOX CONDICIONES ===== */}
   <label className="flex items-start gap-2 text-sm text-gray-700">
   <input

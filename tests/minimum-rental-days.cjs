@@ -54,6 +54,29 @@ const text=n=>Array.isArray(n)?n.map(text).join(' '):n&&typeof n==='object'?text
  assert.equal(nodes(form).find(n=>n.props?.name==='agreedDeliveryMethod').props.value,'INPOST');
  assert.equal(nodes(form).find(n=>n.props?.name==='startDate').props.value,'');
  assert(nodes(form).find(n=>n.type?.name==='BookingSubmitButton').props.disabled);
+ const cancellationNotice='Termin bezpłatnego anulowania rezerwacji już upłynął.';
+ for(const [deliveryPolicy,method,exception] of [
+   ['RECOGIDA_LOCAL','PERSONAL',false],
+   ['MENSAJERIA','INPOST',false],
+   ['BOTH','PERSONAL',false],
+   ['BOTH','INPOST',false],
+   ['RECOGIDA_LOCAL','INPOST',true],
+   ['MENSAJERIA','PERSONAL',true]
+ ]){
+   for(const [offset,expected] of [[6,true],[8,false]]){
+     states=[date(offset),date(offset+2),true,method,exception];cursor=0;
+     const view=Booking({...props,deliveryPolicy});
+     assert.equal(text(view).includes(cancellationNotice),expected);
+     assert(!nodes(view).find(n=>n.type?.name==='BookingSubmitButton').props.disabled);
+   }
+ }
+ states=[];cursor=0;assert(!text(Booking(props)).includes(cancellationNotice));
+ for(const [offset,expected] of [[6,true],[8,false]]){
+   states=[];cursor=0;
+   const offer=Booking({...props,deliveryPolicy:'MENSAJERIA',localPickup:{offerId:'offer',district:'Krzyki',pickupFrom:'10:00',pickupTo:'12:00',startDate:date(offset),endDate:date(offset+2)}});
+   assert.equal(text(offer).includes(cancellationNotice),expected);
+   assert.equal(nodes(offer).find(n=>n.props?.name==='agreedDeliveryMethod').props.value,'PERSONAL');
+ }
  const szukam=load('app/lib/szukam.ts');
  const start=szukam.szukamDate('2099-12-18'), end=szukam.szukamDate('2099-12-20');
  assert.equal(szukam.szukamDate('2099-02-29'),null);

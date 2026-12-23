@@ -1,12 +1,12 @@
 import { getApprovalDeadline } from "./approvalExpiry";
 import { isPaymentDeadlineExpired } from "./paymentDeadline";
 
-export const RENTER_CANCELLATION_NOTICE_MS = 7 * 24 * 60 * 60 * 1000;
-export function renterCancellationDeadline(startDate: Date) {
-  return new Date(startDate.getTime() - RENTER_CANCELLATION_NOTICE_MS);
-}
+import { isRenterCancellationDeadlinePassed, renterCancellationDeadline } from "./renterCancellationDeadline";
+
+export { RENTER_CANCELLATION_NOTICE_MS, renterCancellationDeadline } from "./renterCancellationDeadline";
+
 export function canRecordDispatchAt(startDate: Date, now = new Date()) {
-  return now > renterCancellationDeadline(startDate);
+  return isRenterCancellationDeadlinePassed(startDate, now);
 }
 
 type Booking = { renterId: string; createdAt: Date; startDate: Date; status: string; cancelledAt: Date | null; paymentStatus: string; paymentDueAt: Date | null;

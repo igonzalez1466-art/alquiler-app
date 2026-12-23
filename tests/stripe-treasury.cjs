@@ -17,7 +17,7 @@ function load(file, dependencies = {}) {
 
 const { treasurySummary, readStripeTreasury } = load("app/lib/stripeTreasury.ts", {
   "@/app/lib/stripeDisputeStatus": load("app/lib/stripeDisputeStatus.ts"),
-  "@/app/lib/renterCancellationPolicy": load("app/lib/renterCancellationPolicy.ts"),
+  "@/app/lib/renterCancellationPolicy": load("app/lib/renterCancellationPolicy.ts", { "./renterCancellationDeadline": load("app/lib/renterCancellationDeadline.ts") }),
 });
 const balance = (amount = 25000) => ({
   livemode: false, available: [{ currency: "pln", amount }], pending: [{ currency: "pln", amount: 35000 }],

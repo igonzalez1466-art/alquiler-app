@@ -10,6 +10,7 @@ const prisma={booking:{findUnique:async()=>structuredClone(b),updateMany:async({
 function load(file){if(cache[file])return cache[file];const exports={};const req=id=>{
  if(id==='react/jsx-runtime')return{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props})}; if(id==='react')return{Suspense:'Suspense'};
  if(id==='next/link')return{default:'Link'}; if(id==='next/navigation')return{notFound(){throw Error('Not found')},redirect(){throw Error('Redirect')}};
+ if(id==='./renterCancellationDeadline')return load('app/lib/renterCancellationDeadline.ts');
  if(id.startsWith('./')||id.startsWith('../')||id.startsWith('@/app/bookings/'))return{default:id.split('/').at(-1),ApproveButton:'ApproveButton',openChatFromBookingAction(){}};
  if(id==='@/app/lib/auth')return{getSession:async()=>({user:{id:user}})};
  if(id==='@/app/lib/prisma')return{prisma}; if(id==='next-auth'||id==='next-auth/next')return{getServerSession:async()=>({user:{id:user}})};
