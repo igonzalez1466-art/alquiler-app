@@ -73,7 +73,7 @@ export async function submitSzukamOffer(form: FormData) {
     if (previous) return null;
     const rentAmountCents = szukamRentCents(listing.pricePerDay, listing.minimumRentalDays, request.startDate, request.endDate);
     if (rentAmountCents === null || await tx.booking.findFirst({
-      where: {listingId, ...blockingBookingDates(), ...shippingOverlapWhere(request.startDate, request.endDate)},
+      where: {listingId, ...blockingBookingDates(), ...shippingOverlapWhere(request.startDate, request.endDate, "PERSONAL")},
       select: {id: true},
     })) redirect("/szukam?error=offer");
 

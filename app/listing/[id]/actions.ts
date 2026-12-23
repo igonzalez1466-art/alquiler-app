@@ -7,7 +7,7 @@ import { isSzukamEnabled, isSzukamStagingEnabled } from "@/app/lib/szukamEnviron
 import { hasPrivateListerDeclaration, privateListerDeclarationSelect } from "@/app/lib/privateListerDeclaration";
 import { assertMarketplaceAccountsActive } from "@/app/lib/marketplaceModeration";
 import { verifiedPhone } from "@/app/lib/phoneVerification";
-import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
+import { earliestRentalStart, shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
 
 
 import { blockingBookingDates } from "@/app/lib/approvalExpiry";
@@ -25,7 +25,7 @@ import { sendMail } from "@/app/lib/mailer";
 import { DEPOSITS_ENABLED } from "@/app/lib/features";
 import { matchesRequestAttributes } from "@/app/lib/szukamAttributes";
 import { matchesExistingSzukamOfferCategory, isSzukamListing, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
-import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
+import { parseRentalDate, warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
 
 // 1500 basis points = 15 %
 const PLATFORM_FEE_RATE = 1500;
@@ -165,12 +165,11 @@ export async function createBookingAction(
     );
   }
 
-  const startDate = new Date(startStr);
-  const endDate = new Date(endStr);
+  const startDate = parseRentalDate(startStr);
+  const endDate = parseRentalDate(endStr);
 
   if (
-    isNaN(startDate.getTime()) ||
-    isNaN(endDate.getTime())
+    !startDate || !endDate
   ) {
     redirect(
       `/listing/${listingId}?blad=nieprawidlowe-daty`
@@ -304,11 +303,12 @@ export async function createBookingAction(
     }
     const delivery = bookingDeliverySelection(current.metodoEnvio, formData.get("agreedDeliveryMethod"), formData.get("deliveryExceptionRequested") === "true", !!szukamOfferId);
     await assertMarketplaceAccountsActive(tx, renterId, current.userId);
+    if (startDate.toISOString().slice(0, 10) < earliestRentalStart(warsawCalendarDate(new Date()), delivery.agreedDeliveryMethod)) redirect(bookingErrorUrl + "termin-za-wczesny");
     const overlap = await tx.booking.findFirst({
       where: {
         listingId,
         ...blockingBookingDates(),
-        ...shippingOverlapWhere(startDate, endDate),
+        ...shippingOverlapWhere(startDate, endDate, delivery.agreedDeliveryMethod),
       },
       select: {
         id: true,

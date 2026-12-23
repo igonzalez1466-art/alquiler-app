@@ -14,7 +14,7 @@ const req=id=>{
   if(id==='@/auth.config')return {authConfig:{}};
   if(id==='next/navigation')return {redirect:url=>{throw Object.assign(new Error('redirect'),{url});}};
   if(id==='@/app/lib/listingCategories'){const e={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'../app/lib/listingCategories.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:e});return e;}
-  if(id==='@/app/lib/approvalExpiry'||id==='@/app/lib/bookingShippingBuffer'){const e={};const file=id.split('/').pop();vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'../app/lib',file+'.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:e,require:req,Date});return e;}
+  if(id==='@/app/lib/approvalExpiry'||id==='@/app/lib/bookingShippingBuffer'||id==='@/app/lib/rentalCalendarDate'){const e={};const file=id.split('/').pop();vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname,'../app/lib',file+'.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports:e,require:req,Date});return e;}
   if(id==='@/app/lib/listingAttributes')return {isSportCode:value=>value==='BIEGANIE',isAccessoryCode:value=>value==='TOREBKA'};
   return ()=>null;
 };
@@ -41,11 +41,24 @@ async function search(params){await exportsObject.default({searchParams:Promise.
   query=await search({marketplaceCategory:'SPORT',dimensions:'170 cm',sport:'BIEGANIE'});assert(query.where.AND.some(f=>f.category==='SPORT'));assert(query.where.AND.some(f=>f.dimensions?.contains==='170 cm'));assert(query.where.AND.some(f=>f.sport==='BIEGANIE'));
   query=await search({pickup:'1',from:'2027-02-20',to:'2027-02-23'});
   assert.deepEqual(query.where.AND.find(f=>f.metodoEnvio).metodoEnvio.in,['RECOGIDA_LOCAL','BOTH','OTRO']);
-  const dates=query.where.AND.find(f=>f.bookings).bookings.none;
-  assert.equal(dates.startDate.lte,'2027-02-25T00:00:00.000Z');
-  assert.equal(dates.endDate.gte,'2027-02-18T00:00:00.000Z');
+  const choices=query.where.AND.find(f=>f.OR?.some(x=>x.bookings)).OR;
+  assert.equal(choices.length,1);
+  const dates=choices[0].bookings.none;
+  const [personal,shipping]=dates.AND[0].OR;
+  assert.equal(personal.startDate.lte,'2027-02-23T00:00:00.000Z');
+  assert.equal(personal.endDate.gte,'2027-02-20T00:00:00.000Z');
+  assert.equal(shipping.startDate.lte,'2027-02-24T00:00:00.000Z');
+  assert.equal(shipping.endDate.gte,'2027-02-19T00:00:00.000Z');
   assert.ok(dates.OR.some(f=>f.status?.in?.includes('CONFIRMED')));
   assert.equal(query.where.AND.find(f=>f.minimumRentalDays).minimumRentalDays.lte,4);
+  const today=req('@/app/lib/rentalCalendarDate').warsawCalendarDate(new Date());
+  const shift=req('@/app/lib/bookingShippingBuffer').shiftBookingDay;
+  query=await search({from:today,to:shift(today,3)});
+  assert.equal(query.where.AND.find(f=>f.OR?.some(x=>x.bookings)).OR.length,1);
+  query=await search({from:shift(today,2),to:shift(today,5)});
+  assert.equal(query.where.AND.find(f=>f.OR?.some(x=>x.bookings)).OR.length,2);
+  query=await search({from:shift(today,-1),to:shift(today,3)});
+  assert(query.where.AND.some(f=>Array.isArray(f.OR)&&f.OR.length===0));
   query=await search({from:'2027-02-30',to:'2027-03-04',pickup:'no'});
   assert.equal(query.where.AND,undefined);
   query=await search({from:'2027-03-04',to:'2027-03-01'});

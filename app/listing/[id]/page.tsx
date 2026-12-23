@@ -1,6 +1,8 @@
 import { PUBLIC_TEXT_CONTACT_REQUIRED } from "@/app/lib/chatSafety";
 import { isSzukamEnabled } from "@/app/lib/szukamEnvironment";
 import { verifiedPhone } from "@/app/lib/phoneVerification";
+import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
+import { occupiedDeliveryMethod } from "@/app/lib/bookingShippingBuffer";
 import { blockingBookingDates } from "@/app/lib/approvalExpiry";
 import { effectiveMinimumRentalDays } from "@/app/lib/minimumRentalDays";
 // app/listing/[id]/page.tsx
@@ -188,18 +190,19 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
   const ownerIdentityVerified = hasRequiredIdentity(listing.user);
   const ownerDeclared = hasPrivateListerDeclaration(listing);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = warsawCalendarDate(new Date());
   const occupiedBookings = !isOwner && phoneVerified ? await prisma.booking.findMany({
     where: {
       listingId: listing.id,
       ...blockingBookingDates(),
       endDate: { gte: new Date(Date.parse(`${today}T00:00:00Z`) - 2 * 86_400_000) },
     },
-    select: { startDate: true, endDate: true },
+    select: { startDate: true, endDate: true, agreedDeliveryMethod: true, szukamOfferId: true },
   }) : [];
   const occupiedRanges = occupiedBookings.map(booking => ({
     start: booking.startDate.toISOString().slice(0, 10),
     end: booking.endDate.toISOString().slice(0, 10),
+    method: occupiedDeliveryMethod(booking),
   }));
 
   const ownerStats = await prisma.review.aggregate({
@@ -244,6 +247,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
           : ({
               "tozsamosc-wlasciciela": OWNER_IDENTITY_REQUIRED_MESSAGE,
               "oswiadczenie-wlasciciela": PRIVATE_LISTER_BOOKING_BLOCKED,
+              "termin-za-wczesny": "Wybierz termin zgodny z metodą przekazania: odbiór osobisty od dziś, InPost najwcześniej pojutrze.",
               "termin-jest-zajety": "Wybrany termin jest już zajęty. Wybierz inne daty.",
               "ogloszenie-zmienione": "Warunki ogłoszenia się zmieniły. Sprawdź aktualną cenę i minimalny okres wynajmu.",
               "brak-danych": "Uzupełnij datę rozpoczęcia i zakończenia rezerwacji.",

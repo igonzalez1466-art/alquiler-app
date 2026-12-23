@@ -34,6 +34,7 @@ function setup({listingOverride = {}, requestOverride = {}, overlap = false, pre
     startDate: new Date("2099-12-18"), endDate: new Date("2099-12-20"), ...requestOverride};
   const saved = [];
   const notices = [];
+  const modes = [];
   const tx = {
     $queryRaw: async () => [],
     listing: {findUnique: async () => listing},
@@ -52,7 +53,7 @@ function setup({listingOverride = {}, requestOverride = {}, overlap = false, pre
     "@/app/lib/marketplaceModeration": {assertMarketplaceAccountsActive: async () => {}},
     "@/app/lib/bookingRestrictions": {assertBookingAccountsAvailable: async () => {}},
     "@/app/lib/approvalExpiry": {blockingBookingDates: () => ({})},
-    "@/app/lib/bookingShippingBuffer": {shippingOverlapWhere: () => ({})},
+    "@/app/lib/bookingShippingBuffer": {shippingOverlapWhere: (_start,_end,method) => {modes.push(method);return {};}},
     "@/app/lib/prisma": {prisma: {$transaction: callback => callback(tx)}},
     "@/app/lib/rentalCalendarDate": {warsawCalendarDate: () => "2026-12-18"},
     "@/app/lib/listingCategories": categories,
@@ -63,11 +64,11 @@ function setup({listingOverride = {}, requestOverride = {}, overlap = false, pre
   });
   const form = new FormData();
   for (const [key,value] of Object.entries({requestId:"request",listingId:"listing",personalPickup:"yes",pickupFrom:"19:00",pickupTo:"20:00"})) form.set(key,value);
-  return {actions, form, saved, notices, listing};
+  return {actions, form, saved, notices, listing, modes};
 }
 
 test("offer accepts InPost preference, computes fixed amount and sends one notice across a repeat", async () => {
-  const {actions, form, saved, notices, listing} = setup();
+  const {actions, form, saved, notices, listing, modes} = setup();
   await assert.rejects(actions.submitSzukamOffer(form), /\/szukam\?request=request#szukam-request$/);
   await assert.rejects(actions.submitSzukamOffer(form), /\/szukam\?request=request#szukam-request$/);
   assert.equal(saved.length, 1);
@@ -77,6 +78,7 @@ test("offer accepts InPost preference, computes fixed amount and sends one notic
   assert.equal(notices[0].pickupFrom, "19:00");
   assert.equal(notices[0].requestTitle,"Potrzebuję kurtki");
   assert.equal(listing.metodoEnvio, "MENSAJERIA");
+  assert.deepEqual(modes,["PERSONAL"]);
 });
 
 for (const [name, options] of [
@@ -98,6 +100,13 @@ for (const [name, options] of [
     assert.equal(notices.length,0);
   });
 }
+
+test("same-day local offer is allowed without InPost margins", async () => {
+  const {actions,form,saved,modes}=setup({requestOverride:{startDate:new Date("2026-12-18"),endDate:new Date("2026-12-20")}});
+  await assert.rejects(actions.submitSzukamOffer(form),/request=request/);
+  assert.equal(saved.length,1);
+  assert.deepEqual(modes,["PERSONAL"]);
+});
 
 test("confirmation of in-person pickup is required", async () => {
   const {actions,form,saved} = setup();

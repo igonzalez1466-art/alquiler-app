@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { getServerSession } from "next-auth/next";
 import { authConfig } from "@/auth.config";
 import { prisma } from "@/app/lib/prisma";
+import { blockingBookingDates } from "@/app/lib/approvalExpiry";
+import { occupiedDeliveryMethod, PERSONAL_PICKUP_NOTICE, PERSONAL_RETURN_NOTICE, shippingRangesOverlap, shiftBookingDay } from "@/app/lib/bookingShippingBuffer";
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
 import { categoryLabel, isListingCategory } from "@/app/lib/listingCategories";
 import { matchesSzukamCategory, matchesExistingSzukamOfferCategory, szukamRequestFilters, isSzukamListing, PERSONAL_PICKUP, SZUKAM_CITY, SZUKAM_DISTRICTS, szukamListingSelect, szukamRentCents } from "@/app/lib/szukam";
@@ -30,6 +32,10 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
   const requestedMine = !!userId && view === 'mine';
   const viewFilter = userId ? { renterId: requestedMine ? userId : {not: userId} } : {};
   const listUrl = requestedMine ? '/szukam?view=mine' : '/szukam';
+  const occupied = {
+    where: { ...blockingBookingDates(), endDate: { gte: new Date(shiftBookingDay(today, -1)) } },
+    select: { startDate: true, endDate: true, agreedDeliveryMethod: true, szukamOfferId: true },
+  } as const;
   const [requests, owned] = await Promise.all([
     prisma.szukamRequest.findMany({
       where: {startDate: {gte: new Date(today)}, ...(focused ? {id:requestId} : {...filters,...viewFilter,...attributeFilters})},
@@ -37,12 +43,12 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
       take: 50,
       include: {renter: {select: {id:true,name:true}}, offers: {
         where: {OR: userId ? [{request: {renterId: userId}}, {listing: {userId}}] : []},
-        include: {listing: {select: {title: true, user: {select:{id:true,name:true}}, ...szukamListingSelect}}, booking: {select: {id: true}}},
+        include: {listing: {select: {title: true, user: {select:{id:true,name:true}}, bookings: occupied, ...szukamListingSelect}}, booking: {select: {id: true}}},
       }},
     }),
     userId ? prisma.listing.findMany({
       where: {userId, available: true, isDraft: false},
-      select: {id: true, title: true, ...szukamListingSelect},
+      select: {id: true, title: true, bookings: occupied, ...szukamListingSelect},
       orderBy: {title: "asc"},
     }) : [],
   ]);
@@ -77,6 +83,8 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
             <label className="grid gap-1">Dzień odbioru<input className="ui-input" type="date" name="startDate" min={today} required /></label>
             <label className="grid gap-1">Dzień zwrotu<input className="ui-input" type="date" name="endDate" min={today} required /></label>
           </div>
+          <p className="text-sm text-slate-600">Możliwy odbiór od dziś. {PERSONAL_RETURN_NOTICE}</p>
+          <p className="text-sm text-slate-600">{PERSONAL_PICKUP_NOTICE}</p>
           <button className="ui-btn ui-btn-primary">Opublikuj prośbę</button>
         </form>
       </details> : <Link className="ui-btn ui-btn-primary" href="/login?callbackUrl=%2Fszukam">Zaloguj się, aby dodać prośbę lub ofertę</Link>}
@@ -102,8 +110,12 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
       {requests.length === 0 && <p>{mine ? 'Nie masz jeszcze aktywnych próśb.' : 'Brak pasujących aktywnych próśb.'}</p>}
       {requests.map(request => {
         const offers = request.offers ?? [];
+        const requestedRange = { start: request.startDate.toISOString().slice(0, 10), end: request.endDate.toISOString().slice(0, 10), method: "PERSONAL" as const };
+        const conflicts = (bookings: typeof owned[number]["bookings"]) => bookings.some(booking => shippingRangesOverlap(requestedRange, {
+          start: booking.startDate.toISOString().slice(0, 10), end: booking.endDate.toISOString().slice(0, 10), method: occupiedDeliveryMethod(booking),
+        }));
         const listings = owned.flatMap(listing => {
-          if (!isSzukamListing(listing) || !matchesSzukamCategory(request.category, listing.category) || !matchesRequestAttributes(request,listing) || offers.some(offer => offer.listingId === listing.id)) return [];
+          if (!isSzukamListing(listing) || !matchesSzukamCategory(request.category, listing.category) || !matchesRequestAttributes(request,listing) || conflicts(listing.bookings) || offers.some(offer => offer.listingId === listing.id)) return [];
           const cents = szukamRentCents(listing.pricePerDay, listing.minimumRentalDays, request.startDate, request.endDate);
           return cents === null ? [] : [{id: listing.id, title: listing.title, rent: money.format(cents / 100)}];
         });
@@ -128,7 +140,7 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
           <p>{PERSONAL_PICKUP} · {request.district}, {SZUKAM_CITY} · {offer.pickupFrom}–{offer.pickupTo}</p>
               <p>Za cały okres: <strong>{money.format(offer.rentAmountCents / 100)}</strong></p>
               {offer.booking ? <Link href={`/bookings/${offer.booking.id}`}>Zobacz rezerwację</Link> : userId === request.renterId &&
-                (isSzukamListing(offer.listing) && matchesExistingSzukamOfferCategory(request.category, offer.listing.category, offer.listing.garmentType) && matchesRequestAttributes(request,offer.listing) && currentCents === offer.rentAmountCents
+                (isSzukamListing(offer.listing) && matchesExistingSzukamOfferCategory(request.category, offer.listing.category, offer.listing.garmentType) && matchesRequestAttributes(request,offer.listing) && currentCents === offer.rentAmountCents && !conflicts(offer.listing.bookings)
                   ? <Link className="ui-btn ui-btn-primary w-full sm:w-auto" href={`/listing/${offer.listingId}?szukam=${offer.id}`}>Zobacz ofertę i zarezerwuj</Link>
                   : <p>Oferta jest już niedostępna.</p>)}
             </section>;

@@ -150,11 +150,11 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  current='owner';assert.equal(findProps(await search({searchParams:Promise.resolve({tab:'my'})}),'listings').length,1);current='renter';
  const page=load('app/listing/[id]/page.tsx');await assert.rejects(()=>page.default({params:Promise.resolve({id:'item'})}),e=>e.notFound===true);const meta=await page.generateMetadata({params:Promise.resolve({id:'item'})});assert.equal(meta.title,'Ogłoszenie');assert.equal(meta.description,undefined);
  listings.item.isDraft=false;
- const bookingActions=load('app/listing/[id]/actions.ts');const requestForm=new FormData();requestForm.set('listingId','item');requestForm.set('startDate','2026-12-01');requestForm.set('endDate','2026-12-03');
+ const bookingActions=load('app/listing/[id]/actions.ts');const requestForm=new FormData();requestForm.set('listingId','item');requestForm.set('startDate','2099-12-01');requestForm.set('endDate','2099-12-03');
  users.renter.identityStatus='unverified';await redirected(()=>bookingActions.createBookingAction(requestForm),gate.accountIdentityUrl('/listing/item'));
  users.renter=verified();await redirected(()=>bookingActions.createBookingAction(requestForm),'/listing/item?blad=tozsamosc-wlasciciela');
- const legacy=load('app/bookings/actions.ts');await assert.rejects(()=>legacy.createBookingAction({listingId:'item',startDate:'2026-12-01',endDate:'2026-12-03'}),e=>e.message===gate.OWNER_IDENTITY_REQUIRED_MESSAGE);
- const legacyInput={listingId:'item',startDate:'2026-12-01',endDate:'2026-12-03'};
+ const legacy=load('app/bookings/actions.ts');await assert.rejects(()=>legacy.createBookingAction({listingId:'item',startDate:'2099-12-01',endDate:'2099-12-03'}),e=>e.message===gate.OWNER_IDENTITY_REQUIRED_MESSAGE);
+ const legacyInput={listingId:'item',startDate:'2099-12-01',endDate:'2099-12-03'};
  Object.assign(listings.item,{privateListerDeclaredAt:null,privateListerDeclaredById:null,privateListerDeclarationVersion:null});
  const payment=load('app/api/stripe/create-intents/route.ts');const pay=()=>payment.POST(new Request('https://app/api/stripe/create-intents',{method:'POST',body:JSON.stringify({bookingId:'booking',identityStatus:'verified'})}));
  users.renter.identityStatus='unverified';let res=await pay();assert.equal(res.status,403);assert.equal((await res.json()).code,'IDENTITY_REQUIRED');assert.equal(intents,0);
@@ -163,7 +163,7 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  users.owner.phone=null;users.renter.phone=null;
  res=await pay();assert.equal(res.status,200,'An existing booking can pay with both phones pending');assert.equal(intents,1);
  await redirected(()=>bookingActions.createBookingAction(requestForm),'/account?returnTo=%2Flisting%2Fitem#telefon');
- await assert.rejects(()=>legacy.createBookingAction({listingId:'item',startDate:'2026-12-01',endDate:'2026-12-03'}),/zweryfikuj numer telefonu/);
+ await assert.rejects(()=>legacy.createBookingAction({listingId:'item',startDate:'2099-12-01',endDate:'2099-12-03'}),/zweryfikuj numer telefonu/);
  users.owner=verified();users.renter=verified();
  await redirected(()=>bookingActions.createBookingAction(requestForm),'/listing/item?blad=oswiadczenie-wlasciciela');
  await assert.rejects(()=>legacy.createBookingAction(legacyInput),e=>e.message===declaration.PRIVATE_LISTER_BOOKING_BLOCKED);
@@ -203,19 +203,47 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
    return query.select?.pricePerDay && !query.select?.title ? {...found,pricePerDay:20} : found;
  };
  await redirected(()=>bookingActions.createBookingAction(requestForm),'/listing/item?blad=ogloszenie-zmienione');
- await assert.rejects(()=>legacy.createBookingAction({listingId:'item',startDate:'2026-12-01',endDate:'2026-12-03'}),/Warunki ogłoszenia się zmieniły/);
+ await assert.rejects(()=>legacy.createBookingAction({listingId:'item',startDate:'2099-12-01',endDate:'2099-12-03'}),/Warunki ogłoszenia się zmieniły/);
  prisma.listing.findUnique=findListing;
  listings.item.pricePerDay=20;
  listings.item.minimumRentalDays=5;
  await redirected(()=>bookingActions.createBookingAction(requestForm),'/listing/item?blad=zbyt-krotki-okres');
- requestForm.set('endDate','2026-12-05');
+ requestForm.set('endDate','2099-12-05');
  let newBooking;
  prisma.booking.create=async({data})=>{newBooking=data;return {...data,id:'new-booking',bookingNumber:42,listing:{user:users.owner},renter:users.renter};};
  prisma.conversation.create=async()=>{};
  await redirected(()=>bookingActions.createBookingAction(requestForm),'/bookings/new-booking');
  assert.equal(newBooking.pricePerDayCents,2000);
  assert.equal(newBooking.rentAmountCents,10000);
- assert.equal((await legacy.createBookingAction({...legacyInput,endDate:'2026-12-05'})).bookingId,'new-booking');
+ assert.equal((await legacy.createBookingAction({...legacyInput,endDate:'2099-12-05'})).bookingId,'new-booking');
+ const datesPolicy=load('app/lib/bookingShippingBuffer.ts');
+ const today=load('app/lib/rentalCalendarDate.ts').warsawCalendarDate(new Date());
+ const date=offset=>datesPolicy.shiftBookingDay(today,offset);
+ const send=(startOffset, method, exception=false)=>{
+   const form=new FormData();
+   for(const [key,value] of Object.entries({listingId:'item',startDate:date(startOffset),endDate:date(startOffset+4),agreedDeliveryMethod:method,deliveryExceptionRequested:String(exception)}))form.set(key,value);
+   return form;
+ };
+ const input=(startOffset,method,exception=false)=>({listingId:'item',startDate:date(startOffset),endDate:date(startOffset+4),agreedDeliveryMethod:method,deliveryExceptionRequested:exception});
+ for(const [policy,method,exception,first] of [
+   ['RECOGIDA_LOCAL','PERSONAL',false,0],['RECOGIDA_LOCAL','INPOST',true,2],
+   ['MENSAJERIA','INPOST',false,2],['MENSAJERIA','PERSONAL',true,0],
+   ['BOTH','PERSONAL',false,0],['BOTH','INPOST',false,2]
+ ]){
+   listings.item.metodoEnvio=policy;
+   for(let offset=-1;offset<first;offset++){
+     newBooking=null;
+     await redirected(()=>bookingActions.createBookingAction(send(offset,method,exception)),'/listing/item?blad=termin-za-wczesny');
+     await assert.rejects(()=>legacy.createBookingAction(input(offset,method,exception)),/Wybierz termin zgodny/);
+     assert.equal(newBooking,null);
+   }
+   await redirected(()=>bookingActions.createBookingAction(send(first,method,exception)),'/bookings/new-booking');
+   assert.equal(newBooking.agreedDeliveryMethod,method);
+   assert.equal(newBooking.deliveryExceptionRequested,exception);
+   assert.equal((await legacy.createBookingAction(input(first,method,exception))).bookingId,'new-booking');
+   assert.equal(newBooking.agreedDeliveryMethod,method);
+ }
+ listings.item.metodoEnvio='RECOGIDA_LOCAL';
  current='owner';
  const post=body=>api.POST(new Request('https://app/api/listings',{method:'POST',body:JSON.stringify(body)}));
  const apiListing={title:'Test',pricePerDay:10,estado:'USADO',metodoEnvio:'RECOGIDA_LOCAL'};
@@ -294,7 +322,7 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  assert.ok(hasText(detailWhileSuspended,moderation.MARKETPLACE_SUSPENDED));
  assert.equal(findProps(detailWhileSuspended,'occupiedRanges'),null);
  await assert.rejects(()=>bookingActions.createBookingAction(requestForm),e=>e.message===moderation.MARKETPLACE_SUSPENDED);
- await assert.rejects(()=>legacy.createBookingAction({...legacyInput,endDate:'2026-12-05'}),e=>e.message===moderation.MARKETPLACE_SUSPENDED);
+ await assert.rejects(()=>legacy.createBookingAction({...legacyInput,endDate:'2099-12-05'}),e=>e.message===moderation.MARKETPLACE_SUSPENDED);
  res=await post({...apiListing,[declarationField]:declarationVersion,[termsField]:termsVersion});
  assert.equal(res.status,403);assert.equal((await res.json()).code,'MARKETPLACE_SUSPENDED');
  res=await post({...apiListing,isDraft:true});

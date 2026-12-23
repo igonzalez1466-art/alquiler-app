@@ -10,7 +10,8 @@ import { authConfig } from "@/auth.config";
 import { redirect } from "next/navigation";
 import ListingFilters from "./ListingFilters";
 import { blockingBookingDates } from "@/app/lib/approvalExpiry";
-import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
+import { earliestRentalStart, shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
+import { parseRentalDate, warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
 
 import { isSportCode, isAccessoryCode } from "@/app/lib/listingAttributes";
 
@@ -176,13 +177,8 @@ export default async function ListingPage({
   const garmentType = garmentRaw && Object.keys(enumLabels).filter(key => !["WOMAN","MAN","UNISEX","KIDS"].includes(key)).includes(garmentRaw) ? garmentRaw as GarmentType : undefined;
 
   const accessoryType = garmentType === "ACCESORIO" && isAccessoryCode(p.accessoryType ?? "") ? p.accessoryType : undefined;
-  const parseDate = (value?: string) => {
-    if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-    const date = new Date(value + "T00:00:00Z");
-    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? date : null;
-  };
-  const from = parseDate(p.from);
-  const to = parseDate(p.to);
+  const from = parseRentalDate(p.from ?? "");
+  const to = parseRentalDate(p.to ?? "");
   const pickup = p.pickup === "1";
   const dateRangeValid = !!from && !!to && from <= to;
   const min = parseNum(p.min);
@@ -269,7 +265,18 @@ export default async function ListingPage({
 
   if (pickup) AND.push({ metodoEnvio: { in: ["RECOGIDA_LOCAL", "BOTH", "OTRO"] } });
   if (dateRangeValid && from && to) {
-    AND.push({ bookings: { none: { ...blockingBookingDates(), ...shippingOverlapWhere(from, to) } } });
+    const today = warsawCalendarDate(new Date());
+    const date = from.toISOString().slice(0, 10);
+    const choices: Prisma.ListingWhereInput[] = [];
+    if (date >= earliestRentalStart(today, "PERSONAL")) choices.push({
+      metodoEnvio: { in: ["RECOGIDA_LOCAL", "BOTH", "OTRO"] },
+      bookings: { none: { ...blockingBookingDates(), ...shippingOverlapWhere(from, to, "PERSONAL") } },
+    });
+    if (!pickup && date >= earliestRentalStart(today, "INPOST")) choices.push({
+      metodoEnvio: { in: ["ENVIO_CORREOS", "MENSAJERIA", "BOTH", "OTRO"] },
+      bookings: { none: { ...blockingBookingDates(), ...shippingOverlapWhere(from, to, "INPOST") } },
+    });
+    AND.push({ OR: choices });
     AND.push({ minimumRentalDays: { lte: (to.getTime() - from.getTime()) / 86400000 + 1 } });
   }
   if (AND.length) where.AND = AND;

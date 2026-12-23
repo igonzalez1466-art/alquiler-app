@@ -1,5 +1,5 @@
 "use client";
-import { shippingRangesOverlap } from "@/app/lib/bookingShippingBuffer";
+import { earliestRentalStart, PERSONAL_PICKUP_NOTICE, PERSONAL_RETURN_NOTICE, shippingRangesOverlap, type BookingDateRange } from "@/app/lib/bookingShippingBuffer";
 
 
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
@@ -50,7 +50,7 @@ export default function BookingForm({
   phoneVerified: boolean;
   identityVerified: boolean;
   ownerIdentityVerified: boolean;
-  occupiedRanges: { start: string; end: string }[];
+  occupiedRanges: BookingDateRange[];
   localPickup?: {offerId: string; district: string; pickupFrom: string; pickupTo: string; startDate: string; endDate: string};
 }) {
   const minimumRentalDays = effectiveMinimumRentalDays(listingMinimumRentalDays);
@@ -66,6 +66,18 @@ export default function BookingForm({
   const allowed = allowedDeliveryMethods(deliveryPolicy);
   const [method, setMethod] = useState<DeliveryMethod>(allowed[0]);
   const [exception, setException] = useState(false);
+  const effectiveMethod = localPickup ? "PERSONAL" : method;
+  const earliest = earliestRentalStart(today, effectiveMethod);
+  const tooSoon = !!startDate && startDate < earliest;
+
+  function changeMethod(next: DeliveryMethod) {
+    setMethod(next);
+    if (startDate && (startDate < earliestRentalStart(today, next) ||
+        occupiedRanges.some(range => shippingRangesOverlap({ start: startDate, end: endDate || startDate, method: next }, range)))) {
+      setStartDate("");
+      setEndDate("");
+    }
+  }
 
   const getDays = useCallback(() => {
     if (!startDate || !endDate) return 0;
@@ -76,7 +88,7 @@ export default function BookingForm({
   }, [startDate, endDate]);
 
   const days = getDays();
-  const selectedRangeOccupied = !!startDate && !!endDate && occupiedRanges.some(range => shippingRangesOverlap({ start: startDate, end: endDate }, range));
+  const selectedRangeOccupied = !!startDate && !!endDate && occupiedRanges.some(range => shippingRangesOverlap({ start: startDate, end: endDate, method: effectiveMethod }, range));
 
   const summary = useMemo(() => {
     if (!startDate || !endDate) return null;
@@ -92,6 +104,7 @@ export default function BookingForm({
         error: "Data zakończenia nie może być wcześniej niż rozpoczęcia." as const,
       };
     }
+    if (tooSoon) return { error: "Wybierz termin zgodny z metodą przekazania." as const };
     if (selectedRangeOccupied) return { error: "Wybrany termin koliduje z inną rezerwacją lub dniami wysyłki. Wybierz inne daty." as const };
 
     const d = getDays();
@@ -110,7 +123,7 @@ export default function BookingForm({
       deposit,
       total,
     };
-  }, [startDate, endDate, pricePerDay, fianza, minimumRentalDays, getDays, selectedRangeOccupied]);
+  }, [startDate, endDate, pricePerDay, fianza, minimumRentalDays, getDays, selectedRangeOccupied, tooSoon]);
 
   const fmtPL = (d: Date) => d.toLocaleDateString("pl-PL", { timeZone: "UTC" });
 
@@ -148,8 +161,8 @@ export default function BookingForm({
       <input type="hidden" name="listingId" value={listingId} />
       {localPickup ? <input type="hidden" name="agreedDeliveryMethod" value="PERSONAL" /> : <fieldset className="space-y-2 rounded-xl border p-3">
         <legend className="font-semibold">Przekazanie i zwrot</legend>
-        <select name="agreedDeliveryMethod" value={method} onChange={event => { setMethod(event.target.value as DeliveryMethod); }} className="w-full rounded border p-2">{(exception ? ["PERSONAL", "INPOST"] as DeliveryMethod[] : allowed).map(value => <option key={value} value={value}>{deliveryMethodLabel(value)}</option>)}</select>
-        {allowed.length === 1 && <label className="flex gap-2 text-sm"><input type="checkbox" checked={exception} onChange={event => { setException(event.target.checked); setMethod(event.target.checked ? (allowed[0] === "PERSONAL" ? "INPOST" : "PERSONAL") : allowed[0]); }} />Poproś o inną formę dostawy</label>}
+        <select name="agreedDeliveryMethod" value={method} onChange={event => { changeMethod(event.target.value as DeliveryMethod); }} className="w-full rounded border p-2">{(exception ? ["PERSONAL", "INPOST"] as DeliveryMethod[] : allowed).map(value => <option key={value} value={value}>{deliveryMethodLabel(value)}</option>)}</select>
+        {allowed.length === 1 && <label className="flex gap-2 text-sm"><input type="checkbox" checked={exception} onChange={event => { setException(event.target.checked); changeMethod(event.target.checked ? (allowed[0] === "PERSONAL" ? "INPOST" : "PERSONAL") : allowed[0]); }} />Poproś o inną formę dostawy</label>}
         {exception && !allowed.includes(method) && <><input type="hidden" name="deliveryExceptionRequested" value="true" /><p className="text-sm">Właściciel musi zaakceptować wyjątek dla tej rezerwacji.</p></>}
       </fieldset>}
 
@@ -157,8 +170,11 @@ export default function BookingForm({
       {localPickup ? <>
         <input type="hidden" name="szukamOfferId" value={localPickup.offerId} />
         <p>{PERSONAL_PICKUP} · {localPickup.district}, {SZUKAM_CITY} · {localPickup.pickupFrom}–{localPickup.pickupTo}</p>
+        <p className="text-sm text-gray-600">{PERSONAL_RETURN_NOTICE}</p>
+        {startDate === today && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{PERSONAL_PICKUP_NOTICE}</p>}
       </> : <BookingCalendar
         today={today}
+        method={effectiveMethod}
         occupiedRanges={occupiedRanges}
         startDate={startDate}
         endDate={endDate}
@@ -253,7 +269,7 @@ export default function BookingForm({
                   </span>
                 </div>
 
-                {!localPickup && <p className="text-xs text-gray-600">Wysyłka InPost nie jest wliczona w tę kwotę. Osoba nadająca przesyłkę opłaca etykietę bezpośrednio w InPost.</p>}
+                {effectiveMethod === "INPOST" && <p className="text-xs text-gray-600">Wysyłka InPost nie jest wliczona w tę kwotę. Osoba nadająca przesyłkę opłaca etykietę bezpośrednio w InPost.</p>}
                 {fianza > 0 && <div className="rounded-lg bg-gray-50 border px-3 py-2 text-xs text-gray-700">
                   Kaucja jest zwrotna zgodnie z warunkami (po zwrocie produktu i
                   potwierdzeniu braku uszkodzeń).
@@ -293,7 +309,7 @@ export default function BookingForm({
         disabled={
           days < minimumRentalDays ||
           selectedRangeOccupied ||
-          (!!localPickup && startDate < today) ||
+          tooSoon ||
           (!!summary && "error" in summary) ||
           !acceptedTerms
         }

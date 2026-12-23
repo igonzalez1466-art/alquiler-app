@@ -2,7 +2,8 @@
 
 import { assertExceptionApproval, bookingDeliverySelection, type DeliveryMethod } from "@/app/lib/deliveryPolicy";
 import { verifiedPhone } from "@/app/lib/phoneVerification";
-import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
+import { earliestRentalStart, shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
+import { parseRentalDate, warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
 
 
 import { hasRequiredIdentity, getRequiredIdentity, IDENTITY_REQUIRED_MESSAGE, OWNER_IDENTITY_REQUIRED_MESSAGE } from "@/app/lib/identityRequirement";
@@ -134,12 +135,11 @@ export async function createBookingAction(input: {
   }
   if (!hasPrivateListerDeclaration(listing)) throw new Error(PRIVATE_LISTER_BOOKING_BLOCKED);
 
-  const start = new Date(input.startDate);
-  const end = new Date(input.endDate);
+  const start = parseRentalDate(input.startDate);
+  const end = parseRentalDate(input.endDate);
 
   if (
-    Number.isNaN(start.getTime()) ||
-    Number.isNaN(end.getTime())
+    !start || !end
   ) {
     throw new Error("Nieprawidłowe daty.");
   }
@@ -192,11 +192,12 @@ export async function createBookingAction(input: {
     }
     const delivery = bookingDeliverySelection(current.metodoEnvio, input.agreedDeliveryMethod, input.deliveryExceptionRequested === true, false);
     await assertMarketplaceAccountsActive(tx, renterId, current.userId);
+    if (start.toISOString().slice(0, 10) < earliestRentalStart(warsawCalendarDate(new Date()), delivery.agreedDeliveryMethod)) throw new Error("Wybierz termin zgodny z metodą przekazania: odbiór osobisty od dziś, InPost najwcześniej pojutrze.");
     const overlapping = await tx.booking.findFirst({
       where: {
         listingId: input.listingId,
         ...blockingBookingDates(),
-        ...shippingOverlapWhere(start, end),
+        ...shippingOverlapWhere(start, end, delivery.agreedDeliveryMethod),
       },
     });
 

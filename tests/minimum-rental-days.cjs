@@ -28,10 +28,32 @@ const text=n=>Array.isArray(n)?n.map(text).join(' '):n&&typeof n==='object'?text
  input.props.onChange({target:{value:'10',setCustomValidity:message=>{validationMessage=message}}});assert.equal(validationMessage,'');
  tree=render();assert.equal(tree.find(n=>n.props?.name==='minimumRentalDays').props.value,'10');
  const Booking=load('app/listing/[id]/_components/BookingForm.tsx').default;
- for(const [minimum,end,blocked] of [[1,'2026-11-02',true],[3,'2026-11-03',false],[7,'2026-11-06',true],[7,'2026-11-07',false]]){
-  states=['2026-11-01',end,true];cursor=0;const ui=Booking({listingId:'x',deliveryPolicy:'RECOGIDA_LOCAL',isLoggedIn:true,pricePerDay:50,minimumRentalDays:minimum,fianza:0,phoneVerified:true,identityVerified:true,ownerIdentityVerified:true,occupiedRanges:[]});
+ for(const [minimum,end,blocked] of [[1,'2099-11-02',true],[3,'2099-11-03',false],[7,'2099-11-06',true],[7,'2099-11-07',false]]){
+  states=['2099-11-01',end,true];cursor=0;const ui=Booking({listingId:'x',deliveryPolicy:'RECOGIDA_LOCAL',isLoggedIn:true,pricePerDay:50,minimumRentalDays:minimum,fianza:0,phoneVerified:true,identityVerified:true,ownerIdentityVerified:true,occupiedRanges:[]});
   assert.equal(nodes(ui).find(n=>n.type?.name==='BookingSubmitButton').props.disabled,blocked);if(blocked)assert(text(ui).includes('Minimalny okres wynajmu'));
  }
+ const today=load('app/lib/rentalCalendarDate.ts').warsawCalendarDate(new Date());
+ const date=offset=>load('app/lib/bookingShippingBuffer.ts').shiftBookingDay(today,offset);
+ const props={listingId:'x',deliveryPolicy:'BOTH',isLoggedIn:true,pricePerDay:50,minimumRentalDays:3,fianza:0,phoneVerified:true,identityVerified:true,ownerIdentityVerified:true,occupiedRanges:[]};
+ states=[today,date(2),true,'PERSONAL',false];cursor=0;
+ let form=Booking(props);
+ assert(!nodes(form).find(n=>n.type?.name==='BookingSubmitButton').props.disabled);
+ nodes(form).find(n=>n.props?.name==='agreedDeliveryMethod').props.onChange({target:{value:'INPOST'}});
+ cursor=0;form=Booking(props);
+ assert.equal(nodes(form).find(n=>n.props?.name==='startDate').props.value,'');
+ assert(nodes(form).find(n=>n.type?.name==='BookingSubmitButton').props.disabled);
+ states=[date(2),date(4),true,'INPOST',false];cursor=0;form=Booking(props);
+ assert(!nodes(form).find(n=>n.type?.name==='BookingSubmitButton').props.disabled);
+ nodes(form).find(n=>n.props?.name==='agreedDeliveryMethod').props.onChange({target:{value:'PERSONAL'}});
+ cursor=0;form=Booking(props);
+ assert.equal(nodes(form).find(n=>n.props?.name==='startDate').props.value,date(2));
+ assert(!nodes(form).find(n=>n.type?.name==='BookingSubmitButton').props.disabled);
+ states=[today,date(2),true,'PERSONAL',false];cursor=0;form=Booking({...props,deliveryPolicy:'RECOGIDA_LOCAL'});
+ nodes(form).find(n=>n.props?.type==='checkbox'&&n.props?.checked===false).props.onChange({target:{checked:true}});
+ cursor=0;form=Booking({...props,deliveryPolicy:'RECOGIDA_LOCAL'});
+ assert.equal(nodes(form).find(n=>n.props?.name==='agreedDeliveryMethod').props.value,'INPOST');
+ assert.equal(nodes(form).find(n=>n.props?.name==='startDate').props.value,'');
+ assert(nodes(form).find(n=>n.type?.name==='BookingSubmitButton').props.disabled);
  const szukam=load('app/lib/szukam.ts');
  const start=szukam.szukamDate('2099-12-18'), end=szukam.szukamDate('2099-12-20');
  assert.equal(szukam.szukamDate('2099-02-29'),null);
