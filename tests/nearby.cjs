@@ -37,18 +37,20 @@ assert.equal(nearbyFilters({when:"tomorrow"},today).from,"2026-12-24");
 assert.equal(nearbyFilters({when:"weekend"},today).from,"2026-12-26");
 assert(nearbyFilters({from:"2026-12-22",to:"2026-12-30"},today).invalidDates);
 assert(nearbyFilters({from:"2026-12-23",to:"2026-12-22"},today).invalidDates);
-const filters=nearbyFilters({area:"Krzyki",category:"SPORT",when:"today",q:" narty "},today);
+const filters=nearbyFilters({city:"Kraków",lat:"50.06",lng:"19.94",category:"SPORT",when:"today",q:" narty "},today);
 assert.equal(filters.category,"SPORT");
 const link=new URL(nearbySzukamUrl(filters),"https://example.invalid");
-assert.equal(link.searchParams.get("draftDistrict"),"Krzyki");
+assert.equal(link.searchParams.get("draftCity"),"Kraków");
+assert.equal(link.searchParams.get("draftLat"),"50.06");
 assert.equal(link.searchParams.get("draftTitle"),"narty");
 assert.equal(link.searchParams.get("draftCategory"),"SPORT");
 assert.equal(link.searchParams.get("draftFrom"),today);
 assert.equal(link.searchParams.get("draftTo"),"2026-12-25");
-assert(!nearbySzukamUrl(nearbyFilters({area:"gps",lat:"51.11",lng:"17.03"},today)).includes("draftDistrict"));
+assert(!nearbySzukamUrl(nearbyFilters({city:"Wrocław",lat:"51.11",lng:"17.03"},today)).includes("draftDistrict"));
 console.log("PASS nearby radius, location privacy, dates and Szukam prefill");
 let query;
 const pageMocks = {
+  "@/app/lib/auth": {getSession:async()=>null},
   "@/app/lib/prisma": { prisma: { listing: { findMany: async args => {
     query = args;
     const valid = { id:"qa", userId:"owner", title:"QA listing", city:"Wrocław", category:"HOME", pricePerDay:25,
@@ -65,7 +67,7 @@ const page={};
 vm.runInNewContext(source,{exports:page,require:id=>pageMocks[id]??(id.startsWith("@/app/lib/")?load(id.slice(2)+".ts"):require(id)),Date,Intl,Math,URLSearchParams});
 const walk=node=>Array.isArray(node)?node.flatMap(walk):node&&typeof node==="object"?[node,...walk(node.props?.children)]:[];
 (async()=>{
-  const tree=await page.default({searchParams:Promise.resolve({radius:"1",category:"HOME",when:"today"})});
+  const tree=await page.default({searchParams:Promise.resolve({city:"Wrocław",lat:"51.11",lng:"17.03",radius:"1",category:"HOME",when:"today"})});
   assert.equal(query.where.available,true);
   assert.equal(query.where.isDraft,false);
   assert.equal(query.where.moderationBlockedAt,null);
@@ -80,4 +82,41 @@ const walk=node=>Array.isArray(node)?node.flatMap(walk):node&&typeof node==="obj
   assert.equal(marker[0].lat,51.11);
   assert.equal(marker[0].lng,17.03);
   console.log("PASS nearby query, eligibility, no exact coordinates, radius");
+})().catch(error=>{console.error(error);process.exitCode=1;});
+const location=load("app/lib/polandLocation.ts");
+const base=location.profilePlace({homeCity:"Kraków",homeLat:50.061,homeLng:19.937});
+assert.equal(nearbyFilters({},today,base).place.city,"Kraków");
+assert.equal(nearbyFilters({city:"Gdańsk",lat:"54.35",lng:"18.65"},today,base).place.city,"Gdańsk");
+assert.equal(nearbyFilters({},today).place,null);
+assert.equal(nearbyFilters({city:"Berlin",lat:"52.52",lng:"13.4"},today,base).place,null);
+assert(location.samePolandCity({city:"  KRAKÓW "},{city:"Kraków"}));
+assert(!location.samePolandCity({city:"Kraków"},{city:"Wrocław"}));
+assert(!location.samePolandCity({city:"Nowa Wieś",lat:50,lng:19},{city:"Nowa Wieś",lat:54,lng:19}));
+assert.equal(location.validDistrict(""),"");
+assert.equal(location.validDistrict("Mokotów"),"Mokotów");
+assert.equal(location.validDistrict("x@y.pl"),null);
+console.log("PASS Poland profile default, alternate city, boundaries and city compatibility");
+(async()=>{
+  const apiCode=ts.transpileModule(fs.readFileSync(path.join(root,"app/api/places/route.ts"),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+  const api={};let requests=0,lastUrl;
+  let country="pl";
+  vm.runInNewContext(apiCode,{exports:api,require:id=>id==="@/app/lib/polandLocation"?location:require(id),URL,URLSearchParams,Response,
+    fetch:async url=>{requests++;lastUrl=new URL(url);return Response.json({address:{city:"Warszawa",country_code:country}});}});
+  const r=await api.GET(new Request("https://example.invalid/api/places?lat=52.22977&lng=21.01178"));
+  assert.equal(r.status,200);assert.equal((await r.json()).city,"Warszawa");assert.equal(lastUrl.searchParams.get("lat"),"52.23");assert.equal(lastUrl.searchParams.get("lon"),"21.01");
+  country="de";assert.equal((await api.GET(new Request("https://example.invalid/api/places?lat=52.23&lng=21.01"))).status,400);
+  assert.equal((await api.GET(new Request("https://example.invalid/api/places?lat=90&lng=21"))).status,400);
+  assert.equal(requests,2);
+  const actionCode=ts.transpileModule(fs.readFileSync(path.join(root,"app/account/locationActions.ts"),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+  const action={};let update;let session=null;
+  vm.runInNewContext(actionCode,{exports:action,require:id=>({
+    "@/app/lib/auth":{getSession:async()=>session},"@/app/lib/prisma":{prisma:{user:{update:async data=>{update=data}}}},
+    "@/app/lib/polandLocation":location,"next/navigation":{redirect:target=>{throw Error(target)}},"next/cache":{revalidatePath:()=>{}}
+  })[id]});
+  const form=new FormData();for(const [k,v] of Object.entries({city:"Kraków",lat:"50.061",lng:"19.936",userId:"other"}))form.set(k,v);
+  await assert.rejects(action.saveHomeLocation(form),/login/);assert.equal(update,undefined);
+  session={user:{id:"owner"}};await assert.rejects(action.saveHomeLocation(form),/account#lokalizacja/);
+  assert.equal(update.where.id,"owner");assert.equal(update.data.homeCity,"Kraków");assert.equal(update.data.homeLat,50.06);
+  form.set("intent","clear");await assert.rejects(action.saveHomeLocation(form),/account#lokalizacja/);assert.equal(update.data.homeCity,null);
+  console.log("PASS reverse geocoding country/rounding and profile ownership");
 })().catch(error=>{console.error(error);process.exitCode=1;});

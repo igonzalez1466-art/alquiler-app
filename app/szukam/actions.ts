@@ -12,7 +12,8 @@ import { shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
 import { prisma } from "@/app/lib/prisma";
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
 import { isListingCategory } from "@/app/lib/listingCategories";
-import { matchesSzukamCategory, isSzukamListing, SZUKAM_DISTRICTS, szukamDate, szukamListingSelect, szukamRentCents, szukamReturnUrl } from "@/app/lib/szukam";
+import { matchesSzukamCategory, isSzukamListing, szukamDate, szukamListingSelect, szukamRentCents, szukamReturnUrl } from "@/app/lib/szukam";
+import { readPolandPlace, validDistrict } from "@/app/lib/polandLocation";
 import { publicTextViolation } from "@/app/lib/chatSafety";
 import { readRequestAttributes, matchesRequestAttributes } from "@/app/lib/szukamAttributes";
 import { sendSzukamOfferNotice } from "@/app/lib/szukamOfferEmail";
@@ -29,22 +30,23 @@ export async function publishSzukamRequest(form: FormData) {
   const renterId = await participant();
   const title = String(form.get("title") ?? "").trim();
   const category = form.get("category");
-  const district = SZUKAM_DISTRICTS.find(value => value === form.get("district"));
+  const place=readPolandPlace(form.get("city"),form.get("lat"),form.get("lng"));
+  const district = validDistrict(form.get("district") ?? "");
   const start = String(form.get("startDate") ?? "");
   const startDate = szukamDate(start);
   const endDate = szukamDate(String(form.get("endDate") ?? ""));
-  if (!title || title.length > 120 || !isListingCategory(category) || !district || !startDate || !endDate ||
+  if (!title || title.length > 120 || !isListingCategory(category) || !place || district === null || !startDate || !endDate ||
       start < warsawCalendarDate(new Date()) || endDate < startDate) {
     redirect("/szukam?error=request");
   }
   const attributes = readRequestAttributes(category, form);
   if (!attributes) redirect("/szukam?error=request");
-  if (publicTextViolation({...attributes,title})) redirect("/szukam?error=contact");
+  if (publicTextViolation({...attributes,title,description:district})) redirect("/szukam?error=contact");
   await prisma.$transaction(async tx => {
     await assertMarketplaceAccountsActive(tx, renterId);
-    await tx.szukamRequest.create({data: {renterId, title, category, district, startDate, endDate, ...attributes}});
+    await tx.szukamRequest.create({data: {renterId, title, category, district, ...place, startDate, endDate, ...attributes}});
   });
-  redirect("/szukam?view=mine");
+  redirect("/szukam?view=mine&city="+encodeURIComponent(place.city)+"&lat="+place.lat+"&lng="+place.lng);
 }
 
 export async function submitSzukamOffer(form: FormData) {
@@ -61,8 +63,8 @@ export async function submitSzukamOffer(form: FormData) {
     await tx.$queryRaw`SELECT id FROM "Listing" WHERE id = ${listingId} FOR UPDATE`;
     const listing = await tx.listing.findUnique({where: {id: listingId}, select: {title: true, ...szukamListingSelect}});
     const request = await tx.szukamRequest.findUnique({where: {id: requestId}, include: {renter: {select: {email: true}}}});
-    if (!listing || listing.userId !== ownerId || !isSzukamListing(listing) ||
-        !request || request.renterId === ownerId || !matchesSzukamCategory(request.category, listing.category) || !matchesRequestAttributes(request, listing) ||
+    if (!listing || listing.userId !== ownerId || !request || !isSzukamListing(listing,request) ||
+        request.renterId === ownerId || !matchesSzukamCategory(request.category, listing.category) || !matchesRequestAttributes(request, listing) ||
         request.startDate.toISOString().slice(0, 10) < warsawCalendarDate(new Date())) {
       redirect("/szukam?error=offer");
     }
@@ -83,7 +85,7 @@ export async function submitSzukamOffer(form: FormData) {
     return request.renter.email ? {
       to: request.renter.email, listingId, offerId: offer.id, title: listing.title, requestTitle: request.title,
       startDate: request.startDate, endDate: request.endDate, rentAmountCents,
-      district: request.district, pickupFrom, pickupTo,
+      city: request.city, district: request.district, pickupFrom, pickupTo,
     } : null;
   });
   if (notice) {

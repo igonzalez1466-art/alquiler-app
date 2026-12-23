@@ -8,7 +8,7 @@ const ts = require("typescript");
 function load(file, imports) {
   const exports = {};
   const code = ts.transpileModule(fs.readFileSync(path.resolve(__dirname, "..", file), "utf8"), {
-    compilerOptions: {module: ts.ModuleKind.CommonJS},
+    compilerOptions: {module: ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
   }).outputText;
   vm.runInNewContext(code, {exports, Date, Intl, URL, console, process: {env: {SZUKAM_OFFER_EMAIL_ENABLED: "true"}},
     require: name => {
@@ -21,6 +21,7 @@ function load(file, imports) {
 const categories = load("app/lib/listingCategories.ts", {});
 const attributes = load("app/lib/szukamAttributes.ts", {"@/app/lib/listingCategories": categories, "@/app/lib/listingAttributes": load("app/lib/listingAttributes.ts", {})});
 const policy = load("app/lib/szukam.ts", {
+  "@/app/lib/polandLocation": load("app/lib/polandLocation.ts", {}),
   "@/app/lib/listingCategories": categories,
   "@/app/lib/minimumRentalDays": load("app/lib/minimumRentalDays.ts", {}),
   "@/app/lib/privateListerDeclaration": load("app/lib/privateListerDeclaration.ts", {}),
@@ -30,7 +31,7 @@ function setup({listingOverride = {}, requestOverride = {}, overlap = false, pre
   const listing = {category: "FASHION", userId: "owner", available: true, isDraft: false, moderationBlockedAt: null, city: "Wrocław",
     metodoEnvio: "MENSAJERIA", title: "Kurtka <QA>", pricePerDay: 45, minimumRentalDays: 3,
     privateListerDeclaredAt: new Date(), privateListerDeclaredById: "owner", privateListerDeclarationVersion: "2026-12-08", ...listingOverride};
-  const request = {category: "FASHION", id: "request", renterId: "renter", title:"Potrzebuję kurtki", renter: {email: "renter@example.invalid"}, district: "Krzyki",
+  const request = {category: "FASHION", id: "request", renterId: "renter", title:"Potrzebuję kurtki", renter: {email: "renter@example.invalid"}, city:"Wrocław", district: "Krzyki",
     startDate: new Date("2099-12-18"), endDate: new Date("2099-12-20"), ...requestOverride};
   const saved = [];
   const notices = [];
@@ -56,7 +57,8 @@ function setup({listingOverride = {}, requestOverride = {}, overlap = false, pre
     "@/app/lib/bookingShippingBuffer": {shippingOverlapWhere: (_start,_end,method) => {modes.push(method);return {};}},
     "@/app/lib/prisma": {prisma: {$transaction: callback => callback(tx)}},
     "@/app/lib/rentalCalendarDate": {warsawCalendarDate: () => "2026-12-18"},
-    "@/app/lib/listingCategories": categories,
+    "@/app/lib/polandLocation": load("app/lib/polandLocation.ts", {}),
+  "@/app/lib/listingCategories": categories,
     "@/app/lib/szukam": policy,
     "@/app/lib/szukamAttributes": attributes,
     "@/app/lib/chatSafety": load("app/lib/chatSafety.ts", {}),
@@ -118,7 +120,7 @@ test("confirmation of in-person pickup is required", async () => {
 test("expired request creation is blocked", async () => {
   const {actions,saved} = setup();
   const form = new FormData();
-  for (const [key,value] of Object.entries({title:"Kurtka",category:"FASHION",district:"Krzyki",startDate:"2026-12-17",endDate:"2026-12-20"})) form.set(key,value);
+  for (const [key,value] of Object.entries({title:"Kurtka",category:"FASHION",city:"Wrocław",lat:"51.11",lng:"17.03",district:"Krzyki",startDate:"2026-12-17",endDate:"2026-12-20"})) form.set(key,value);
   await assert.rejects(actions.publishSzukamRequest(form), /error=request/);
   assert.equal(saved.length,0);
 });
@@ -126,7 +128,7 @@ test("expired request creation is blocked", async () => {
 test("offer email renders matching HTML and text with safe canonical link", async () => {
   const sent = [];
   const notice = {to:"renter@example.invalid", listingId:"listing", offerId:"offer", title:"Kurtka <QA>", requestTitle:"Potrzebuję kurtki",
-    startDate:new Date("2099-12-18"),endDate:new Date("2099-12-20"),rentAmountCents:13500,district:"Krzyki",pickupFrom:"19:00",pickupTo:"20:00"};
+    startDate:new Date("2099-12-18"),endDate:new Date("2099-12-20"),rentAmountCents:13500,city:"Wrocław",lat:"51.11",lng:"17.03",district:"Krzyki",pickupFrom:"19:00",pickupTo:"20:00"};
   const imports = {"@/app/lib/authEmailLinks": {authEmailOrigin: () => "https://stagingmojaszafa.eu"},
     "@/app/lib/mailer": {sendMail: async data => sent.push(data)},
     "@/app/lib/szukamEnvironment": {isSzukamStagingEnabled: () => true}};
@@ -151,9 +153,9 @@ for (const category of ["FASHION", "HOME", "SPORT"]) {
   test("categorised request and matching offer: " + category, async () => {
     const {actions, saved} = setup({listingOverride:{category}, requestOverride:{category}});
     const request = new FormData();
-    for (const [key,value] of Object.entries({title:"QA",category,district:"Krzyki",startDate:"2099-12-18",endDate:"2099-12-20"})) request.set(key,value);
+    for (const [key,value] of Object.entries({title:"QA",category,city:"Wrocław",lat:"51.11",lng:"17.03",district:"Krzyki",startDate:"2099-12-18",endDate:"2099-12-20"})) request.set(key,value);
     for (const [key,value] of Object.entries(category==="FASHION"?{garmentType:"VESTIDO",gender:"WOMAN",size:"M"}:category==="SPORT"?{sport:"TENIS",itemType:"Rakieta tenisowa"}:{itemType:"Narzędzia"})) request.set(key,value);
-    await assert.rejects(actions.publishSzukamRequest(request), /\/szukam\?view=mine$/);
+    await assert.rejects(actions.publishSzukamRequest(request), /\/szukam\?view=mine&city=/);
     assert.equal(saved[0].category,category);
     const offer = setup({listingOverride:{category}, requestOverride:{category}});
     await assert.rejects(offer.actions.submitSzukamOffer(offer.form), /\/szukam\?request=request#szukam-request$/);
@@ -165,7 +167,7 @@ for (const category of ["FASHION", "HOME", "SPORT"]) {
 test("missing and invalid categories are rejected at publication", async () => {
   for (const category of [undefined, "UNKNOWN"]) {
     const {actions,saved} = setup(); const request = new FormData();
-    for (const [key,value] of Object.entries({title:"QA",district:"Krzyki",startDate:"2099-12-18",endDate:"2099-12-20"})) request.set(key,value);
+    for (const [key,value] of Object.entries({title:"QA",city:"Wrocław",lat:"51.11",lng:"17.03",district:"Krzyki",startDate:"2099-12-18",endDate:"2099-12-20"})) request.set(key,value);
     if (category) request.set("category",category);
     await assert.rejects(actions.publishSzukamRequest(request), /error=request/);
     assert.equal(saved.length,0);
@@ -174,9 +176,9 @@ test("missing and invalid categories are rejected at publication", async () => {
 
 test("category and district filters combine and ignore unsupported input", () => {
   assert.equal(policy.szukamRequestFilters("HOME", "Krzyki").category,"HOME");
-  assert.equal(policy.szukamRequestFilters("HOME", "Krzyki").district,"Krzyki");
+  assert.equal(policy.szukamRequestFilters("HOME", "Krzyki").district.equals,"Krzyki");
   assert.equal(policy.szukamRequestFilters("bad", "bad").category,undefined);
-  assert.equal(policy.szukamRequestFilters("bad", "bad").district,undefined);
+  assert.equal(policy.szukamRequestFilters("bad", "@@").district,undefined);
   assert.equal(policy.matchesSzukamCategory(null,"FASHION"),false);
   assert.equal(policy.matchesExistingSzukamOfferCategory(null,"FASHION"),true);
   assert.equal(policy.matchesExistingSzukamOfferCategory("SPORT","HOME"),false);
@@ -206,6 +208,31 @@ test("offer rejects listing with wrong requested size and allows compatible list
 });
 
 test('public Szukam request blocks contact details before saving', async()=>{
-  const {actions,saved}=setup();const request=new FormData();for(const [key,value] of Object.entries({title:'Szukam wiertarki — qa at example dot invalid',category:'HOME',itemType:'Narzędzia',district:'Krzyki',startDate:'2099-12-18',endDate:'2099-12-20'})) request.set(key,value);
+  const {actions,saved}=setup();const request=new FormData();for(const [key,value] of Object.entries({title:'Szukam wiertarki — qa at example dot invalid',category:'HOME',itemType:'Narzędzia',city:'Wrocław',lat:'51.11',lng:'17.03',district:'Krzyki',startDate:'2099-12-18',endDate:'2099-12-20'})) request.set(key,value);
   await assert.rejects(actions.publishSzukamRequest(request),/error=contact/);assert.equal(saved.length,0);
+});
+test("Warsaw and Kraków requests work with matching local listings, despite InPost preference",async()=>{
+  for(const city of ["Warszawa","Kraków"]){
+    const same=setup({listingOverride:{city},requestOverride:{city,district:""}});
+    await assert.rejects(same.actions.submitSzukamOffer(same.form),/request=request/);
+    assert.equal(same.notices[0].city,city);assert.equal(same.saved.length,1);assert.deepEqual(same.modes,["PERSONAL"]);
+    const different=setup({listingOverride:{city:"Gdańsk"},requestOverride:{city}});
+    await assert.rejects(different.actions.submitSzukamOffer(different.form),/error=offer/);
+    assert.equal(different.saved.length,0);assert.equal(different.notices.length,0);
+  }
+});
+test("request requires a Polish city with approximate coordinates, district is optional",async()=>{
+  const {actions,saved}=setup();
+  const request=new FormData();
+  for(const [k,v] of Object.entries({title:"QA narzędzie",category:"HOME",itemType:"Narzędzia",city:"Kraków",lat:"50.06143",lng:"19.93658",district:"",startDate:"2099-12-18",endDate:"2099-12-20"}))request.set(k,v);
+  await assert.rejects(actions.publishSzukamRequest(request),/view=mine&city=/);
+  assert.equal(saved[0].city,"Kraków");assert.equal(saved[0].district,"");assert.equal(saved[0].lat,50.06);assert.equal(saved[0].lng,19.94);
+  request.set("lat","90");await assert.rejects(actions.publishSzukamRequest(request),/error=request/);
+  assert.equal(saved.length,1);
+});
+test("offer email renders Warsaw without a comma when district is omitted",async()=>{
+  const sent=[];
+  const imports={"@/app/lib/authEmailLinks":{authEmailOrigin:()=>"https://stagingmojaszafa.eu"},"@/app/lib/mailer":{sendMail:async data=>sent.push(data)},"@/app/lib/szukamEnvironment":{isSzukamStagingEnabled:()=>true}};
+  await load("app/lib/szukamOfferEmail.ts",imports).sendSzukamOfferNotice({to:"qa@example.invalid",listingId:"listing",offerId:"offer",title:"QA",startDate:new Date("2099-12-18"),endDate:new Date("2099-12-20"),rentAmountCents:13500,city:"Warszawa",district:"",pickupFrom:"10:00",pickupTo:"12:00"});
+  for(const body of [sent[0].html,sent[0].text]){assert.match(body,/Odbiór osobisty · Warszawa · 10:00–12:00/);assert.doesNotMatch(body,/Wrocław/);}
 });

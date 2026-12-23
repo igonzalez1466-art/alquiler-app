@@ -85,6 +85,9 @@ model User {
   phoneVerifiedAt          DateTime?
   phoneVerificationTarget  String?
   phoneVerificationSentAt  DateTime?
+  homeCity String? @db.VarChar(120)
+  homeLat Float?
+  homeLng Float?
   preferredInpostPointCode    String?
   preferredInpostPointAddress String?
 
@@ -210,7 +213,10 @@ model SzukamRequest {
   renter User @relation(fields: [renterId], references: [id], onDelete: Cascade)
   title String @db.VarChar(120)
   category String?
-  district String @db.VarChar(30)
+  city String @default("Wrocław") @db.VarChar(120)
+  lat Float?
+  lng Float?
+  district String @db.VarChar(80)
   startDate DateTime @db.Date
   endDate DateTime @db.Date
   createdAt DateTime @default(now())
@@ -218,6 +224,7 @@ model SzukamRequest {
 
   @@index([startDate, createdAt])
   @@index([category, district, startDate])
+  @@index([city, category, startDate])
   @@index([renterId])
 }
 

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { getSession } from "@/app/lib/auth";
+import { profilePlace } from "@/app/lib/polandLocation";
 import { prisma } from "@/app/lib/prisma";
 import { warsawCalendarDate } from "@/app/lib/rentalCalendarDate";
 import { blockingBookingDates } from "@/app/lib/approvalExpiry";
@@ -12,12 +14,15 @@ import MapClient from "@/app/listing/MapClient";
 
 export default async function NearbyPage({ searchParams }: {searchParams: Promise<Record<string, string | undefined>>}) {
   const today = warsawCalendarDate(new Date());
-  const filters = nearbyFilters(await searchParams, today);
+  const session=await getSession();
+  const user=session?.user?.id ? await prisma.user.findUnique({where:{id:session.user.id},select:{homeCity:true,homeLat:true,homeLng:true}}) : null;
+  const base=profilePlace(user);
+  const filters = nearbyFilters(await searchParams, today, base);
   const { center, radius, start, end, category, q } = filters;
   // Bounding rectangle reduces the database result set; the final calculation uses only rounded locations.
   const latitudeMargin = (radius + 2) / 110;
   const longitudeMargin = (radius + 2) / (110 * Math.cos(center.lat * Math.PI / 180));
-  const rows = filters.invalidDates ? [] : await prisma.listing.findMany({
+  const rows = filters.invalidDates || !filters.place ? [] : await prisma.listing.findMany({
     where: {
       available: true, isDraft: false, moderationBlockedAt: null, user: { marketplaceSuspendedAt: null },
       metodoEnvio: { in: ["RECOGIDA_LOCAL", "BOTH", "OTRO"] },
@@ -41,12 +46,12 @@ export default async function NearbyPage({ searchParams }: {searchParams: Promis
   }).sort((a,b) => filters.sort === "price" ? a.pricePerDay - b.pricePerDay || a.distance - b.distance : a.distance - b.distance);
   return <div className="space-y-4 pb-8">
     <header><p className="text-xs font-semibold uppercase tracking-widest text-violet-700">Od sąsiadów, blisko domu</p><h1 className="mt-1 text-3xl font-bold tracking-tight">Wypożycz w pobliżu</h1><p className="mt-2 text-sm text-slate-600">Znajdź potrzebne rzeczy w swojej okolicy. Odbiór i zwrot osobisty.</p></header>
-    <NearbyFilters filters={filters} today={today}/>
+    <NearbyFilters filters={filters} today={today} base={base}/>
     {filters.invalidDates && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Wybierz prawidłowy dzień odbioru i zwrotu.</p>}
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <section className="surface-card overflow-hidden p-3">
         <div className="mb-3 flex items-center justify-between"><h2 className="font-bold">W Twojej okolicy</h2><span className="text-xs text-slate-600">Promień {radius} km</span></div>
-        <MapClient markers={results} region={{ center, radius }}/>
+        {filters.place ? <MapClient markers={results} region={{ center, radius }}/> : <p className="p-6 text-sm text-slate-600">Wybierz miasto lub użyj swojej lokalizacji, aby wyświetlić mapę.</p>}
         <p className="mt-2 text-xs text-slate-500">Lokalizacje i odległości są przybliżone. Uzgodnij miejsce odbioru z właścicielem.</p>
       </section>
       <section className="space-y-3">
@@ -57,8 +62,8 @@ export default async function NearbyPage({ searchParams }: {searchParams: Promis
           <img src={item.imageUrl} alt={item.imageAlt} className="h-full w-full object-cover"/></div>}
           <div className="space-y-1 p-3"><span className="text-xs font-semibold text-violet-700">{categoryLabel(item.category)}</span><h3 className="font-semibold">{item.title}</h3><p className="text-xs text-slate-600">⌖ ok. {item.distance.toFixed(1).replace(".", ",")} km · {item.city}</p><p className="text-xs text-slate-600">Min. {item.minimumRentalDays} dni</p><p className="font-bold">{item.pricePerDay.toLocaleString("pl-PL")} zł <span className="text-xs font-normal">/ dzień</span></p></div>
         </Link>)}</div>
-        {!results.length && <div className="surface-card p-5 text-sm text-slate-600">Brak pasujących ofert. Zwiększ promień lub zmień filtry.</div>}
-        {isSzukamEnabled() && <div className="rounded-2xl border border-violet-200 bg-violet-50 p-4"><h2 className="font-bold">Nie widzisz tego, czego potrzebujesz?</h2><p className="mt-1 text-sm text-slate-600">Dodaj prośbę w Szukam. Sąsiad może mieć właśnie to! Szukam działa we Wrocławiu.</p><Link className="ui-btn ui-btn-primary mt-3 w-full" href={nearbySzukamUrl(filters)}>+ Dodaj prośbę w Szukam</Link></div>}
+        {!results.length && <div className="surface-card p-5 text-sm text-slate-600">{filters.place ? "Brak pasujących ofert. Zwiększ promień lub zmień filtry." : "Wybierz miasto, aby znaleźć oferty."}</div>}
+        {isSzukamEnabled() && <div className="rounded-2xl border border-violet-200 bg-violet-50 p-4"><h2 className="font-bold">Nie widzisz tego, czego potrzebujesz?</h2><p className="mt-1 text-sm text-slate-600">Dodaj prośbę w Szukam. Sąsiad może mieć właśnie to! Szukam działa w całej Polsce.</p><Link className="ui-btn ui-btn-primary mt-3 w-full" href={nearbySzukamUrl(filters)}>+ Dodaj prośbę w Szukam</Link></div>}
       </section>
     </div>
   </div>;

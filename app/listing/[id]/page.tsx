@@ -173,11 +173,11 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
     where: {id: szukamId, listingId: id, request: {renterId: session.user.id}, booking: null},
     include: {request: true},
   }) : null;
-  const localPickup = offer && listing && isSzukamListing(listing) && matchesExistingSzukamOfferCategory(offer.request.category, listing.category, listing.garmentType) && matchesRequestAttributes(offer.request,listing) &&
+  const localPickup = offer && listing && isSzukamListing(listing,offer.request) && matchesExistingSzukamOfferCategory(offer.request.category, listing.category, listing.garmentType) && matchesRequestAttributes(offer.request,listing) &&
     szukamRentCents(listing.pricePerDay, listing.minimumRentalDays, offer.request.startDate, offer.request.endDate) === offer.rentAmountCents
     ? {
       offerId: offer.id,
-      district: offer.request.district,
+      city: offer.request.city, district: offer.request.district,
       pickupFrom: offer.pickupFrom,
       pickupTo: offer.pickupTo,
       startDate: offer.request.startDate.toISOString().slice(0, 10),

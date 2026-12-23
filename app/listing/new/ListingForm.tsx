@@ -27,12 +27,13 @@ const labelBase = "text-sm font-medium text-gray-800";
 const sectionTitle = "text-sm font-semibold text-gray-900";
 const sectionHint = "text-xs text-gray-500";
 
-export default function ListingForm({ action, initial, identityVerified, szukamCategory, szukamAttributes }: {
+export default function ListingForm({ action, initial, identityVerified, szukamCategory, szukamAttributes, szukamLocation }: {
   action: (data: FormData) => Promise<PublishResult>;
   initial?: Listing & { images: Pick<Image, "id" | "url">[] };
   identityVerified?: boolean;
   szukamCategory?: ListingCategory;
   szukamAttributes?: RequestAttributes;
+  szukamLocation?: {city:string;lat:number|null;lng:number|null;postalCode:null};
 }) {
   const [category,setCategory]=useState<ListingCategory>((initial?.category as ListingCategory) || szukamCategory || "FASHION");
   const [equipmentSport, setEquipmentSport] = useState(initial?.sport ?? szukamAttributes?.sport ?? '');
@@ -274,7 +275,7 @@ export default function ListingForm({ action, initial, identityVerified, szukamC
           </div>
 
           <div className="mt-4">
-            <LocationField initial={initial ?? (szukamCategory ? {city:"Wrocław",postalCode:null,lat:null,lng:null}:undefined)} /><ListingFieldError name="city" />
+            <LocationField initial={initial ?? szukamLocation} /><ListingFieldError name="city" />
           </div>
         </div>
 

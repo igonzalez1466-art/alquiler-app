@@ -259,7 +259,7 @@ export default async function BookingPage({
       // Entrega
       shippingStatus: true,
       carrier: true,
-      szukamOffer: {select: {pickupFrom: true, pickupTo: true, request: {select: {district: true}}}},
+      szukamOffer: {select: {pickupFrom: true, pickupTo: true, request: {select: {district: true, city: true}}}},
       trackingNumber: true,
       shippedAt: true,
       deliveredAt: true,
@@ -546,7 +546,7 @@ export default async function BookingPage({
 
       <BookingActionFeedback bookingId={id} />
       {booking.szukamOffer && <p className="surface-card p-4">
-        Odbiór osobisty · {booking.szukamOffer.request.district}, Wrocław · {booking.szukamOffer.pickupFrom}–{booking.szukamOffer.pickupTo}
+        Odbiór osobisty · {[booking.szukamOffer.request.district,booking.szukamOffer.request.city].filter(Boolean).join(", ")} · {booking.szukamOffer.pickupFrom}–{booking.szukamOffer.pickupTo}
       </p>}
       {/* INFORMACIÓN GENERAL */}
 

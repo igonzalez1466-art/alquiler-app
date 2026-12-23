@@ -1,4 +1,5 @@
 // app/api/places/route.ts
+import { approximatePoint, validCity } from "@/app/lib/polandLocation";
 export const runtime = "nodejs"; // o "edge" si prefieres
 
 type NominatimItem = {
@@ -13,12 +14,29 @@ type NominatimItem = {
     municipality?: string;
     county?: string;
     postcode?: string;
+    country_code?: string;
   };
 };
 
 export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
-  const q = (searchParams.get("q") || "").trim();
+  const lat = searchParams.get("lat"), lng = searchParams.get("lng");
+  if (lat !== null || lng !== null) {
+    const point = lat && lng ? approximatePoint(Number(lat),Number(lng)) : null;
+    if (!point) return Response.json({}, {status:400});
+    try {
+      const url = new URL("https://nominatim.openstreetmap.org/reverse");
+      url.search = new URLSearchParams({lat:String(point.lat),lon:String(point.lng),format:"jsonv2",addressdetails:"1",zoom:"10","accept-language":"pl"}).toString();
+      const response=await fetch(url,{headers:{"User-Agent":"MojaSzafa/1.0 (kontakt@mojaszafa.com)"},cache:"no-store"});
+      if(!response.ok)return Response.json({}, {status:502});
+      const data=await response.json() as NominatimItem;
+      const a=data.address;
+      const city=validCity(a?.city||a?.town||a?.village||a?.municipality);
+      if(a?.country_code!=="pl"||!city)return Response.json({}, {status:400});
+      return Response.json({city,...point});
+    } catch {return Response.json({}, {status:502});}
+  }
+  const q = (searchParams.get("q") || "").trim().slice(0,120);
   if (!q || q.length < 2) return Response.json([]);
 
   const url = new URL("https://nominatim.openstreetmap.org/search");
@@ -33,7 +51,7 @@ export async function GET(req: Request) {
   url.searchParams.set("accept-language", "pl");
 
   const res = await fetch(url.toString(), {
-    headers: { "User-Agent": "alquiler-app/1.0 (contact@your-domain.com)" },
+    headers: { "User-Agent": "MojaSzafa/1.0 (kontakt@mojaszafa.com)" },
     cache: "no-store",
   });
 

@@ -73,7 +73,7 @@ const text=n=>Array.isArray(n)?n.map(text).join(' '):n&&typeof n==='object'?text
  states=[];cursor=0;assert(!text(Booking(props)).includes(cancellationNotice));
  for(const [offset,expected] of [[6,true],[8,false]]){
    states=[];cursor=0;
-   const offer=Booking({...props,deliveryPolicy:'MENSAJERIA',localPickup:{offerId:'offer',district:'Krzyki',pickupFrom:'10:00',pickupTo:'12:00',startDate:date(offset),endDate:date(offset+2)}});
+   const offer=Booking({...props,deliveryPolicy:'MENSAJERIA',localPickup:{offerId:'offer',city:'Wrocław',district:'Krzyki',pickupFrom:'10:00',pickupTo:'12:00',startDate:date(offset),endDate:date(offset+2)}});
    assert.equal(text(offer).includes(cancellationNotice),expected);
    assert.equal(nodes(offer).find(n=>n.props?.name==='agreedDeliveryMethod').props.value,'PERSONAL');
  }
@@ -83,14 +83,14 @@ const text=n=>Array.isArray(n)?n.map(text).join(' '):n&&typeof n==='object'?text
  assert.equal(szukam.szukamRentCents(45,3,start,end),13500);
  assert.equal(szukam.szukamRentCents(45,4,start,end),null);
  const localListing={city:'Wrocław',metodoEnvio:'RECOGIDA_LOCAL',available:true,isDraft:false,userId:'owner',privateListerDeclaredAt:new Date(),privateListerDeclaredById:'owner',privateListerDeclarationVersion:'2026-12-08'};
- assert(szukam.isSzukamListing(localListing));
- assert(!szukam.isSzukamListing({...localListing,city:'Poznań'}));
+ assert(szukam.isSzukamListing(localListing,{city:"Wrocław"}));
+ assert(!szukam.isSzukamListing({...localListing,city:'Poznań'},{city:'Wrocław'}));
  const inpostListing={...localListing,metodoEnvio:'MENSAJERIA'};
- assert(szukam.isSzukamListing(inpostListing));
+ assert(szukam.isSzukamListing(inpostListing,{city:"Wrocław"}));
  assert.equal(inpostListing.metodoEnvio,'MENSAJERIA');
- assert(!szukam.isSzukamListing({...localListing,privateListerDeclaredAt:null}));
+ assert(!szukam.isSzukamListing({...localListing,privateListerDeclaredAt:null},{city:"Wrocław"}));
  states=[];cursor=0;
- const localForm=Booking({listingId:'x',deliveryPolicy:'RECOGIDA_LOCAL',isLoggedIn:true,pricePerDay:45,minimumRentalDays:3,fianza:0,phoneVerified:true,identityVerified:true,ownerIdentityVerified:true,occupiedRanges:[],localPickup:{offerId:'offer',district:'Krzyki',pickupFrom:'19:00',pickupTo:'20:00',startDate:'2099-12-18',endDate:'2099-12-20'}});
+ const localForm=Booking({listingId:'x',deliveryPolicy:'RECOGIDA_LOCAL',isLoggedIn:true,pricePerDay:45,minimumRentalDays:3,fianza:0,phoneVerified:true,identityVerified:true,ownerIdentityVerified:true,occupiedRanges:[],localPickup:{offerId:'offer',city:'Wrocław',district:'Krzyki',pickupFrom:'19:00',pickupTo:'20:00',startDate:'2099-12-18',endDate:'2099-12-20'}});
  assert.equal(nodes(localForm).find(n=>n.props?.name==='szukamOfferId').props.value,'offer');
  assert(!nodes(localForm).some(n=>n.type==='BookingCalendar'));
  assert.match(text(localForm),/135\s+zł/);

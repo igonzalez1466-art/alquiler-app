@@ -11,6 +11,7 @@ type OfferNotice = {
   startDate: Date;
   endDate: Date;
   rentAmountCents: number;
+  city: string;
   district: string;
   pickupFrom: string;
   pickupTo: string;
@@ -32,7 +33,7 @@ export async function sendSzukamOfferNotice(offer: OfferNotice) {
     "Przedmiot: " + offer.title,
     date.format(offer.startDate) + " – " + date.format(offer.endDate),
     "Cena za cały okres: " + money.format(offer.rentAmountCents / 100),
-    "Odbiór osobisty · " + offer.district + ", Wrocław · " + offer.pickupFrom + "–" + offer.pickupTo,
+    "Odbiór osobisty · " + [offer.district,offer.city].filter(Boolean).join(", ") + " · " + offer.pickupFrom + "–" + offer.pickupTo,
   ];
   await sendMail({
     to: offer.to,

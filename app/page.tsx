@@ -28,7 +28,7 @@ export default function Home() {
             <Link href="/listing" className="ui-btn ui-btn-primary">Wypożycz przedmiot →</Link><Link href="/nearby" className="ui-btn border-violet-300 text-violet-700">⌖ Wypożycz w pobliżu</Link>
             <Link href="/listing/new" className="ui-btn border-violet-300 text-violet-700">Wystaw przedmiot</Link>
             <Link href="/jak-to-dziala" className="ui-btn sm:col-span-2">Jak to działa? →</Link>
-            {isSzukamEnabled() && <Link href="/szukam" className="ui-btn sm:col-span-2">Szukam do wypożyczenia · Wrocław →</Link>}
+            {isSzukamEnabled() && <Link href="/szukam" className="ui-btn sm:col-span-2">Szukam do wypożyczenia →</Link>}
           </div>
         </div>
       </div>

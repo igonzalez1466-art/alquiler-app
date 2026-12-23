@@ -12,7 +12,8 @@ import Link from "next/link";
 import { createBookingAction } from "../actions";
 import BookingCalendar from "./BookingCalendar";
 import { allowedDeliveryMethods, deliveryMethodLabel, type DeliveryMethod, type ListingDeliveryPolicy } from "@/app/lib/deliveryPolicy";
-import { PERSONAL_PICKUP, SZUKAM_CITY } from "@/app/lib/szukam";
+import { PERSONAL_PICKUP } from "@/app/lib/szukam";
+import { localityLabel } from "@/app/lib/polandLocation";
 
 function BookingSubmitButton({ disabled, exception }: { disabled: boolean; exception?: boolean }) {
   const { pending } = useFormStatus();
@@ -52,7 +53,7 @@ export default function BookingForm({
   identityVerified: boolean;
   ownerIdentityVerified: boolean;
   occupiedRanges: BookingDateRange[];
-  localPickup?: {offerId: string; district: string; pickupFrom: string; pickupTo: string; startDate: string; endDate: string};
+  localPickup?: {offerId: string; city: string; district: string; pickupFrom: string; pickupTo: string; startDate: string; endDate: string};
 }) {
   const minimumRentalDays = effectiveMinimumRentalDays(listingMinimumRentalDays);
   const router = useRouter();
@@ -170,7 +171,7 @@ export default function BookingForm({
       <p className="text-sm text-gray-600">Minimalny okres wynajmu: <strong>{minimumRentalDays} {minimumRentalDays === 1 ? "dzień" : "dni"}</strong>. Liczymy dzień rozpoczęcia i zakończenia.</p>
       {localPickup ? <>
         <input type="hidden" name="szukamOfferId" value={localPickup.offerId} />
-        <p>{PERSONAL_PICKUP} · {localPickup.district}, {SZUKAM_CITY} · {localPickup.pickupFrom}–{localPickup.pickupTo}</p>
+        <p>{PERSONAL_PICKUP} · {localityLabel(localPickup.city,localPickup.district)} · {localPickup.pickupFrom}–{localPickup.pickupTo}</p>
         <p className="text-sm text-gray-600">{PERSONAL_RETURN_NOTICE}</p>
         {startDate === today && <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{PERSONAL_PICKUP_NOTICE}</p>}
       </> : <BookingCalendar

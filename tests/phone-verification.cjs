@@ -68,6 +68,8 @@ function fixture(onCheck = () => {}, deployment = {}) {
       },
       require(id) {
         if (id in mocks) return mocks[id];
+        if (id === '@/app/components/PolandLocationField') return {default:'PolandLocationField'};
+        if (id === './locationActions') return {saveHomeLocation(){}};
         if (id.startsWith('@/')) return load(id.slice(2) + '.ts');
         if (file === 'app/account/page.tsx' && id.startsWith('./')) return { default: id.slice(2) };
         if (id.startsWith('./')) return load(path.posix.join(path.posix.dirname(file), id + '.ts'));

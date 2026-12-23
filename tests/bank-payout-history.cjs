@@ -51,6 +51,9 @@ function harness(initial = {}) {
     })) };
   }
   const controllers = {
+    "@/app/components/PolandLocationField": () => null,
+    "@/app/lib/polandLocation": {profilePlace:()=>null},
+    "./locationActions": {saveHomeLocation() {}},
     "@/app/components/ProfileAvatar": () => null,
     "stripe": StripeMock,
     "next/link": ({ children }) => children,

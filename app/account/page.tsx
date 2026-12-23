@@ -1,4 +1,7 @@
 import Link from "next/link";
+import PolandLocationField from "@/app/components/PolandLocationField";
+import { profilePlace } from "@/app/lib/polandLocation";
+import { saveHomeLocation } from "./locationActions";
 import ProfileAvatar from "@/app/components/ProfileAvatar";
 import ProfilePhotoForm from "./ProfilePhotoForm";
 import Stripe from "stripe";
@@ -19,14 +22,14 @@ import { connectState, readBankPayouts, type AccountState, type BankPayouts } fr
 import { isIsolatedStaging } from "@/app/lib/stagingCancellationCron";
 import { readTrackedPayouts } from "@/app/lib/payoutTracking";
 
-export default async function AccountPage({ searchParams }: { searchParams?: Promise<{ returnTo?: string; payoutError?: string }> }) {
+export default async function AccountPage({ searchParams }: { searchParams?: Promise<{ returnTo?: string; payoutError?: string; locationError?: string }> }) {
   const session = await getSession();
   if (!session?.user?.id) redirect("/login?callbackUrl=/account");
   const params = await searchParams;
   const returnTo = safeIdentityReturn(params?.returnTo);
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { id: true, name: true, image: true, email: true, marketplaceSuspendedAt: true, marketplaceSuspensionUserReason: true, stripeAccountId: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true, phone: true, phoneVerifiedAt: true, preferredInpostPointCode: true, preferredInpostPointAddress: true },
+    select: { id: true, name: true, image: true, email: true, homeCity: true, homeLat: true, homeLng: true, marketplaceSuspendedAt: true, marketplaceSuspensionUserReason: true, stripeAccountId: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true, phone: true, phoneVerifiedAt: true, preferredInpostPointCode: true, preferredInpostPointAddress: true },
   });
   if (!user) redirect("/login?callbackUrl=/account");
 
@@ -84,6 +87,12 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
             <div className="min-w-0"><h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Moje konto</h1><p className="mt-1 break-words font-medium text-slate-700">{user.name || "Witaj w MojaSzafa"}</p><p className="mt-1 break-all text-sm text-slate-500">{user.email}</p></div>
           </div>
           <ProfilePhotoForm image={user.image} suspended={suspended} />
+          <details id="lokalizacja" className="mt-4 rounded-xl border border-slate-200 bg-white p-3" open={params?.locationError ? true : undefined}>
+            <summary className="cursor-pointer text-sm font-semibold text-violet-700">⌖ Moje miasto: {user.homeCity || "Ustaw lokalizację"}</summary>
+            <p className="my-2 text-xs text-slate-600">Domyślna lokalizacja dla Wypożycz w pobliżu i Szukam. Zapisujemy tylko przybliżone położenie.</p>
+            {params?.locationError&&<p role="alert" className="text-sm text-rose-700">Wybierz miasto z listy.</p>}
+            <form action={saveHomeLocation} className="space-y-3"><PolandLocationField initial={profilePlace(user)} label="Moje miasto" geolocation={false}/><div className="flex gap-2"><button className="ui-btn ui-btn-primary" name="intent" value="save">Zapisz miasto</button>{user.homeCity&&<button className="ui-btn" name="intent" value="clear" formNoValidate>Usuń</button>}</div></form>
+          </details>
           <Link href={`/users/${user.id}`} className="mt-3 block text-sm font-medium text-violet-700 hover:underline">Zobacz mój profil publiczny →</Link>
         </div>
         {suspended ? (
