@@ -11,6 +11,20 @@ import { authConfig } from "@/auth.config";
 const date = new Intl.DateTimeFormat("pl-PL", { dateStyle: "medium", timeZone: "Europe/Warsaw" });
 const amount = new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN", maximumFractionDigits: 2 });
 
+function RatingStars({ rating }: { rating: number }) {
+  const value = Math.max(0, Math.min(5, rating));
+  return <span aria-label={`${value.toLocaleString("pl-PL",{maximumFractionDigits:1})} na 5`} className="relative inline-block whitespace-nowrap leading-none tracking-[0.08em] text-slate-300">
+    <span aria-hidden="true">★★★★★</span>
+    <span aria-hidden="true" className="absolute inset-y-0 left-0 overflow-hidden whitespace-nowrap text-amber-500" style={{width: `${value / 5 * 100}%`}}>★★★★★</span>
+  </span>;
+}
+
+function reviewCountLabel(count: number) {
+  if (count === 1) return "1 ocena";
+  const ending = count % 10, lastTwo = count % 100;
+  return `${count} ${ending >= 2 && ending <= 4 && !(lastTwo >= 12 && lastTwo <= 14) ? "oceny" : "ocen"}`;
+}
+
 export default async function UserProfile({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await getServerSession(authConfig);
@@ -54,8 +68,9 @@ export default async function UserProfile({ params }: { params: Promise<{ id: st
     <section aria-label="Reputacja" className="grid grid-cols-2 gap-3">
       {sections.map(({label,aggregate,rentals})=><article key={label} className="surface-card p-4 sm:p-6">
         <h2 className="text-sm font-semibold sm:text-lg">{label}</h2>
-        <p className="mt-2 text-xl font-bold sm:text-3xl">{aggregate._count.rating ? <><span className="text-amber-500">★</span> {aggregate._avg.rating?.toLocaleString("pl-PL",{minimumFractionDigits:1,maximumFractionDigits:1})}/5</> : "Brak ocen"}</p>
-        <p className="mt-1 text-xs text-slate-500">{aggregate._count.rating} ocen</p>
+        <p className="mt-2 text-xl font-bold sm:text-3xl">{aggregate._count.rating ? <>{aggregate._avg.rating?.toLocaleString("pl-PL",{minimumFractionDigits:1,maximumFractionDigits:1})}/5</> : "Brak ocen"}</p>
+        {aggregate._avg.rating !== null && <div className="mt-2 text-lg"><RatingStars rating={aggregate._avg.rating} /></div>}
+        <p className="mt-1 text-xs text-slate-500">{reviewCountLabel(aggregate._count.rating)}</p>
         <p className="mt-2 text-sm font-medium text-slate-700">Zakończone wynajmy: {rentals}</p>
       </article>)}
     </section>
@@ -72,7 +87,7 @@ export default async function UserProfile({ params }: { params: Promise<{ id: st
       <h2 className="text-xl font-bold">Opinie użytkowników</h2>
       {latest.length === 0 ? <p className="surface-card p-4 text-sm text-slate-500">Brak opinii.</p> : latest.map(review=><article key={review.id} className="surface-card flex items-start gap-3 p-4">
         <ProfileAvatar name={review.reviewer.name} image={review.reviewer.marketplaceSuspendedAt ? null : review.reviewer.image} className="h-10 w-10 text-sm" />
-        <div className="min-w-0 flex-1"><Link href={`/users/${review.reviewer.id}`} className="font-semibold text-violet-700 hover:underline">{review.reviewer.name || "Użytkownik"}</Link><p className="mt-1 text-xs text-slate-500">{review.role === "OWNER" ? "Jako właściciel" : "Jako najemca"} · {date.format(review.createdAt)}</p><span className="text-amber-600" aria-label={`${review.rating} na 5`}>{"★".repeat(Math.max(0,Math.min(5,review.rating)))}{"☆".repeat(5-Math.max(0,Math.min(5,review.rating)))}</span>{review.comment && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">{review.comment}</p>}</div>
+        <div className="min-w-0 flex-1"><Link href={`/users/${review.reviewer.id}`} className="font-semibold text-violet-700 hover:underline">{review.reviewer.name || "Użytkownik"}</Link><p className="mt-1 text-xs text-slate-500">{review.role === "OWNER" ? "Jako właściciel" : "Jako najemca"} · {date.format(review.createdAt)}</p><RatingStars rating={review.rating} />{review.comment && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">{review.comment}</p>}</div>
       </article>)}
     </section>
     {!isMe && <div className="text-center"><Link href={reportHref("USER", user.id)} className="text-sm font-medium text-slate-600 underline">Zgłoś użytkownika</Link></div>}

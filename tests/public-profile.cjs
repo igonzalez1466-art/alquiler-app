@@ -4,7 +4,7 @@ const sharp=require('sharp');
 const root=path.resolve(__dirname,'..');
 function load(file,imports={}){
   const exports={};
-  const source=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+  const source=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true,jsx:ts.JsxEmit.ReactJSX}}).outputText;
   vm.runInNewContext(source,{exports,Buffer,URL,File,require:id=>id in imports?imports[id]:require(id)});
   return exports;
 }
@@ -53,4 +53,27 @@ test('only the session owner can update or remove their profile photo',async()=>
   session={user:{id:'owner'}};suspended=true;assert((await updateProfilePhoto({},form)).error);assert.equal(uploads,0);
   suspended=false;assert((await updateProfilePhoto({},form)).success);assert.equal(photo,next);assert.deepEqual(removed,[original]);
   form.set('intent','remove');assert((await updateProfilePhoto({},form)).success);assert.equal(photo,null);assert.deepEqual(removed,[original,next]);assert.equal(writes,2);
+});
+test('rated public profiles show separate role averages, star displays and comments',async()=>{
+  const React=require('react');
+  const {renderToStaticMarkup}=require('react-dom/server');
+  const now=new Date('2026-12-01T10:00:00Z');
+  const page=load('app/users/[id]/page.tsx',{
+    '@/app/lib/prisma':{prisma:{
+      user:{findUnique:async()=>({id:'owner',name:'Anna QA',image:null,marketplaceSuspendedAt:null})},
+      review:{aggregate:async({where})=>where.role==='OWNER'?{_avg:{rating:4.5},_count:{rating:2}}:{_avg:{rating:5},_count:{rating:1}},
+        findMany:async()=>[{id:'r1',role:'OWNER',rating:4,comment:'Bardzo dobry kontakt.',createdAt:now,reviewer:{id:'renter',name:'QA Renter',image:null,marketplaceSuspendedAt:null}}]},
+      booking:{count:async({where})=>where.ownerId?2:1},listing:{findMany:async()=>[]}
+    }},
+    'next/link':({children,href,...props})=>React.createElement('a',{href,...props},children),
+    'next/image':()=>null,'next/navigation':{notFound:()=>{throw Error('not found')}},
+    '@/app/lib/marketplaceReports':{reportHref:()=>'/report'},
+    '@/app/components/ProfileAvatar':()=>null,
+    '@/app/lib/publicProfile':{completedProfileRentals:()=>({}),publicProfileListings:()=>({}),publicProfileVerification:()=>({identity:true,phone:true,email:true,verified:true})},
+    'next-auth/next':{getServerSession:async()=>({user:{id:'viewer'}})},'@/auth.config':{authConfig:{}},
+  }).default;
+  const html=renderToStaticMarkup(await page({params:Promise.resolve({id:'owner'})}));
+  assert.match(html,/Jako właściciel/);assert.match(html,/4,5\/5/);assert.match(html,/2 oceny/);
+  assert.match(html,/Jako najemca/);assert.match(html,/5,0\/5/);assert.match(html,/1 ocena/);
+  assert.match(html,/width:90%/);assert.match(html,/aria-label="4 na 5"/);assert.match(html,/Bardzo dobry kontakt/);
 });

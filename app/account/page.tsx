@@ -83,7 +83,8 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
             <ProfileAvatar name={user.name} image={suspended ? null : user.image} className="h-16 w-16 text-xl" />
             <div className="min-w-0"><h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Moje konto</h1><p className="mt-1 break-words font-medium text-slate-700">{user.name || "Witaj w MojaSzafa"}</p><p className="mt-1 break-all text-sm text-slate-500">{user.email}</p></div>
           </div>
-          <p className="mt-5 max-w-md text-sm leading-6 text-slate-500">Zarządzaj weryfikacją, dostawą i wypłatami. Wszystko, czego potrzebujesz do wynajmu, w jednym miejscu.</p>
+          <ProfilePhotoForm image={user.image} suspended={suspended} />
+          <Link href={`/users/${user.id}`} className="mt-3 block text-sm font-medium text-violet-700 hover:underline">Zobacz mój profil publiczny →</Link>
         </div>
         {suspended ? (
           <section aria-labelledby="marketplace-suspension-title" className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
@@ -114,7 +115,6 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
         )}
       </div>
     </header>
-    <ProfilePhotoForm name={user.name} image={user.image} suspended={suspended} />
 
     <nav aria-label="Sekcje konta" className="flex flex-wrap gap-2 text-sm"><a href="#weryfikacje" className="ui-btn">Weryfikacje</a><a href="#wyplaty" className="ui-btn">Wypłaty</a><a href="#inpost" className="ui-btn">Dostawa</a><a href="#skroty" className="ui-btn">Szybkie przejścia</a></nav>
 
