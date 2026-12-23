@@ -1,5 +1,6 @@
 // app/chat/[id]/page.tsx
 import Link from "next/link";
+import ProfileAvatar from "@/app/components/ProfileAvatar";
 import Image from "next/image";
 import ChatShell from "../ChatShell";
 import { chatListingPhoto, chatListingSelect, getChatInbox } from "../inboxData";
@@ -42,8 +43,8 @@ export default async function ChatDetailPage({ params }: PageProps) {
     include: {
       listing: { select: chatListingSelect },
       booking: { select: { ...chatBookingSelect, startDate: true, endDate: true } },
-      buyer: { select: { id: true, name: true, image: true } },
-      seller: { select: { id: true, name: true, image: true } },
+      buyer: { select: { id: true, name: true, image: true, marketplaceSuspendedAt: true } },
+      seller: { select: { id: true, name: true, image: true, marketplaceSuspendedAt: true } },
       messages: {
         include: { sender: { select: { id: true, name: true, image: true } } },
         orderBy: { createdAt: "asc" },
@@ -71,9 +72,9 @@ export default async function ChatDetailPage({ params }: PageProps) {
 
       <header className="chat-conversation-head flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white p-3 lg:gap-3 lg:px-5 lg:py-4">
         <Link href="/chat" aria-label="Wróć do czatów" className="inline-flex h-10 w-7 shrink-0 items-center justify-center text-slate-600 lg:hidden"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5"><path d="M20 12H5m7-7-7 7 7 7"/></svg></Link>
-        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-100 text-lg font-bold text-violet-700 lg:h-12 lg:w-12">{other?.name?.trim().charAt(0).toUpperCase() || "?"}</span>
+        <Link href={`/users/${other.id}`} aria-label="Zobacz profil użytkownika"><ProfileAvatar name={other.name} image={other.marketplaceSuspendedAt ? null : other.image} className="h-10 w-10 text-lg lg:h-12 lg:w-12" /></Link>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-lg font-bold text-slate-900">{other?.name ?? "Użytkownik"}</h2>
+          <h2 className="truncate text-lg font-bold text-slate-900"><Link href={`/users/${other.id}`} className="hover:text-violet-700 hover:underline">{other?.name ?? "Użytkownik"}</Link></h2>
           {convo.booking ? <Link href={`/bookings/${convo.booking.id}`} className="block text-xs font-medium text-violet-700 hover:underline">Rezerwacja #{convo.booking.bookingNumber} · {formatRentalDateRange(convo.booking.startDate, convo.booking.endDate)}</Link> : <p className="text-xs text-slate-500">Pytanie o przedmiot</p>}
         </div>
         {isClosed && <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600">Zamknięty</span>}

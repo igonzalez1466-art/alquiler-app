@@ -290,9 +290,9 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
 
               <div className="text-sm text-gray-500">
                 Opublikowane przez{" "}
-                <span className="font-medium text-gray-700">
+                <Link href={`/users/${listing.userId}`} className="font-medium text-violet-700 hover:underline">
                   {listing.user?.name ?? "Użytkownik"}
-                </span>{" "}
+                </Link>{" "}
                 ({new Date(listing.createdAt).toLocaleDateString("pl-PL")})
                 {listing.user && <IdentityBadge user={listing.user} />}
                 {!isOwner && (

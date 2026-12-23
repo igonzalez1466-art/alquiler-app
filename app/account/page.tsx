@@ -1,4 +1,6 @@
 import Link from "next/link";
+import ProfileAvatar from "@/app/components/ProfileAvatar";
+import ProfilePhotoForm from "./ProfilePhotoForm";
 import Stripe from "stripe";
 import { redirect } from "next/navigation";
 import { getSession } from "@/app/lib/auth";
@@ -24,7 +26,7 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
   const returnTo = safeIdentityReturn(params?.returnTo);
   const user = await prisma.user.findUnique({
     where: { id: session.user.id },
-    select: { id: true, name: true, email: true, marketplaceSuspendedAt: true, marketplaceSuspensionUserReason: true, stripeAccountId: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true, phone: true, phoneVerifiedAt: true, preferredInpostPointCode: true, preferredInpostPointAddress: true },
+    select: { id: true, name: true, image: true, email: true, marketplaceSuspendedAt: true, marketplaceSuspensionUserReason: true, stripeAccountId: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true, phone: true, phoneVerifiedAt: true, preferredInpostPointCode: true, preferredInpostPointAddress: true },
   });
   if (!user) redirect("/login?callbackUrl=/account");
 
@@ -61,7 +63,7 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
   const suspended = user.marketplaceSuspendedAt !== null;
   const ready = identityReady && phoneReady;
   const completed = Number(identityReady) + Number(phoneReady);
-  const initials = (user.name?.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("") || user.email?.[0] || "M").toUpperCase();
+
   const shortcuts: { title: string; description: string; href: string; icon: AccountIconName }[] = [
     { title: "Moje ogłoszenia", description: "Dostępność i opublikowane przedmioty", href: "/listing?tab=my", icon: "listing" },
     { title: "Moje szkice", description: "Zapisane ogłoszenia przed publikacją", href: "/listing?tab=my&drafts=1", icon: "edit" },
@@ -78,7 +80,7 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[.18em] text-violet-700">MojaSzafa · Twoja przestrzeń</p>
           <div className="mt-5 flex items-center gap-4">
-            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-violet-100 text-xl font-bold text-violet-800">{initials}</span>
+            <ProfileAvatar name={user.name} image={suspended ? null : user.image} className="h-16 w-16 text-xl" />
             <div className="min-w-0"><h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Moje konto</h1><p className="mt-1 break-words font-medium text-slate-700">{user.name || "Witaj w MojaSzafa"}</p><p className="mt-1 break-all text-sm text-slate-500">{user.email}</p></div>
           </div>
           <p className="mt-5 max-w-md text-sm leading-6 text-slate-500">Zarządzaj weryfikacją, dostawą i wypłatami. Wszystko, czego potrzebujesz do wynajmu, w jednym miejscu.</p>
@@ -112,6 +114,7 @@ export default async function AccountPage({ searchParams }: { searchParams?: Pro
         )}
       </div>
     </header>
+    <ProfilePhotoForm name={user.name} image={user.image} suspended={suspended} />
 
     <nav aria-label="Sekcje konta" className="flex flex-wrap gap-2 text-sm"><a href="#weryfikacje" className="ui-btn">Weryfikacje</a><a href="#wyplaty" className="ui-btn">Wypłaty</a><a href="#inpost" className="ui-btn">Dostawa</a><a href="#skroty" className="ui-btn">Szybkie przejścia</a></nav>
 

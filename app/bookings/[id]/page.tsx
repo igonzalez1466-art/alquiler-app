@@ -580,7 +580,7 @@ export default async function BookingPage({
           </div>
 
           <div className="flex flex-col items-end gap-2">
-            {booking.owner && <div className="text-xs text-slate-600">Właściciel: {booking.owner.name ?? "Użytkownik"} <IdentityBadge user={booking.owner} /></div>}
+            {isOwner && booking.renter && <div className="text-xs text-slate-600">Najemca: <Link href={`/users/${booking.renter.id}`} className="font-medium text-violet-700 hover:underline">{booking.renter.name ?? "Użytkownik"}</Link> <IdentityBadge user={booking.renter} /></div>} {booking.owner && <div className="text-xs text-slate-600">Właściciel: <Link href={`/users/${booking.owner.id}`} className="font-medium text-violet-700 hover:underline">{booking.owner.name ?? "Użytkownik"}</Link> <IdentityBadge user={booking.owner} /></div>}
             {badge(
               paymentExpired ? "Termin płatności upłynął" : statusLabel[displayStatus] ?? displayStatus,
               paymentExpired ? "bg-rose-100 text-rose-700 border-rose-200" : statusClass[displayStatus] ??

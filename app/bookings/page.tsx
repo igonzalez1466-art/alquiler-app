@@ -84,7 +84,7 @@ const listSelect = {
   listing: { select: { title: true, isDraft: true, moderationBlockedAt: true, pricePerDay: true,
     user: { select: { marketplaceSuspendedAt: true } }, images: { select: { url: true }, orderBy: { order: "asc" }, take: 1 } } },
   renter: { select: { id: true, name: true } },
-  owner: { select: { name: true } },
+  owner: { select: { id: true, name: true } },
   conversation: { select: { id: true } },
   reviews: { select: { reviewerId: true, role: true } },
   incidents: { select: { stage: true, status: true, reason: true, acceptedAt: true, reportedDeliveryDate: true,
@@ -252,7 +252,7 @@ function BookingCard({ booking: b, userId, now, ownerRole, stats, reviewAvailabl
         <p className="text-xs text-slate-600">{formatRentalDateRange(b.startDate, b.endDate)}</p>
         <p className="mt-1 text-xs text-slate-600">{state.method ?? "Sposób przekazania w szczegółach"}</p>
         {b.deliveryExceptionRequested && <p className="mt-1 text-xs text-violet-700">{b.deliveryExceptionAcceptedAt ? "Wyjątek zaakceptowany" : "Prośba o wyjątek oczekuje na akceptację"}</p>}
-        {ownerRole ? <p className="mt-1 text-xs text-slate-500">Najemca: <Link href={`/users/${b.renter.id}`} className="font-medium text-violet-700 hover:underline">{b.renter.name ?? "Użytkownik"}</Link>{stats?.count ? ` · ★ ${stats.avg?.toFixed(1)} (${stats.count})` : " · Brak ocen"}</p> : <p className="mt-1 text-xs text-slate-500">Właściciel: {b.owner.name ?? "Użytkownik"}</p>}
+        {ownerRole ? <p className="mt-1 text-xs text-slate-500">Najemca: <Link href={`/users/${b.renter.id}`} className="font-medium text-violet-700 hover:underline">{b.renter.name ?? "Użytkownik"}</Link>{stats?.count ? ` · ★ ${stats.avg?.toFixed(1)} (${stats.count})` : " · Brak ocen"}</p> : <p className="mt-1 text-xs text-slate-500">Właściciel: <Link href={`/users/${b.owner.id}`} className="font-medium text-violet-700 hover:underline">{b.owner.name ?? "Użytkownik"}</Link></p>}
       </div>
       <div className="max-w-[35%] shrink-0 text-right">
         {state.amountCents !== null ? <><p className="text-base font-bold text-slate-900 lg:text-xl">{formatMoney(state.amountCents)}</p><p className="text-[11px] text-slate-500">Za wynajem</p></> :

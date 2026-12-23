@@ -1,235 +1,80 @@
-// app/users/[id]/page.tsx
 import { prisma } from "@/app/lib/prisma";
 import Link from "next/link";
-import { reportHref } from "@/app/lib/marketplaceReports";
-import IdentityBadge from "@/app/components/IdentityBadge";
-import { verifiedPhone } from "@/app/lib/phoneVerification";
 import Image from "next/image";
+import { notFound } from "next/navigation";
+import { reportHref } from "@/app/lib/marketplaceReports";
+import ProfileAvatar from "@/app/components/ProfileAvatar";
+import { completedProfileRentals, publicProfileListings, publicProfileVerification } from "@/app/lib/publicProfile";
 import { getServerSession } from "next-auth/next";
-import type { Session } from "next-auth";
 import { authConfig } from "@/auth.config";
 
-type PageProps = { params: Promise<{ id: string }> };
+const date = new Intl.DateTimeFormat("pl-PL", { dateStyle: "medium", timeZone: "Europe/Warsaw" });
+const amount = new Intl.NumberFormat("pl-PL", { style: "currency", currency: "PLN", maximumFractionDigits: 2 });
 
-const roleLabel: Record<"OWNER" | "RENTER", string> = {
-  OWNER: "Jako właściciel",
-  RENTER: "Jako najemca",
-};
-
-// ✅ plural polaco: 1 ocena, 2-4 oceny, 5+ ocen (con 12-14 excepción)
-function pluralizeOcena(count: number) {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-
-  if (count === 1) return "ocena";
-  if (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) return "oceny";
-  return "ocen";
-}
-
-function Stars({ value }: { value: number }) {
-  const v = Number.isFinite(value) ? value : 0;
-  const full = Math.round(v);
-  return (
-    <span aria-label={`${v.toFixed(1)} na 5`}>
-      {"★".repeat(full)}
-      {"☆".repeat(5 - full)}
-      <span className="ml-1 text-xs text-gray-500">({v.toFixed(1)})</span>
-    </span>
-  );
-}
-
-export default async function UserProfile({ params }: PageProps) {
+export default async function UserProfile({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-
-  // ✅ quién está viendo la página (FIX typing)
-  const session = (await getServerSession(authConfig)) as Session | null;
-  const viewerId = session?.user?.id ?? null;
-  const isMe = !!viewerId && viewerId === id;
-
+  const session = await getServerSession(authConfig);
+  const isMe = session?.user?.id === id;
   const user = await prisma.user.findUnique({
     where: { id },
-    select: { id: true, name: true, email: true, image: true, phone: true, phoneVerifiedAt: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true },
+    select: { id: true, name: true, image: true, emailVerified: true, phone: true, phoneVerifiedAt: true, identityStatus: true, identityVerifiedAt: true, identityLivemode: true, marketplaceSuspendedAt: true },
   });
-
-  if (!user) {
-    return (
-      <div className="max-w-3xl mx-auto p-6">
-        <p className="mb-2 text-red-600">Nie znaleziono użytkownika.</p>
-        <Link href="/account" className="text-blue-600 underline">
-          ← Wróć do mojego konta
-        </Link>
-      </div>
-    );
-  }
-
-  // Medias por rol
-  const [ownerAgg, renterAgg] = await Promise.all([
-    prisma.review.aggregate({
-      where: { revieweeId: id, role: "OWNER" },
-      _avg: { rating: true },
-      _count: { rating: true },
-    }),
-    prisma.review.aggregate({
-      where: { revieweeId: id, role: "RENTER" },
-      _avg: { rating: true },
-      _count: { rating: true },
-    }),
+  if (!user) notFound();
+  const verification = publicProfileVerification(user);
+  const completed = completedProfileRentals(new Date());
+  const [owner, renter, ownerRentals, renterRentals, listings, latest] = await Promise.all([
+    prisma.review.aggregate({ where: { revieweeId: id, role: "OWNER" }, _avg: { rating: true }, _count: { rating: true } }),
+    prisma.review.aggregate({ where: { revieweeId: id, role: "RENTER" }, _avg: { rating: true }, _count: { rating: true } }),
+    prisma.booking.count({ where: { ...completed, ownerId: id } }),
+    prisma.booking.count({ where: { ...completed, renterId: id } }),
+    prisma.listing.findMany({ where: publicProfileListings(id), select: { id: true, title: true, city: true, pricePerDay: true, images: { orderBy: { order: "asc" }, take: 1, select: { url: true } } }, orderBy: { createdAt: "desc" } }),
+    prisma.review.findMany({ where: { revieweeId: id }, select: { id: true, role: true, rating: true, comment: true, createdAt: true, reviewer: { select: { id: true, name: true, image: true, marketplaceSuspendedAt: true } } }, orderBy: { createdAt: "desc" }, take: 10 }),
   ]);
-
-  // Últimas opiniones
-  const latest = await prisma.review.findMany({
-    where: { revieweeId: id },
-    include: {
-      reviewer: { select: { id: true, name: true } },
-      booking: {
-        select: {
-          id: true,
-          listing: { select: { id: true, title: true } },
-        },
-      },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 10,
-  });
-
-  const sections = [
-    {
-      key: "OWNER" as const,
-      label: roleLabel.OWNER,
-      avg: ownerAgg._avg.rating ?? 0,
-      count: ownerAgg._count.rating ?? 0,
-    },
-    {
-      key: "RENTER" as const,
-      label: roleLabel.RENTER,
-      avg: renterAgg._avg.rating ?? 0,
-      count: renterAgg._count.rating ?? 0,
-    },
-  ];
-
-  // ✅ textos correctos cuando NO es tu perfil (neutral)
-  const aboutPrefix = isMe ? "O Tobie" : "O tym użytkowniku";
-  const backHref = isMe ? "/account" : "/bookings";
-  const backLabel = isMe ? "← Wróć do mojego konta" : "← Wróć";
-
-  return (
-    <div className="max-w-3xl mx-auto p-6 space-y-6">
-      <Link href={backHref} className="text-blue-600 underline">
-        {backLabel}
-      </Link>
-
-      {/* Cabecera */}
+  const sections = [{ label: "Jako właściciel", aggregate: owner, rentals: ownerRentals }, { label: "Jako najemca", aggregate: renter, rentals: renterRentals }];
+  const checks = [["Tożsamość", verification.identity], ["Numer telefonu", verification.phone], ["E-mail", verification.email]] as const;
+  const name = user.name?.trim() || "Użytkownik";
+  const cities = [...new Set(listings.map(listing => listing.city?.trim()).filter(Boolean))];
+  return <div className="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:py-10">
+    <Link href={isMe ? "/account" : "/listing"} className="text-sm font-semibold text-violet-700 hover:underline">← {isMe ? "Moje konto" : "Ogłoszenia"}</Link>
+    <section className="surface-card grid items-start gap-6 p-5 sm:p-8 lg:grid-cols-[1.2fr_1fr]">
       <div className="flex items-center gap-4">
-        {user.image ? (
-          <Image
-            src={user.image}
-            alt={user.name ?? "Użytkownik"}
-            width={64}
-            height={64}
-            className="rounded-full border"
-          />
-        ) : (
-          <div className="h-16 w-16 rounded-full bg-gray-200 grid place-items-center text-gray-500">
-            👤
-          </div>
-        )}
-
-        <div>
-          <h1 className="text-2xl font-bold">{user.name ?? "Użytkownik"}</h1>
-          <div className="flex flex-wrap gap-2">
-            {verifiedPhone(user) && (
-              <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
-                ✓ Numer telefonu zweryfikowany
-              </span>
-            )}
-            <IdentityBadge user={{
-              identityStatus: user.identityStatus,
-              identityVerifiedAt: user.identityVerifiedAt,
-              identityLivemode: user.identityLivemode,
-            }} />
-          </div>
-
-          {/* ✅ Recomendado: NO mostrar email si no es tu perfil */}
-          {isMe ? (
-            <p className="text-gray-600 text-sm">{user.email ?? "—"}</p>
-          ) : (
-            <div className="mt-1">
-              <p className="text-gray-600 text-sm">Profil użytkownika</p>
-              <Link href={reportHref("USER", user.id)} className="text-sm text-slate-600 underline">Zgłoś użytkownika</Link>
-            </div>
-          )}
+        <ProfileAvatar name={name} image={user.marketplaceSuspendedAt ? null : user.image} className="h-20 w-20 text-2xl sm:h-32 sm:w-32 sm:text-4xl" />
+        <div className="min-w-0 space-y-2">
+          <h1 className="break-words text-2xl font-bold tracking-tight sm:text-4xl">{name}</h1>
+          {user.marketplaceSuspendedAt ? <span className="text-sm font-semibold text-amber-800">Konto z ograniczeniami</span> : verification.verified ? <span className="inline-flex rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">✓ Profil zweryfikowany</span> : <span className="text-sm text-slate-500">Profil użytkownika</span>}
+          {cities.length > 0 && <p className="text-sm text-slate-500">Ogłoszenia: {cities.join(", ")}</p>}
+          {isMe && <Link href="/account#zdjecie-profilowe" className="block text-sm font-medium text-violet-700 underline">Zarządzaj zdjęciem profilowym</Link>}
         </div>
       </div>
-
-      {/* Medias */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {sections.map((s) => (
-          <div key={s.key} className="rounded border bg-white p-4">
-            <p className="text-sm text-gray-600">{s.label}</p>
-
-            {s.count > 0 ? (
-              <div className="mt-1">
-                <Stars value={s.avg} />{" "}
-                <span className="text-sm text-gray-500">
-                  · {s.count} {pluralizeOcena(s.count)}
-                </span>
-              </div>
-            ) : (
-              <p className="text-gray-500 mt-1">Brak ocen.</p>
-            )}
-          </div>
-        ))}
+      <section className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+        <h2 className="mb-3 text-lg font-bold">Weryfikacje</h2>
+        <ul className="space-y-2">{checks.map(([label,verified])=><li key={label} className="flex items-center gap-2 text-sm"><span aria-hidden="true" className={verified ? "text-emerald-700" : "text-slate-500"}>{verified ? "✓" : "○"}</span><span>{label}: {verified ? "zweryfikowano" : "brak weryfikacji"}</span></li>)}</ul>
       </section>
-
-      {/* Últimas opiniones */}
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Ostatnie opinie</h2>
-
-        {latest.length === 0 ? (
-          <p className="text-gray-500">Brak opinii.</p>
-        ) : (
-          <ul className="space-y-3">
-            {latest.map((r) => {
-              const listing = r.booking?.listing;
-
-              return (
-                <li key={r.id} className="rounded border bg-white p-4">
-                  <div className="flex items-center justify-between">
-                    <div className="text-sm text-gray-600">
-                      <strong>{r.reviewer?.name ?? "Użytkownik"}</strong>{" "}
-                      {r.role === "OWNER"
-                        ? `· ${aboutPrefix} jako właścicielu`
-                        : `· ${aboutPrefix} jako najemcy`}
-                      {listing && (
-                        <>
-                          {" · "}
-                          <Link
-                            href={`/listing/${listing.id}`}
-                            className="text-indigo-700 hover:underline"
-                          >
-                            {listing.title}
-                          </Link>
-                        </>
-                      )}
-                    </div>
-
-                    <span className="text-sm" aria-label={`${r.rating} na 5`}>
-                      {"★".repeat(r.rating)}
-                      {"☆".repeat(5 - r.rating)}
-                    </span>
-                  </div>
-
-                  {r.comment && <p className="mt-2 text-sm text-gray-800">{r.comment}</p>}
-
-                  <p className="mt-1 text-xs text-gray-500">
-                    {new Date(r.createdAt).toLocaleDateString("pl-PL")}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-    </div>
-  );
+    </section>
+    <section aria-label="Reputacja" className="grid grid-cols-2 gap-3">
+      {sections.map(({label,aggregate,rentals})=><article key={label} className="surface-card p-4 sm:p-6">
+        <h2 className="text-sm font-semibold sm:text-lg">{label}</h2>
+        <p className="mt-2 text-xl font-bold sm:text-3xl">{aggregate._count.rating ? <><span className="text-amber-500">★</span> {aggregate._avg.rating?.toLocaleString("pl-PL",{minimumFractionDigits:1,maximumFractionDigits:1})}/5</> : "Brak ocen"}</p>
+        <p className="mt-1 text-xs text-slate-500">{aggregate._count.rating} ocen</p>
+        <p className="mt-2 text-sm font-medium text-slate-700">Zakończone wynajmy: {rentals}</p>
+      </article>)}
+    </section>
+    <section className="space-y-3">
+      <h2 className="text-xl font-bold">Aktywne ogłoszenia</h2>
+      {listings.length === 0 ? <p className="surface-card p-4 text-sm text-slate-500">Brak aktywnych ogłoszeń.</p> : <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+        {listings.map(listing=><Link className="surface-card overflow-hidden hover:border-violet-300" key={listing.id} href={`/listing/${listing.id}`}>
+          <div className="relative aspect-[4/3] bg-slate-100">{listing.images[0] && <Image src={listing.images[0].url} alt="" fill sizes="(max-width: 640px) 50vw, 33vw" className="object-cover"/>}</div>
+          <div className="space-y-1 p-3"><h3 className="break-words font-semibold leading-snug">{listing.title}</h3>{listing.city && <p className="text-xs text-slate-500">{listing.city}</p>}<p className="text-sm font-bold text-violet-700">{amount.format(listing.pricePerDay)} / dzień</p></div>
+        </Link>)}
+      </div>}
+    </section>
+    <section className="space-y-3">
+      <h2 className="text-xl font-bold">Opinie użytkowników</h2>
+      {latest.length === 0 ? <p className="surface-card p-4 text-sm text-slate-500">Brak opinii.</p> : latest.map(review=><article key={review.id} className="surface-card flex items-start gap-3 p-4">
+        <ProfileAvatar name={review.reviewer.name} image={review.reviewer.marketplaceSuspendedAt ? null : review.reviewer.image} className="h-10 w-10 text-sm" />
+        <div className="min-w-0 flex-1"><Link href={`/users/${review.reviewer.id}`} className="font-semibold text-violet-700 hover:underline">{review.reviewer.name || "Użytkownik"}</Link><p className="mt-1 text-xs text-slate-500">{review.role === "OWNER" ? "Jako właściciel" : "Jako najemca"} · {date.format(review.createdAt)}</p><span className="text-amber-600" aria-label={`${review.rating} na 5`}>{"★".repeat(Math.max(0,Math.min(5,review.rating)))}{"☆".repeat(5-Math.max(0,Math.min(5,review.rating)))}</span>{review.comment && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">{review.comment}</p>}</div>
+      </article>)}
+    </section>
+    {!isMe && <div className="text-center"><Link href={reportHref("USER", user.id)} className="text-sm font-medium text-slate-600 underline">Zgłoś użytkownika</Link></div>}
+  </div>;
 }

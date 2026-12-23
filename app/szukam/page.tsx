@@ -35,9 +35,9 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
       where: {startDate: {gte: new Date(today)}, ...(focused ? {id:requestId} : {...filters,...viewFilter,...attributeFilters})},
       orderBy: {createdAt: "desc"},
       take: 50,
-      include: {offers: {
+      include: {renter: {select: {id:true,name:true}}, offers: {
         where: {OR: userId ? [{request: {renterId: userId}}, {listing: {userId}}] : []},
-        include: {listing: {select: {title: true, ...szukamListingSelect}}, booking: {select: {id: true}}},
+        include: {listing: {select: {title: true, user: {select:{id:true,name:true}}, ...szukamListingSelect}}, booking: {select: {id: true}}},
       }},
     }),
     userId ? prisma.listing.findMany({
@@ -109,6 +109,7 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
         });
         return <article id={`szukam-${request.id}`} key={request.id} className="surface-card space-y-3 p-4">
           <h3 className="text-xl font-semibold">{request.title}</h3>
+          <p className="text-sm text-slate-500">Szukający: <Link href={`/users/${request.renter.id}`} className="font-medium text-violet-700 hover:underline">{request.renter.name || "Użytkownik"}</Link></p>
           <p className="text-sm font-medium text-violet-700">{request.category ? categoryLabel(request.category) : "Bez kategorii (starsza prośba)"}</p>
           <div className="flex flex-wrap gap-2">{requestAttributeLabels(request).map((label,index)=><span key={index} className="rounded-full border bg-slate-50 px-3 py-1 text-xs">{label}</span>)}</div>
           <p>{PERSONAL_PICKUP} · {request.district}, {SZUKAM_CITY}</p>
@@ -122,6 +123,7 @@ export default async function SzukamPage({searchParams}: {searchParams: Promise<
             const currentCents = szukamRentCents(offer.listing.pricePerDay, offer.listing.minimumRentalDays, request.startDate, request.endDate);
             return <section key={offer.id} className="space-y-2 rounded-xl border border-violet-200 bg-violet-50/40 p-3">
               <h5 className="font-semibold">{offer.listing.title}</h5>
+              <p className="text-sm text-slate-500">Właściciel: <Link href={`/users/${offer.listing.user.id}`} className="font-medium text-violet-700 hover:underline">{offer.listing.user.name || "Użytkownik"}</Link></p>
               <div className="flex flex-wrap gap-2">{requestAttributeLabels(request).map((label,index)=><span key={index} className="rounded-full border bg-slate-50 px-3 py-1 text-xs">{label}</span>)}</div>
           <p>{PERSONAL_PICKUP} · {request.district}, {SZUKAM_CITY} · {offer.pickupFrom}–{offer.pickupTo}</p>
               <p>Za cały okres: <strong>{money.format(offer.rentAmountCents / 100)}</strong></p>

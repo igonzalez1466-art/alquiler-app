@@ -4,6 +4,7 @@ export const reportReasons = {
     ABUSE: "Wulgaryzmy lub obraźliwe wypowiedzi",
     HARASSMENT: "Nękanie lub groźby",
     FRAUD: "Podszywanie się lub podejrzenie oszustwa",
+    IMAGES: "Nieodpowiednie zdjęcie profilowe",
     OTHER: "Inny powód",
   },
   LISTING: {

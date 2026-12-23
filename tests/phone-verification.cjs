@@ -37,6 +37,7 @@ function fixture(onCheck = () => {}, deployment = {}) {
     booking: { findMany: async () => [] },
   };
   const mocks = {
+    "@/app/components/ProfileAvatar": { default: "ProfileAvatar" },
     '@/app/lib/stagingCancellationCron': { isIsolatedStaging: () => false },
     '@/app/lib/prisma': { prisma },
     '@/app/lib/auth': { getSession: async () => ({ user: { id: account.id } }) },

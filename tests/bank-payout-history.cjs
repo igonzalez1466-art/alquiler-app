@@ -51,6 +51,7 @@ function harness(initial = {}) {
     })) };
   }
   const controllers = {
+    "@/app/components/ProfileAvatar": () => null,
     "stripe": StripeMock,
     "next/link": ({ children }) => children,
     "next/navigation": { redirect: url => { throw new Error(url); } },
