@@ -26,13 +26,14 @@ function exactBytes(entry, bytes) {
 }
 
 function verifyPackage() {
-  assert.deepEqual(manifest.batches.map(batch => batch.length), [8, 49]);
-  assert.deepEqual(manifest.batches[1].slice(-9).map(entry => entry.name),
+  assert.deepEqual(manifest.batches.map(batch => batch.length), [8, 52]);
+  assert.deepEqual(manifest.batches[1].slice(-12).map(entry => entry.name),
     ["20261208140000_private_lister_declaration", "20261208160000_marketplace_moderation",
       "20261210190000_listing_terms_acceptance", "20261214222000_marketplace_reports",
       "20261215100000_marketplace_suspension_notice", "20261217120000_szukam_local_rentals",
       "20261218190000_booking_delivery_agreement", "20261220190000_listing_categories",
-      "20261221220000_szukam_categories"]);
+      "20261221220000_szukam_categories", "20261222140000_szukam_request_attributes",
+      "20261222170000_separate_fashion_sport", "20261224100000_nationwide_local_rentals"]);
   const entries = [...manifest.baseline, ...manifest.batches.flat()];
   const names = entries.map(entry => entry.name);
   assert.deepEqual(names, [...new Set(names)].sort());
@@ -83,7 +84,7 @@ async function rehearse(files, pgBin) {
   const url = "postgresql://rehearsal@127.0.0.1:" + port + "/" + database;
   const env = Object.fromEntries(Object.entries(process.env)
     .filter(([name]) => /^(PATH|SystemRoot|WINDIR|TEMP|TMP|LOCALAPPDATA|USERPROFILE|APPDATA)$/i.test(name)));
-  Object.assign(env, { DATABASE_URL: url, DIRECT_URL: url, CHECKPOINT_DISABLE: "1", NO_COLOR: "1" });
+  Object.assign(env, { DATABASE_URL: url, DIRECT_URL: url, CHECKPOINT_DISABLE: "1", NO_COLOR: "1", PGCLIENTENCODING: "UTF8" });
   const prismaCli = require.resolve("prisma/build/index.js", { paths: [root] });
   const lock = require(path.join(root, "package-lock.json"));
   assert.equal(require(path.join(path.dirname(prismaCli), "../package.json")).version, lock.packages["node_modules/prisma"].version);
@@ -158,11 +159,11 @@ async function rehearse(files, pgBin) {
     assert.deepEqual(bookings, [["booking-a", null, null, false, null, null], ["booking-b", null, null, false, null, null]]);
   }
 
-  function checkNewTables(phase) {
+  function checkNewTables(phase, expected = [0, 0, 0]) {
     const counts = JSON.parse(query(phase, `SELECT json_build_array(
       (SELECT count(*) FROM "MarketplaceReport"), (SELECT count(*) FROM "SzukamRequest"),
       (SELECT count(*) FROM "SzukamOffer"))`));
-    assert.deepEqual(counts, [0, 0, 0]);
+    assert.deepEqual(counts, expected);
   }
   console.log("Evidence directory:", temp);
   try {
@@ -176,6 +177,8 @@ async function rehearse(files, pgBin) {
     const all = [...first, ...manifest.batches[1]];
     const baselineSchema = stage(path.join(temp, "baseline"), baseline, files);
     const firstSchema = stage(path.join(temp, "batch-1"), first, files);
+    const beforeNationwide = all.slice(0, -1);
+    const previousSchema = stage(path.join(temp, "batch-2-before-location"), beforeNationwide, files);
     const fullSchema = stage(path.join(temp, "full"), all, files);
     prisma("baseline", ["migrate", "deploy", "--schema", baselineSchema]);
     journal(baseline, "baseline-journal");
@@ -190,12 +193,39 @@ async function rehearse(files, pgBin) {
     const expectedBookings = [["booking-a", "owner", "DELIVERED", "PENDING"], ["booking-b", "owner", "PENDING", "DELIVERED"]];
     assert.deepEqual(JSON.parse(query("booking-backfill", bookings)), expectedBookings);
     assert.deepEqual(JSON.parse(query("fixtures-after-batch-1", snapshot)), JSON.parse(before));
-    prisma("batch-2", ["migrate", "deploy", "--schema", fullSchema]);
+    // Complete the first 51 entries of the second lot, then seed a legacy
+    // request and offer before applying its final entry in the same order.
+    prisma("batch-2-first-51", ["migrate", "deploy", "--schema", previousSchema]);
+    journal(beforeNationwide, "before-location-journal");
+    checkNewTables("before-location-no-requests");
+    query("legacy-location-fixtures", `INSERT INTO "SzukamRequest" (id,"renterId",title,category,district,"startDate","endDate") VALUES
+      ('legacy-request','renter','Synthetic legacy request','FASHION','Krzyki','2026-12-27','2026-12-29');
+      INSERT INTO "SzukamOffer" (id,"requestId","listingId","pickupFrom","pickupTo","rentAmountCents")
+      VALUES ('legacy-offer','legacy-request','listing','10:00','12:00',36000)`);
+    const requestBefore = JSON.parse(query("legacy-request-before", 'SELECT to_jsonb(r) FROM "SzukamRequest" r'));
+    const offerBefore = JSON.parse(query("legacy-offer-before", 'SELECT to_jsonb(o) FROM "SzukamOffer" o'));
+    prisma("batch-2-final-location", ["migrate", "deploy", "--schema", fullSchema]);
+    function checkLocations(phase) {
+      const requestAfter = JSON.parse(query(phase + "-request", 'SELECT to_jsonb(r) FROM "SzukamRequest" r'));
+      assert.deepEqual(Object.fromEntries(Object.keys(requestBefore).map(key => [key, requestAfter[key]])), requestBefore);
+      assert.equal(requestAfter.city, "Wrocław");
+      assert.equal(requestAfter.lat, null);
+      assert.equal(requestAfter.lng, null);
+      assert.deepEqual(JSON.parse(query(phase + "-offer", 'SELECT to_jsonb(o) FROM "SzukamOffer" o')), offerBefore);
+      const users = JSON.parse(query(phase + "-users", `SELECT json_agg(json_build_array(id,"homeCity","homeLat","homeLng") ORDER BY id) FROM "User"`));
+      assert.deepEqual(users, [["owner",null,null,null],["renter",null,null,null]]);
+    }
+    checkLocations("location-after-migration");
+    const legacyWrite = query("legacy-writer-compatibility", `BEGIN;
+      INSERT INTO "SzukamRequest" (id,"renterId",title,category,district,"startDate","endDate") VALUES
+      ('legacy-writer','renter','Synthetic older app request','HOME','Krzyki','2026-12-27','2026-12-29');
+      SELECT city FROM "SzukamRequest" WHERE id='legacy-writer'; ROLLBACK;`);
+    assert.equal(legacyWrite,"Wrocław");
     journal(all, "full-journal");
     checkListings(listingsBefore, "listings-after-batch-2");
     checkAccountModeration("account-moderation-after-batch-2");
     checkNewBookingFields("new-booking-fields-after-batch-2");
-    checkNewTables("new-tables-after-batch-2");
+    checkNewTables("new-tables-after-batch-2", [0, 1, 1]);
     assert.deepEqual(JSON.parse(query("fixtures-after-batch-2", snapshot)), JSON.parse(before));
     assert.deepEqual(JSON.parse(query("bookings-after-batch-2", bookings)), expectedBookings);
     const emails = query("email-conversion", `SELECT json_agg(json_build_array(id, "emailVerified" IS NOT NULL) ORDER BY id) FROM "User"`);
@@ -208,8 +238,9 @@ async function rehearse(files, pgBin) {
     checkListings(listingsBefore, "listings-after-second-pass");
     checkAccountModeration("account-moderation-after-second-pass");
     checkNewBookingFields("new-booking-fields-after-second-pass");
-    checkNewTables("new-tables-after-second-pass");
-    console.log("PASS: 8 + 49 applied, all journal SHA-256 verified, existing listings undeclared and unblocked, existing accounts unsuspended, no retroactive terms or delivery agreements, legacy categories FASHION, empty schema diff, zero pending.");
+    checkNewTables("new-tables-after-second-pass", [0, 1, 1]);
+    checkLocations("location-after-second-pass");
+    console.log("PASS: 8 + 52 applied, all journal SHA-256 verified, existing listings undeclared and unblocked, existing accounts unsuspended, no retroactive terms or delivery agreements, untagged legacy categories FASHION, legacy request/offer preserved and Wrocław backfilled, profile locations NULL, empty schema diff, zero pending.");
   } finally {
     if (fs.existsSync(path.join(pgData, "postmaster.pid"))) {
       pg("stop", "pg_ctl", ["stop", "-D", pgData, "-m", "fast", "-w"]);
@@ -220,7 +251,7 @@ async function rehearse(files, pgBin) {
 (async () => {
   const files = verifyPackage();
   if (process.argv[2] === "--verify") {
-    console.log("PASS: baseline + 57 exact SHA-256, with LF and CRLF checkouts simulated.");
+    console.log("PASS: baseline + 60 exact SHA-256, with LF and CRLF checkouts simulated.");
     return;
   }
   assert.ok(path.isAbsolute(process.argv[2] ?? ""), "Pass the absolute path to the local PostgreSQL bin directory, or --verify.");

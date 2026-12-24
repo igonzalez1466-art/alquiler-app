@@ -1,11 +1,11 @@
 {
   "baselineRevision": "300145ffe70d7d69562dd109274097c7a8cdf0f7",
   "rehearsalRevision": "b6d4ee8",
-  "candidateRevision": "d8e07230ae8891cbd6ebe62bf725f3eaed0d4234",
+  "candidateRevision": "bbcfc715fd15ca843c484b3cdb5b915d49cde513",
   "prismaFiles": [
     {
       "source": "prisma/schema.prisma",
-      "sha256": "9fe2654d23c4579162ed57c6f9e5f5eca165aa0beb32da4a62609ead39b5496c"
+      "sha256": "76d6a86de386ddb0479384648e0a995d0afe09176832f933fff105f23c1bb448"
     },
     {
       "source": "prisma/migrations/migration_lock.toml",
@@ -13,7 +13,7 @@
     },
     {
       "source": "package-lock.json",
-      "sha256": "188fae54fab762ddee94c43f5c02911622ec13b71b07d0ac23d998562ae6a21d"
+      "sha256": "a49ecc2bf37c2c68c3c6570b3799f674d7ef97c26dfd614cebcd8244ab99734e"
     }
   ],
   "baseline": [
@@ -429,6 +429,27 @@
         "source": "prisma/migrations/20261221220000_szukam_categories/migration.sql",
         "sha256": "c31584f5c85de5b451d0167cb313cfbe7226f13943653e47117fe4ab843c390a",
         "lfSha256": "c31584f5c85de5b451d0167cb313cfbe7226f13943653e47117fe4ab843c390a",
+        "eol": "lf"
+      },
+      {
+        "name": "20261222140000_szukam_request_attributes",
+        "source": "prisma/migrations/20261222140000_szukam_request_attributes/migration.sql",
+        "sha256": "682d85d516549a7ba121479d91807d0bb99cfc3e11cee708c9438a224778c2e2",
+        "lfSha256": "682d85d516549a7ba121479d91807d0bb99cfc3e11cee708c9438a224778c2e2",
+        "eol": "lf"
+      },
+      {
+        "name": "20261222170000_separate_fashion_sport",
+        "source": "prisma/migrations/20261222170000_separate_fashion_sport/migration.sql",
+        "sha256": "f58722dedb744ff4261b1c0ab5946620385b6b27ee1be9adf12a3630aca62938",
+        "lfSha256": "f58722dedb744ff4261b1c0ab5946620385b6b27ee1be9adf12a3630aca62938",
+        "eol": "lf"
+      },
+      {
+        "name": "20261224100000_nationwide_local_rentals",
+        "source": "prisma/migrations/20261224100000_nationwide_local_rentals/migration.sql",
+        "sha256": "94cd71250a9dfc8b756d4075d0b60e3ac6a7e49d78bf373735cc082afd8da164",
+        "lfSha256": "94cd71250a9dfc8b756d4075d0b60e3ac6a7e49d78bf373735cc082afd8da164",
         "eol": "lf"
       }
     ]
