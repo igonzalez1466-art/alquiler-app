@@ -41,3 +41,28 @@ export function samePolandCity(a: {city?: string | null; lat?: number | null; ln
 export function localityLabel(city: string, district?: string | null) {
   return [district, city].filter(Boolean).join(", ");
 }
+
+export function postalQuery(value: string) {
+  const match = /^(\d{2})[- ]?(\d{3})$/.exec(value.trim());
+  return match ? match[1] + "-" + match[2] : "";
+}
+
+export type LocationResult = PolandPlace & { label: string; id: string; postalCode: string };
+export function locationResults(data: unknown, query: string): LocationResult[] {
+  const postal = postalQuery(query);
+  const seen = new Set<string>();
+  const places: LocationResult[] = [];
+  if (!Array.isArray(data)) return places;
+  for (const row of data) {
+    if (!row || typeof row !== "object") continue;
+    const place = readPolandPlace(row.city, row.lat, row.lng);
+    if (!place) continue;
+    const code = typeof row.postalCode === "string" ? postalQuery(row.postalCode) : "";
+    if (postal && code !== postal) continue;
+    const key = [place.city.toLocaleLowerCase("pl-PL"), place.lat, place.lng].join(":");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    places.push({ ...place, postalCode: code, id: key, label: row.label || place.city });
+  }
+  return places;
+}

@@ -4,7 +4,7 @@ import { isListingCategory } from "./listingCategories";
 
 export const RADII = [1, 3, 5, 10, 25] as const;
 export { approximatePoint, distanceKm } from "./polandLocation";
-import { readPolandPlace, type PolandPlace } from "./polandLocation";
+import { readPolandPlace, postalQuery, type PolandPlace } from "./polandLocation";
 
 export function nearbyFilters(params: Record<string, string | undefined>, today: string, base?: PolandPlace | null) {
   const requested = readPolandPlace(params.city,params.lat,params.lng);
@@ -21,7 +21,7 @@ export function nearbyFilters(params: Record<string, string | undefined>, today:
   const to = presetStart ? shiftBookingDay(presetStart, 2) : params.to || "";
   const start = parseRentalDate(from), end = parseRentalDate(to);
   const valid = !!start && !!end && from >= today && start <= end;
-  return { center, place, radius, category, q, preset,
+  return { center, place, postal: requested && typeof params.postal === "string" ? postalQuery(params.postal) : "", radius, category, q, preset,
     from, to, start: valid ? start : null, end: valid ? end : null,
     invalidDates: !!(from || to) && !valid, sort: params.sort === "price" ? "price" : "near" };
 }

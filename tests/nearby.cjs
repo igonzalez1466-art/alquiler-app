@@ -99,14 +99,25 @@ console.log("PASS Poland profile default, alternate city, boundaries and city co
 (async()=>{
   const apiCode=ts.transpileModule(fs.readFileSync(path.join(root,"app/api/places/route.ts"),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const api={};let requests=0,lastUrl;
-  let country="pl";
-  vm.runInNewContext(apiCode,{exports:api,require:id=>id==="@/app/lib/polandLocation"?location:require(id),URL,URLSearchParams,Response,
-    fetch:async url=>{requests++;lastUrl=new URL(url);return Response.json({address:{city:"Warszawa",country_code:country}});}});
+  let country="pl"; let forwardRows=[];
+  vm.runInNewContext(apiCode,{exports:api,require:id=>id==="@/app/lib/polandLocation"?location:require(id),URL,URLSearchParams,Response,AbortSignal,
+    fetch:async url=>{requests++;lastUrl=new URL(url);if(lastUrl.pathname==="/search")return Response.json(forwardRows);return Response.json({address:{city:"Warszawa",country_code:country}});}});
   const r=await api.GET(new Request("https://example.invalid/api/places?lat=52.22977&lng=21.01178"));
   assert.equal(r.status,200);assert.equal((await r.json()).city,"Warszawa");assert.equal(lastUrl.searchParams.get("lat"),"52.23");assert.equal(lastUrl.searchParams.get("lon"),"21.01");
   country="de";assert.equal((await api.GET(new Request("https://example.invalid/api/places?lat=52.23&lng=21.01"))).status,400);
   assert.equal((await api.GET(new Request("https://example.invalid/api/places?lat=90&lng=21"))).status,400);
   assert.equal(requests,2);
+  forwardRows=[{place_id:1,address:{country_code:"pl"},lat:"51.12",lon:"16.97"},
+    {place_id:2,address:{country_code:"pl",city:"Wrocław",postcode:"50-001"},lat:"51.101147",lon:"17.0373948"}];
+  for(const term of ["50-001","50001","50 001"]){
+    const hits=await (await api.GET(new Request("https://example.invalid/api/places?q="+encodeURIComponent(term)))).json();
+    assert.equal(lastUrl.searchParams.get("q"),"50-001");
+    assert.equal(hits.length,1);assert.equal(hits[0].city,"Wrocław");
+    assert.equal(location.locationResults(hits,term)[0].lng,17.04);
+  }
+  assert.equal(location.locationResults([{city:"Wrocław",postalCode:"50-002",lat:51,lng:17}],"50-001").length,0);
+  assert.equal(location.locationResults([{city:"Nowa Wieś",lat:52,lng:19},{city:"Nowa Wieś",lat:54,lng:18}],"Nowa Wieś").length,2);
+  console.log("PASS city and postcode lookup, filtering invalid matches and keeping ambiguous towns");
   const actionCode=ts.transpileModule(fs.readFileSync(path.join(root,"app/account/locationActions.ts"),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const action={};let update;let session=null;
   vm.runInNewContext(actionCode,{exports:action,require:id=>({

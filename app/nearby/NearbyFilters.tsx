@@ -8,7 +8,7 @@ import type { PolandPlace } from "@/app/lib/polandLocation";
 export default function NearbyFilters({ filters, today, base }: { filters: ReturnType<typeof nearbyFilters>; today: string; base?: PolandPlace | null }) {
   const [when, setWhen] = useState(filters.preset || (filters.from || filters.to ? "custom" : ""));
   return <form method="get" className="surface-card grid grid-cols-2 gap-3 p-3 sm:grid-cols-3 sm:p-4">
-    <div className="col-span-2 sm:col-span-1"><PolandLocationField initial={filters.place} base={base} required label="Gdzie szukasz?"/></div>
+    <div className="col-span-2 sm:col-span-1"><PolandLocationField nearby initialPostal={filters.postal} initial={filters.place} base={base} required label="Gdzie szukasz?"/></div>
     <label className="col-span-2 grid content-start gap-1 text-sm font-semibold sm:col-span-1">Czego szukasz?<input name="q" maxLength={120} className="ui-input" placeholder="np. wiertarka, narty" defaultValue={filters.q}/></label>
     <label className="grid content-start gap-1 text-sm font-semibold">Promień wyszukiwania<select name="radius" className="ui-input" defaultValue={filters.radius}>{RADII.map(radius => <option key={radius} value={radius}>{radius} km</option>)}</select></label>
     <label className="grid gap-1 text-sm font-semibold">Kategoria<select className="ui-input" name="category" defaultValue={filters.category}><option value="">Wszystkie</option>{CATEGORIES.map(category => <option key={category.value} value={category.value}>{category.label}</option>)}</select></label>
