@@ -1,67 +1,100 @@
-import { isSzukamEnabled } from "@/app/lib/szukamEnvironment";
 import Image from "next/image";
 import Link from "next/link";
+import { getSession } from "@/app/lib/auth";
+import { prisma } from "@/app/lib/prisma";
+import { approximatePoint, distanceKm, profilePlace, readPolandPlace, type PolandPlace } from "@/app/lib/polandLocation";
+import { hasPrivateListerDeclaration, privateListerDeclarationSelect } from "@/app/lib/privateListerDeclaration";
+import { isSzukamEnabled } from "@/app/lib/szukamEnvironment";
 import { SKI_CATALOG_LABEL, SKI_CATALOG_URL } from "./lib/skiCatalog";
+import FavoriteButton from "./components/FavoriteButton";
+import HomeLocation from "./components/HomeLocation";
+import "./market.css";
 
-const steps = [
-  { number: "01", title: "Wybierz", text: "Znajdź przedmiot, sprawdź szczegóły i wybierz termin." },
-  { number: "02", title: "Wypożycz", text: "Zapłać po akceptacji rezerwacji i sprawdź przedmiot przy odbiorze." },
-  { number: "03", title: "Zwróć", text: "Uzgodnij zwrot i zapisz szczegóły w rezerwacji." },
+const categories = [
+  {name:"Moda", category:"FASHION", img:"/cat-dress.jpg"},
+  {name:"Dom", category:"HOME", img:"/cat-home.jpg"},
+  {name:"Sport", category:"SPORT", img:"/ski-season.webp"},
 ];
-export default function Home() {
-  return <div className="space-y-16 pb-8 sm:space-y-20">
-    <section className="relative isolate overflow-hidden rounded-[2rem] bg-slate-900">
-      <Image src="/hero.jpg" alt="" fill priority sizes="(max-width: 1152px) 100vw, 1152px" className="object-cover" />
-      <div className="absolute inset-0 bg-gradient-to-r from-slate-950/50 via-slate-950/10 to-transparent" />
-      <div className="relative flex min-h-[570px] items-center px-4 py-8 sm:min-h-[620px] sm:px-10 sm:py-12">
-        <div className="max-w-lg rounded-3xl bg-white/95 p-6 shadow-xl backdrop-blur-sm sm:p-9">
-          <p className="mb-4 text-xs font-semibold uppercase tracking-[.18em] text-violet-700">Twoja szafa. Więcej możliwości.</p>
-          <h1 className="text-3xl font-bold leading-[1.12] text-slate-950 sm:text-4xl">Wypożyczaj od sąsiadów.<span className="mt-2 block">Zarabiaj na tym, co masz.</span></h1>
-          <p className="mt-5 text-sm leading-6 text-slate-600 sm:text-base">Na wyjątkową okazję. Na jeden weekend. Znajdź coś dla siebie albo udostępnij to, co czeka w Twojej szafie.</p>
-          <div className="my-6 flex flex-wrap gap-2">
-            <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs text-slate-700">💸 Dodatkowy zarobek</span>
-            <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs text-slate-700">♻️ Drugie życie przedmiotów</span>
-            <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs text-slate-700">🌿 Mniej kupowania</span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1.5 text-xs text-slate-700"><svg aria-hidden="true" viewBox="0 0 32 32" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="16" cy="8" r="3.5"/><circle cx="6.5" cy="10" r="3"/><circle cx="25.5" cy="10" r="3"/><path d="M9 28v-5a7 7 0 0 1 14 0v5H9ZM8 15.5A5.5 5.5 0 0 0 1 21v3h5M24 15.5a5.5 5.5 0 0 1 7 5.5v3h-5"/></svg>Zaufana społeczność</span>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Link href="/listing" className="ui-btn ui-btn-primary">Wypożycz przedmiot →</Link><Link href="/nearby" className="ui-btn border-violet-300 text-violet-700">⌖ Wypożycz w pobliżu</Link>
-            <Link href="/listing/new" className="ui-btn border-violet-300 text-violet-700">Wystaw przedmiot</Link>
-            <Link href="/jak-to-dziala" className="ui-btn sm:col-span-2">Jak to działa? →</Link>
-            {isSzukamEnabled() && <Link href="/szukam" className="ui-btn sm:col-span-2">Szukam do wypożyczenia →</Link>}
-          </div>
-        </div>
-      </div>
-    </section>
 
-    <section aria-labelledby="home-ski" className="grid overflow-hidden rounded-3xl border border-sky-100 bg-sky-50 sm:grid-cols-2">
-      <div className="relative min-h-44 sm:min-h-64">
-        <Image src="/ski-season.webp" alt="" fill sizes="(max-width: 639px) 100vw, 50vw" className="object-cover" />
-      </div>
-      <div className="self-center p-6 sm:p-9">
-        <h2 id="home-ski" className="text-2xl font-bold text-slate-950 sm:text-3xl">{SKI_CATALOG_LABEL}</h2>
-        <p className="mt-2 text-sm leading-6 text-slate-700">Wypożycz sprzęt narciarski przed wyjazdem na stok.</p>
-        <Link href={SKI_CATALOG_URL} className="ui-btn ui-btn-primary mt-5 w-full sm:w-auto">Zobacz sprzęt narciarski →</Link>
-      </div>
-    </section>
+async function homeOffers(requested: PolandPlace | null) {
+  const session = await getSession();
+  const user = !requested && session?.user?.id ? await prisma.user.findUnique({
+    where:{id:session.user.id}, select:{homeCity:true,homeLat:true,homeLng:true}
+  }) : null;
+  const place = requested ?? profilePlace(user);
+  const rows = await prisma.listing.findMany({
+    where: {
+      available:true, isDraft:false, moderationBlockedAt:null, user:{marketplaceSuspendedAt:null},
+      privateListerDeclaredAt:{not:null},
+      ...(place ? {
+        metodoEnvio:{in:["RECOGIDA_LOCAL","BOTH","OTRO"]},
+        lat:{gte:place.lat-0.07,lte:place.lat+0.07},
+        lng:{gte:place.lng-0.12,lte:place.lng+0.12},
+      } : {}),
+    },
+    select:{id:true,title:true,city:true,pricePerDay:true,userId:true,lat:true,lng:true,
+      ...privateListerDeclarationSelect,images:{select:{url:true,alt:true},orderBy:{order:"asc"},take:1}},
+    orderBy:[{createdAt:"desc"},{id:"desc"}],
+    take:48,
+  });
+  const offers = rows.filter(hasPrivateListerDeclaration).flatMap(row=>{
+    const point = approximatePoint(row.lat,row.lng);
+    if(place && !point) return [];
+    const distance = place && point ? distanceKm(place,point) : null;
+    if(distance!==null && distance>5)return [];
+    return [{id:row.id,title:row.title,city:row.city,price:row.pricePerDay,photo:row.images[0],distance}];
+  }).sort((a,b)=>(a.distance??0)-(b.distance??0)).slice(0,4);
+  return {place,offers};
+}
 
-    <section aria-labelledby="home-steps" className="space-y-7">
-      <div className="text-center"><p className="text-xs font-semibold uppercase tracking-widest text-violet-700">Od wyboru do zwrotu</p><h2 id="home-steps" className="mt-2 text-2xl font-bold sm:text-3xl">Trzy proste kroki</h2></div>
-      <div className="grid gap-5 md:grid-cols-3">{steps.map(step => <article key={step.number} className="surface-card p-6 sm:p-7"><span className="text-sm font-semibold text-violet-700">{step.number}</span><h3 className="mt-4 text-xl font-semibold">{step.title}</h3><p className="mt-2 text-sm leading-6 text-slate-600">{step.text}</p></article>)}</div>
-      <div className="text-center"><Link href="/jak-to-dziala" className="text-sm font-semibold text-violet-700 underline underline-offset-4">Zobacz, jak to działa →</Link></div>
+export default async function Home({searchParams}: {searchParams: Promise<Record<string,string|undefined>>}) {
+  const params = await searchParams;
+  const {place,offers}=await homeOffers(readPolandPlace(params.city,params.lat,params.lng));
+  const mapUrl = place ? {pathname:"/nearby",query:{city:place.city,lat:place.lat,lng:place.lng,radius:5}} : "/nearby";
+  return <div className="market-home">
+    <h1 className="sr-only">Wypożyczaj od sąsiadów. Zarabiaj na tym, co masz.</h1>
+    <div className="market-search">
+      <form action="/listing" role="search" className="flex min-w-0 flex-1 items-center">
+      <button type="submit" aria-label="Szukaj"><svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button>
+      <input type="search" name="q" aria-label="Czego szukasz?" placeholder="Czego szukasz?"/>
+        {place && <input type="hidden" name="city" value={place.city}/>}
+      </form>
+      <HomeLocation key={place?.city} place={place}/>
+    </div>
+    <section aria-labelledby="home-categories">
+      <div className="market-line"><h2 id="home-categories">Kategorie</h2><Link href="/listing">Wszystkie →</Link></div>
+      <div className="market-categories">{categories.map(cat=><Link key={cat.category} href={"/listing?marketplaceCategory="+cat.category}>
+        <Image src={cat.img} alt="" fill sizes="(max-width:640px) 30vw, 350px" className="object-cover"/>
+        <b>{cat.name}</b></Link>)}</div>
     </section>
-
-    <section aria-labelledby="home-categories" className="space-y-7">
-      <div><p className="text-xs font-semibold uppercase tracking-widest text-violet-700">Znajdź coś dla siebie</p><h2 id="home-categories" className="mt-2 text-2xl font-bold sm:text-3xl">Przeglądaj kategorie</h2></div>
-      <div className="grid gap-5 sm:grid-cols-3">{[
-        {name:"Moda i dodatki", category:"FASHION", img:"/cat-dress.jpg"},
-        {name:"Dom i ogród", category:"HOME", img:"/cat-home.jpg"},
-        {name:"Sport i rekreacja", category:"SPORT", img:"/ski-season.webp"},
-      ].map(cat => <Link key={cat.category} href={"/listing?marketplaceCategory=" + cat.category} className="group relative aspect-[4/3] overflow-hidden rounded-3xl bg-slate-200 sm:aspect-[4/5]">
-        <Image src={cat.img} alt={cat.name} fill sizes="(max-width: 640px) 100vw, 33vw" className="object-cover transition duration-300 group-hover:scale-105" />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent" />
-        <span className="absolute inset-x-0 bottom-0 flex items-center justify-between p-6 text-xl font-semibold text-white">{cat.name}<span aria-hidden="true">↗</span></span>
-      </Link>)}</div>
+    <section aria-labelledby="home-offers">
+      <div className="market-line"><h2 id="home-offers">{place?"W pobliżu Ciebie":"Ostatnio dodane"}</h2>
+        <Link className="market-map" href={mapUrl}><svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.8"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17m6-14v17"/></svg>{place?"Mapa · 5 km":"Wybierz miasto"}</Link>
+      </div>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-5 md:grid-cols-4">{offers.map(item=><article key={item.id} className="relative min-w-0">
+        <Link href={"/listing/"+item.id}>
+          <div className="relative aspect-square overflow-hidden rounded-2xl bg-slate-100">{item.photo ?
+            <Image src={item.photo.url} alt={item.photo.alt??item.title} fill sizes="(max-width:768px) 45vw, 270px" className="object-cover"/> :
+            <span className="grid h-full place-items-center text-xs">Brak zdjęcia</span>}</div>
+          <h3 className="mt-2 line-clamp-2 text-sm font-bold leading-tight">{item.title}</h3>
+          <p className="mt-1 text-lg font-bold leading-tight">{item.price.toLocaleString("pl-PL")} zł <span className="text-xs font-normal text-slate-600">/ dzień</span></p>
+          <p className="mt-1 text-xs text-slate-600">{item.city}{item.distance!==null && " · ok. "+item.distance.toFixed(1).replace(".",",")+" km"}</p>
+        </Link>
+        <FavoriteButton id={item.id} title={item.title}/>
+      </article>)}</div>
+      {!offers.length && <p className="text-sm text-slate-600">{place?"Brak ofert w promieniu 5 km. Zmień lokalizację lub zwiększ promień na mapie.":"Nie ma jeszcze ogłoszeń."}</p>}
+      <Link href={place ? {pathname:"/listing",query:{city:place.city}} : "/listing"} className="mx-auto mt-5 block w-fit text-sm font-semibold text-violet-700">Zobacz wszystkie ogłoszenia →</Link>
     </section>
+    {isSzukamEnabled() && <section className="market-request">
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><path d="M5 18 2 21l.9-6A9.5 8.5 0 1 1 5 18ZM8 12h.2M12 12h.2M16 12h.2"/></svg>
+      <div><h2><Link href="/szukam">Szukam do wypożyczenia</Link></h2>
+      <p>Nie widzisz tego, czego potrzebujesz?</p>
+      <Link href="/szukam?new=1#szukam-new" className="font-bold text-violet-700">Dodaj prośbę →</Link></div>
+    </section>}
+    <section className="market-ski">
+      <Image src="/ski-season.webp" alt="" fill sizes="(max-width: 640px) 100vw, 1100px" className="object-cover"/>
+      <div><p>{SKI_CATALOG_LABEL}</p><h2>Weekend<br/>na stoku</h2><Link href={SKI_CATALOG_URL}>Zobacz sprzęt →</Link></div>
+    </section>
+    <div className="flex flex-wrap justify-between gap-3 text-sm font-semibold text-violet-700"><Link href="/jak-to-dziala">Jak to działa?</Link><Link href="/listing/new">Wystaw przedmiot →</Link></div>
   </div>;
 }

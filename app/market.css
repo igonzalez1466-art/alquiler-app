@@ -1,0 +1,82 @@
+body:has(.market-home),body:has(.catalog-page){background:white;color:#19172e}
+body > main:has(.market-home,.catalog-page){padding-top:10px}
+.market-home {display:grid;gap:26px;padding-bottom:24px}
+.market-home h2 {font-size:clamp(20px,3vw,26px);font-weight:750;line-height:1.2;letter-spacing:-.04em}
+.market-line,.market-search,.market-place,.market-map,.market-request,.market-ski a{display:flex;align-items:center}
+.market-line{justify-content:space-between;gap:8px;margin-bottom:13px}
+.market-line a,.market-place{color:#6927db;font-size:13px;font-weight:650}
+.market-search{border-radius:16px;background:#f5f4f9;padding:2px 6px}
+.market-search form button{display:grid;place-items:center;min-width:40px;height:44px}
+.market-search input{width:100%;flex:1;min-width:0;background:transparent;border:0;border-radius:8px;padding:0 4px;font-size:16px}
+.market-search input::placeholder{color:#666477}
+.market-place{display:flex;cursor:pointer;min-width:0;position:relative;gap:4px;padding:0 7px;height:44px;max-width:42%}
+.market-place::before{content:"";height:21px;border-left:1px solid #dedbe7;margin-right:5px}
+.market-place svg{flex:none}
+.market-place span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.market-place svg,.market-request svg{flex-shrink:0}
+.market-categories{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.market-categories a,.market-ski{position:relative;overflow:hidden;isolation:isolate;border-radius:17px;background:#eeeaf4}
+.market-categories a{aspect-ratio:1.04;display:flex;align-items:end;color:white;font-size:16px;padding:10px;line-height:1.3}
+.market-categories a:after,.market-ski:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 25%,#110f25c9)}
+.market-categories b,.market-ski div{position:relative;z-index:1}
+.market-map,.catalog-page .catalog-views button[aria-pressed=true]{background:#f1ebff;color:#6023c4;gap:6px;border-radius:30px;padding:9px 13px;font-weight:650;font-size:12px}
+.market-request{background:#f3eeff;padding:18px 14px;gap:14px;border-radius:19px;font-size:13px}
+.market-request svg{background:white;border-radius:15px;padding:10px;color:#6927db}
+.market-request h2{font-size:17px}
+.market-request p{margin:4px 0 7px}
+.market-ski{color:white;padding:20px}
+.market-ski img{transform:scaleX(-1);object-position:50% 35%}
+.market-ski:after{background:linear-gradient(90deg,#140e2bdb,#110b2d8a 45%,transparent 80%)}
+.market-ski p{font-size:11px;letter-spacing:.13em;text-transform:uppercase;font-weight:700}
+.market-ski h2{font-size:26px;line-height:1.06;margin:8px 0 15px}
+.market-ski a{background:white;color:#211733;padding:9px 14px;border-radius:30px;font-weight:600;font-size:13px;width:fit-content}
+@media(min-width:768px){
+  .market-home{gap:36px}
+  .market-categories a{aspect-ratio:2;padding:20px;font-size:22px}
+  .market-search{border:1px solid #e3deef;padding:7px 12px}
+  .market-ski{padding:42px}
+  .market-ski h2{font-size:44px}
+  .market-ski img{object-position:50% 27%}
+  .market-request{padding:24px}
+}
+@media(max-width:1023px){
+  .catalog-heading h1{max-width:calc(100% - 92px);font-size:clamp(21px,6.6vw,28px);line-height:38px;letter-spacing:-.04em}
+  .catalog-page .catalog-views{position:absolute;right:0;top:0;padding:0;border:0}
+  .catalog-views button{display:flex;align-items:center;gap:6px;color:#6023c4;background:#f1ebff;border-radius:30px;min-height:40px}
+  .catalog-views button[aria-pressed=true]{display:none}
+  .catalog-page .catalog-search-row{grid-template-columns:minmax(0,1fr) 44px auto;align-items:center;gap:0;border-radius:16px;background:#f5f4f9;padding:2px 4px}
+  .catalog-search-row input[name=q]{background:transparent;border:none;font-size:16px;padding-inline:8px 0}
+  .catalog-search-row .catalog-submit,.catalog-search-row .catalog-trigger{background:transparent;border:none;border-radius:12px;color:#5123b5;padding:0 9px;width:auto;gap:6px}
+  .catalog-search-row .catalog-submit{color:#36304a;min-width:44px}
+  .catalog-trigger:before{content:"";height:21px;border-left:1px solid #d5d0e0;margin-right:4px}
+  .catalog-page .catalog-tabs{display:flex;justify-content:space-between;gap:4px}
+  .catalog-tabs .ui-btn{min-height:40px;padding:0 clamp(8px,3vw,22px);border-radius:40px;font-size:13px}
+  .catalog-page{display:flex;flex-direction:column;gap:12px}
+  .catalog-page>*,.catalog-page .catalog-heading,.catalog-page .catalog-tabs{margin:0}
+  .catalog-page .catalog-heading{order:-2}
+  .catalog-page .catalog-workspace,.catalog-page .catalog-filter-wrapper,.catalog-page .catalog-filter-form{display:contents}
+  .catalog-page .catalog-search-row{order:-1}
+  .catalog-page .catalog-results-area{margin:0}
+  .catalog-results-area .catalog-toolbar{margin-top:0}
+  .market-card .gallery-count{font-size:10px}
+  .market-card .gallery-count:only-of-type{box-shadow:none}
+  .market-card>div:first-child>button[aria-haspopup=dialog]:focus-visible{outline-offset:-3px}
+  .catalog-page .catalog-tabs .ui-btn{min-width:0;flex:1}
+  .catalog-page .catalog-tabs .ui-btn:first-child{flex:1.55}
+  @media(max-width:359px){.catalog-tabs .ui-btn{padding:0 3px;font-size:12px}.catalog-toolbar select{max-width:112px}.catalog-trigger svg{display:none}}
+
+  .catalog-toolbar{border-top:1px solid #eeedf3;padding-top:8px}
+  .catalog-toolbar>p{order:0;width:auto;font-size:13px}
+  .catalog-toolbar select{border:0;max-width:138px;font-size:13px;padding:0 2px;color:#413c52}
+  .catalog-toolbar>div:has(select){margin-left:auto}
+  .catalog-results-area>div:has(>[aria-label="Wybrane filtry"]:empty){display:none}
+  .catalog-page .market-card:has(button[aria-pressed]){box-shadow:none;border:0;border-radius:0}
+  .market-card>div:first-child>button[aria-haspopup=dialog]{aspect-ratio:1;border-radius:16px}
+  .market-card:has(button[aria-pressed]) .market-info{display:flex;flex-direction:column;gap:4px;padding:9px 0 12px}
+  .market-info>*{margin:0;line-height:1.35}
+  .market-info h2{font-weight:700;font-size:14px}
+  .market-info p.border-t{border:none;padding:0;font-size:17px;order:1}
+  .market-info p.text-sm{font-size:12px;order:2}
+  .market-info p.text-emerald-800{order:3}
+  .catalog-page .catalog-filter-panel input:not([type=checkbox]){font-size:16px}
+}

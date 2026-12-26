@@ -1,3 +1,4 @@
+import "../market.css";
 // app/listing/page.tsx
 import { CATEGORIES, isListingCategory, categoryLabel, HOME_TYPES, sportCatalogFilters } from "@/app/lib/listingCategories";
 import { prisma } from "@/app/lib/prisma";
@@ -337,12 +338,12 @@ export default async function ListingPage({
     }));
 
   const filterValues = {pickup: pickup ? "1" : "", from: dateRangeValid ? p.from! : "", to: dateRangeValid ? p.to! : "", marketplaceCategory,itemType,model,specifications,dimensions,tab, status: tab === "my" ? status : "", sort, q, city, marca, gender: gender ?? "", sport, pregnancy: pregnancy ? "1" : "", garmentType: garmentType ?? "", accessoryType: accessoryType ?? "", size, color: color ?? "", materials: material ?? "", min: min === undefined ? "" : String(min), max: max === undefined ? "" : String(max)};
-  return <div className="catalog-page mx-auto space-y-3 pb-8 lg:space-y-5">
-    <header className="flex flex-wrap items-end justify-between gap-4">
+  return <div className="catalog-page relative mx-auto space-y-3 pb-8 lg:space-y-5">
+    <header className="catalog-heading flex flex-wrap items-center justify-between gap-2 lg:gap-4">
       <div><p className="hidden text-xs font-semibold uppercase tracking-widest text-violet-700">{tab === "my" ? "Twoja szafa" : "Odkryj coś dla siebie"}</p><h1 className="text-2xl font-bold tracking-tight lg:text-3xl">{tab === "my" ? "Moje ogłoszenia" : marketplaceCategory ? categoryLabel(marketplaceCategory) : "Ogłoszenia"}</h1><p className="mt-2 hidden text-sm text-slate-500 lg:block">{tab === "my" ? "Zarządzaj publikacjami i przygotuj nowe ogłoszenia." : "Wypożycz na wyjątkową okazję. Znajdź coś w swojej okolicy."}</p></div>
-      <div className="flex flex-wrap items-center gap-2"><Link href="/nearby" className="ui-btn bg-violet-50 text-violet-700">⌖ W pobliżu</Link><Link href="/listing?tab=my" aria-current={tab==='my'?'page':undefined} className="ui-btn bg-white px-2 text-xs lg:px-4 lg:text-sm">Moje ogłoszenia</Link><Link href="/listing/new" className="ui-btn ui-btn-primary hidden lg:inline-flex">+ Dodaj ogłoszenie</Link></div>
+      <div className="hidden flex-wrap items-center gap-2 lg:flex"><Link href="/nearby" className="ui-btn bg-violet-50 text-violet-700">⌖ W pobliżu</Link><Link href="/listing?tab=my" aria-current={tab==='my'?'page':undefined} className="ui-btn bg-white px-2 text-xs lg:px-4 lg:text-sm">Moje ogłoszenia</Link><Link href="/listing/new" className="ui-btn ui-btn-primary hidden lg:inline-flex">+ Dodaj ogłoszenie</Link></div>
     </header>
-    <nav className="grid grid-cols-4 gap-1.5 lg:gap-3" aria-label="Kategorie ogłoszeń">
+    <nav className="catalog-tabs grid grid-cols-4 gap-1.5 lg:gap-3" aria-label="Kategorie ogłoszeń">
       {[{value:'',label:'Wszystkie'},...CATEGORIES].map(c => {
         const active=tab==='all' && marketplaceCategory===c.value;
         return <Link key={c.value} href={c.value?`/listing?marketplaceCategory=${c.value}`:'/listing'} aria-current={active?'page':undefined} className={'ui-btn min-w-0 px-1 text-[11px] lg:justify-start lg:gap-3 lg:px-4 lg:py-3 lg:text-sm '+(active?'ui-btn-primary':'bg-white')}><span className="lg:hidden">{({FASHION:"Moda",HOME:"Dom",SPORT:"Sport"} as Record<string,string>)[c.value] ?? c.label}</span><span aria-hidden="true" className={`hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg lg:flex ${active ? "bg-white/20" : "bg-violet-50 text-violet-700"}`}>
@@ -365,6 +366,7 @@ export default async function ListingPage({
     <ListingExplorer listings={listings} markers={markers} showStatus={tab === "my"} sortControl={<ListingControls filters={filterValues} sort={sort} section="sort" />} />
     </div>
     </div>
+    <div className="flex flex-wrap items-center justify-between gap-3 text-sm font-semibold text-violet-700 lg:hidden"><Link href="/nearby">⌖ W pobliżu</Link><Link href="/listing?tab=my">Moje ogłoszenia →</Link></div>
   </div>;
 }
 

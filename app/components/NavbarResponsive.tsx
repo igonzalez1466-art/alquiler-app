@@ -44,10 +44,10 @@ export default function NavbarResponsive({
       <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-2 md:px-6 lg:py-3">
         {/* Logo */}
         <Link href="/" className="flex items-center gap-2">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-violet-700 text-sm font-bold text-white">
-            M
+          <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#ec5944] text-sm font-bold text-white">
+            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M2 17h20l-10-7V8a3 3 0 1 0-3-3M1 9a11 11 0 0 1 19-4m-1-4 1 4-4 1M23 15a11 11 0 0 1-19 4m1 4-1-4 4-1"/></svg>
           </span>
-          <span className="text-base font-semibold tracking-tight">
+          <span className="text-xl font-extrabold tracking-tight">
             MojaSzafa
           </span>
         </Link>

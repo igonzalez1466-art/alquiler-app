@@ -107,6 +107,20 @@ export default function ListingFilters({
   color,
   materials,
 }: Props) {
+  const [town,setTown] = useState(city);
+  function cityField(visibility: string) {
+    return (
+      <label className={visibility+" text-sm"}>
+        <span className="mb-1 block text-xs text-gray-600">Miasto / kod pocztowy</span>
+        <input
+          value={town}
+          onChange={event => setTown(event.target.value)}
+          placeholder="np. Wrocław"
+          className="w-full rounded-lg border px-3 py-2 text-sm"
+        />
+      </label>
+    );
+  }
   const [mobileFilters, setMobileFilters] = useState(false);
   const filterButton = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -143,38 +157,31 @@ export default function ListingFilters({
         <input type="hidden" name="tab" value={tab} />
         <input type="hidden" name="status" value={status} />
         <input type="hidden" name="sort" value={sort} />
-        {/* Buscador */}
+        <input type="hidden" name="city" value={town} />
         <div className="catalog-search-row grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)_auto] lg:items-end lg:gap-3 lg:rounded-2xl lg:border lg:border-slate-200 lg:bg-white lg:p-3">
-          <label className="col-span-2 text-sm lg:col-span-1">
+          <label className="min-w-0 text-sm lg:col-span-1">
             <span className="sr-only lg:not-sr-only lg:block lg:text-xs lg:text-gray-600 lg:mb-1">Szukaj</span>
             <input
               name="q"
               defaultValue={q}
-              placeholder="Czego szukasz? Tytuł, opis, marka…"
+              placeholder="Czego szukasz?"
               className="w-full border rounded-lg px-3 py-2 text-sm"
             />
           </label>
 
-          <label className="text-sm">
-            <span className="block text-xs text-gray-600 mb-1">
-              Miasto / kod pocztowy
-            </span>
-            <input
-              name="city"
-              defaultValue={city}
-              placeholder="np. Wrocław"
-              className="w-full border rounded-lg px-3 py-2 text-sm"
-            />
-          </label>
-
-          <div className="flex items-end"><button type="submit" className="ui-btn ui-btn-primary w-full">Szukaj</button></div>
+          {cityField("hidden lg:block")}
+          <button type="submit" className="catalog-submit ui-btn ui-btn-primary" aria-label="Szukaj">
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" strokeWidth="2" fill="none"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+            <span className="hidden lg:inline">Szukaj</span>
+          </button>
+          <button ref={filterButton} type="button" aria-expanded={mobileFilters} aria-controls="catalog-filter-panel" onClick={()=>setMobileFilters(!mobileFilters)} className="catalog-trigger ui-btn lg:hidden"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M2 7h6m4 0h10M2 17h11m4 0h5"/><circle cx="10" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>{mobileFilters ? "Ukryj filtry" : "Filtry"}</button>
         </div>
 
-        <button ref={filterButton} type="button" aria-expanded={mobileFilters} aria-controls="catalog-filter-panel" onClick={()=>setMobileFilters(!mobileFilters)} className="ui-btn w-full lg:hidden">{mobileFilters ? "Ukryj filtry" : "Filtry"}</button>
         {mobileFilters && <button type="button" aria-label="Zamknij filtry" tabIndex={-1} onClick={()=>{setMobileFilters(false);filterButton.current?.focus();}} className="fixed inset-0 z-[60] bg-slate-900/40 lg:hidden" />}
         <div id="catalog-filter-panel" className={`catalog-filter-panel space-y-3 rounded-2xl border border-slate-200 bg-white p-3 lg:block lg:p-4 ${mobileFilters ? "block" : "hidden"}`}>
         <div className="flex items-center justify-between lg:hidden"><h2 className="text-xl font-bold">Filtry</h2><button ref={closeButton} type="button" onClick={()=>{setMobileFilters(false);filterButton.current?.focus();}} className="ui-btn px-3" aria-label="Zamknij panel filtrów">×</button></div>
         <div className="hidden items-center justify-between lg:flex"><h2 className="text-lg font-bold">Filtry</h2><Link href={tab === "my" ? `/listing?tab=my&status=${status}` : "/listing"} className="text-xs font-semibold text-violet-700">Wyczyść</Link></div>
+        {cityField("block lg:hidden")}
         <label className="block text-sm">Kategoria<select name="marketplaceCategory" value={category} onChange={e=>{setCategory(e.target.value);setSelectedType('');setSelectedSport('');if (e.target.value === 'HOME' || e.target.value === 'SPORT') setPregnancyOnly(false);}} className="w-full border rounded-lg px-3 py-2"><option value="">Wszystkie</option>{CATEGORIES.map(c=><option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
         {(category === "HOME" || category === "SPORT") && <div className="grid grid-cols-2 gap-3 lg:grid-cols-1">
           {category === "SPORT" && <label className="min-w-0">Dyscyplina sportu
