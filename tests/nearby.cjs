@@ -17,7 +17,7 @@ function load(file) {
     if (id.startsWith("@/app/lib/")) return load(id.slice(2) + ".ts");
     return require(id);
   };
-  vm.runInNewContext(compiled, { exports, require: localRequire, URLSearchParams, Date, Intl, Number, Math });
+  vm.runInNewContext(compiled, { exports, process:{cwd:()=>root}, require: localRequire, URLSearchParams, Date, Intl, Number, Math });
   return exports;
 }
 const { nearbyFilters, approximatePoint, distanceKm, nearbySzukamUrl } = load("app/lib/nearby.ts");
@@ -131,3 +131,18 @@ console.log("PASS Poland profile default, alternate city, boundaries and city co
   form.set("intent","clear");await assert.rejects(action.saveHomeLocation(form),/account#lokalizacja/);assert.equal(update.data.homeCity,null);
   console.log("PASS reverse geocoding country/rounding and profile ownership");
 })().catch(error=>{console.error(error);process.exitCode=1;});
+const {suggestPlaces}=load("app/lib/placeSuggestions.ts");
+assert.equal(suggestPlaces("wro")[0].city,"Wrocław");
+assert.equal(suggestPlaces("WROCLAW")[0].city,"Wrocław");
+assert.equal(suggestPlaces("lodz")[0].city,"Łódź");
+assert.equal(suggestPlaces("w").length,0);
+assert.equal(suggestPlaces("500001").length,0);
+for (const term of ["500","50-0","50 0","50001","50-001"]) {
+  const hints=location.locationResults(suggestPlaces(term),term);
+  assert.equal(hints[0].city,"Wrocław");
+  assert.equal(hints[0].postalCode,"50-001");
+  assert(hints.every(x=>x.postalCode.replace("-","").startsWith(term.replace(/[- ]/,""))));
+  if (term==="500") assert(new Set(hints.map(x=>x.postalCode)).size>1);
+}
+assert(suggestPlaces("Nowa Wieś").length>1);
+console.log("PASS Polish suggestions, accents, postal prefixes and ambiguous cities");

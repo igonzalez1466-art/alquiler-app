@@ -59,7 +59,7 @@ export function locationResults(data: unknown, query: string): LocationResult[] 
     if (!place) continue;
     const code = typeof row.postalCode === "string" ? postalQuery(row.postalCode) : "";
     if (postal && code !== postal) continue;
-    const key = [place.city.toLocaleLowerCase("pl-PL"), place.lat, place.lng].join(":");
+    const key = [place.city.toLocaleLowerCase("pl-PL"), place.lat, place.lng, code].join(":");
     if (seen.has(key)) continue;
     seen.add(key);
     places.push({ ...place, postalCode: code, id: key, label: row.label || place.city });
