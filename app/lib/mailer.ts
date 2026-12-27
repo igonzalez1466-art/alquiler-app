@@ -1,7 +1,7 @@
 // app/lib/mailer.ts
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
 
-let _transporter: nodemailer.Transporter | null = null;
+let _transporter: Transporter | null = null;
 let _verified = false;
 
 function getTransporter() {
@@ -36,7 +36,7 @@ function getTransporter() {
           `[MAIL] ready host=${host}:${port} secure=${secure} user=${user}`
         );
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         console.error("[MAIL] verify FAILED:", err);
       });
   }
