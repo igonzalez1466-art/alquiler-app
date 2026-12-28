@@ -1,3 +1,4 @@
+import { pilotListingMessage, pilotBookingMessage } from "@/app/lib/verificationPilot";
 import { PUBLIC_TEXT_CONTACT_REQUIRED } from "@/app/lib/chatSafety";
 import { isSzukamEnabled } from "@/app/lib/szukamEnvironment";
 import { verifiedPhone } from "@/app/lib/phoneVerification";
@@ -245,6 +246,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
         {error === "zbyt-krotki-okres"
           ? `Minimalny okres wynajmu tego przedmiotu: ${effectiveMinimumRentalDays(listing.minimumRentalDays)} ${effectiveMinimumRentalDays(listing.minimumRentalDays) === 1 ? "dzień" : "dni"}. Wybierz dłuższy okres.`
           : ({
+              pilot: pilotBookingMessage,
               "tozsamosc-wlasciciela": OWNER_IDENTITY_REQUIRED_MESSAGE,
               "oswiadczenie-wlasciciela": PRIVATE_LISTER_BOOKING_BLOCKED,
               "termin-za-wczesny": "Wybierz termin zgodny z metodą przekazania: odbiór osobisty od dziś, InPost najwcześniej pojutrze.",
@@ -376,6 +378,7 @@ export default async function ListingDetail({ params, searchParams }: PageProps)
                 <strong>{listing.isDraft ? "Szkic — prywatny" : listing.available ? "Aktywne" : "Nieaktywne"}</strong>
               </div>
 
+              {sp.availability === "pilot" && <p role="alert" className="text-sm text-red-700">{pilotListingMessage}</p>}
               {sp.availability === "contact-required" && <p role="alert" className="text-sm text-red-700">{PUBLIC_TEXT_CONTACT_REQUIRED}</p>}
               {sp.availability === "terms-required" && <p role="alert" className="text-sm text-red-700">{LISTING_TERMS_REQUIRED}</p>}
               {sp.availability === "declaration-required" && <p role="alert" className="text-sm text-red-700">{PRIVATE_LISTER_DECLARATION_REQUIRED}</p>}

@@ -1,3 +1,4 @@
+import { pilotAllows, pilotBookingMessage } from "@/app/lib/verificationPilot";
 import { accountIdentityUrl, getRequiredIdentity, IDENTITY_REQUIRED_MESSAGE, OWNER_IDENTITY_REQUIRED_MESSAGE } from "@/app/lib/identityRequirement";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
@@ -62,6 +63,10 @@ export async function POST(request: Request) {
             error: "Nie znaleziono rezerwacji.",
             status: 404,
           };
+        }
+
+        if (!pilotAllows(booking.renterId, booking.ownerId)) {
+          return { error: pilotBookingMessage, status: 403, code: "PILOT_INVITATION_REQUIRED" };
         }
 
         if (!await getRequiredIdentity(booking.renterId)) return { error: IDENTITY_REQUIRED_MESSAGE, status: 403, code: "IDENTITY_REQUIRED", verifyUrl: accountIdentityUrl(`/bookings/${id}/pay`) };

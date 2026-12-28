@@ -1,3 +1,4 @@
+import { pilotAllows, pilotListingMessage } from "@/app/lib/verificationPilot";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/app/lib/prisma";
 import { verifiedPhone } from "@/app/lib/phoneVerification";
@@ -8,6 +9,10 @@ export const MARKETPLACE_SUSPENDED = "Konto ma ograniczony dostęp do publikowan
 
 export class MarketplaceSuspendedError extends Error {
   constructor() { super(MARKETPLACE_SUSPENDED); }
+}
+
+export class PilotListingDeniedError extends Error {
+  constructor() { super(pilotListingMessage); }
 }
 
 export class ListingPhoneRequiredError extends Error {
@@ -46,6 +51,7 @@ export async function assertMarketplaceAccountsActive(tx: Prisma.TransactionClie
 export async function createMarketplaceListing(data: Prisma.ListingUncheckedCreateInput, isDraft: boolean) {
   const listing = { ...data, available: !isDraft, isDraft };
   if (isDraft) return prisma.listing.create({ data: listing });
+  if (!pilotAllows(data.userId)) throw new PilotListingDeniedError();
   return prisma.$transaction(async tx => {
     await assertMarketplaceAccountsActive(tx, data.userId);
     if (!await hasVerifiedListingPhone(data.userId, tx)) throw new ListingPhoneRequiredError();

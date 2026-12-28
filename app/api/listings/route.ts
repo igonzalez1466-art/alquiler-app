@@ -3,7 +3,7 @@ import { accountIdentityUrl, getRequiredIdentity, IDENTITY_REQUIRED_MESSAGE } fr
 import { MINIMUM_RENTAL_DAYS, MAXIMUM_RENTAL_DAYS } from "@/app/lib/minimumRentalDays";
 import { NextResponse } from "next/server";
 import {
-  createMarketplaceListing, LISTING_PHONE_REQUIRED, ListingPhoneRequiredError,
+  createMarketplaceListing, LISTING_PHONE_REQUIRED, PilotListingDeniedError, ListingPhoneRequiredError,
   listingPhoneVerificationUrl, MarketplaceSuspendedError,
 } from "@/app/lib/marketplaceModeration";
 import { Estado, Gender, GarmentType } from "@prisma/client";
@@ -88,6 +88,9 @@ export async function POST(req: Request) {
 
     return NextResponse.json(listing);
   } catch (err) {
+    if (err instanceof PilotListingDeniedError) {
+      return NextResponse.json({ error: err.message, code: "PILOT_INVITATION_REQUIRED" }, { status: 403 });
+    }
     if (err instanceof ListingPhoneRequiredError) {
       return NextResponse.json({ error: LISTING_PHONE_REQUIRED, code: "PHONE_VERIFICATION_REQUIRED",
         verifyUrl: listingPhoneVerificationUrl("/listing/new") }, { status: 403 });

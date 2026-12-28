@@ -1,5 +1,6 @@
 "use server";
 
+import { pilotAllows } from "@/app/lib/verificationPilot";
 import { publicTextFields, publicTextViolation } from "@/app/lib/chatSafety";
 import { accountIdentityUrl, getRequiredIdentity } from "@/app/lib/identityRequirement";
 import { prisma } from "@/app/lib/prisma";
@@ -12,7 +13,7 @@ import { LISTING_TERMS_FIELD, LISTING_TERMS_REQUIRED, listingTermsAcceptance } f
 import { sendMail } from "@/app/lib/mailer";
 import {
   assertMarketplaceAccountsActive, createMarketplaceListing, hasVerifiedListingPhone,
-  ListingPhoneRequiredError, listingPhoneVerificationUrl, MODERATED_LISTING,
+  PilotListingDeniedError, ListingPhoneRequiredError, listingPhoneVerificationUrl, MODERATED_LISTING,
 } from "@/app/lib/marketplaceModeration";
 import {
   hasPrivateListerDeclaration, PRIVATE_LISTER_DECLARATION_FIELD, PRIVATE_LISTER_DECLARATION_REQUIRED,
@@ -55,6 +56,7 @@ export async function createListing(formData: FormData): Promise<void> {
   // Crear anuncio
   const listing = await createMarketplaceListing({ title, description: description || null, pricePerDay,
     userId: uid, ...declaration, ...terms }, false).catch(error => {
+    if (error instanceof PilotListingDeniedError) redirect("/listing/new?error=pilot");
     if (error instanceof ListingPhoneRequiredError) redirect(listingPhoneVerificationUrl("/listing/new"));
     throw error;
   });
@@ -139,6 +141,7 @@ export async function toggleListingAvailable(formData: FormData): Promise<void> 
       return "inactive";
     }
     if (listing.isDraft || !listing.available) {
+      if (!pilotAllows(uid)) redirect(path + "?availability=pilot");
       const violation = publicTextViolation(listing);
       if (violation) redirect(`${path}?availability=contact-required`);
       if (!await hasVerifiedListingPhone(uid, tx)) redirect(listingPhoneVerificationUrl(path));

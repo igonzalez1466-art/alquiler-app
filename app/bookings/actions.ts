@@ -1,5 +1,6 @@
 "use server";
 
+import { pilotAllows, pilotBookingMessage } from "@/app/lib/verificationPilot";
 import { assertExceptionApproval, bookingDeliverySelection, type DeliveryMethod } from "@/app/lib/deliveryPolicy";
 import { verifiedPhone } from "@/app/lib/phoneVerification";
 import { earliestRentalStart, shippingOverlapWhere } from "@/app/lib/bookingShippingBuffer";
@@ -192,6 +193,7 @@ export async function createBookingAction(input: {
     }
     const delivery = bookingDeliverySelection(current.metodoEnvio, input.agreedDeliveryMethod, input.deliveryExceptionRequested === true, false);
     await assertMarketplaceAccountsActive(tx, renterId, current.userId);
+    if (!pilotAllows(renterId, current.userId)) throw new Error(pilotBookingMessage);
     if (start.toISOString().slice(0, 10) < earliestRentalStart(warsawCalendarDate(new Date()), delivery.agreedDeliveryMethod)) throw new Error("Wybierz termin zgodny z metodą przekazania: odbiór osobisty od dziś, InPost najwcześniej pojutrze.");
     const overlapping = await tx.booking.findFirst({
       where: {

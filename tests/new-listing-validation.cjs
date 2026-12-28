@@ -76,6 +76,7 @@ function load(file) {
     if (id === '@/app/lib/listingAttributes') return load('app/lib/listingAttributes.ts');
     if (id === '@/app/lib/listingTerms') return load('app/lib/listingTerms.ts');
     if (id === '@/app/lib/privateListerDeclaration') return load('app/lib/privateListerDeclaration.ts');
+    if (id === '@/app/lib/verificationPilot') return load('app/lib/verificationPilot.ts');
     if (id === '@/app/lib/marketplaceModeration') return load('app/lib/marketplaceModeration.ts');
     if (id === '@prisma/client') return require(id);
     if (id === '@/app/components/GarmentTypeFields') return 'GarmentTypeFields';

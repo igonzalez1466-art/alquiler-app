@@ -1,5 +1,6 @@
 "use server";
 
+import { pilotAllows } from "@/app/lib/verificationPilot";
 import { bookingDeliverySelection } from "@/app/lib/deliveryPolicy";
 
 import { isSzukamEnabled, isSzukamStagingEnabled } from "@/app/lib/szukamEnvironment";
@@ -303,6 +304,7 @@ export async function createBookingAction(
     }
     const delivery = bookingDeliverySelection(current.metodoEnvio, formData.get("agreedDeliveryMethod"), formData.get("deliveryExceptionRequested") === "true", !!szukamOfferId);
     await assertMarketplaceAccountsActive(tx, renterId, current.userId);
+    if (!pilotAllows(renterId, current.userId)) redirect(bookingErrorUrl + "pilot");
     if (startDate.toISOString().slice(0, 10) < earliestRentalStart(warsawCalendarDate(new Date()), delivery.agreedDeliveryMethod)) redirect(bookingErrorUrl + "termin-za-wczesny");
     const overlap = await tx.booking.findFirst({
       where: {

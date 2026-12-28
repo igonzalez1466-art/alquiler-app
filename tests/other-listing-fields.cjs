@@ -10,7 +10,7 @@ function load(file){const exports={};function req(id){
  }
  if(id==='next-auth/next')return{getServerSession:async()=>user?{user:{id:user}}:null};if(id==='@/auth.config')return{authConfig:{}};
  if(id==='@/app/components/GarmentTypeFields')return load('app/components/GarmentTypeFields.tsx');if(id.startsWith('@/'))return load(id.slice(2)+'.ts');return require(id);
- }vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:req,Date,Intl,console:{error(){}},Number});return exports;}
+ }vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:req,process:{env:{}},Date,Intl,console:{error(){}},Number});return exports;}
 const nodes=n=>Array.isArray(n)?n.flatMap(nodes):n&&typeof n==='object'?[n,...nodes(n.props?.children)]:[];
 (async()=>{
  const Garment=load('app/components/GarmentTypeFields.tsx').default;

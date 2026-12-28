@@ -1,3 +1,4 @@
+import { pilotAllows, pilotListingMessage } from "@/app/lib/verificationPilot";
 import { accountIdentityUrl, getRequiredIdentity, IDENTITY_REQUIRED_MESSAGE } from "@/app/lib/identityRequirement";
 import Link from "next/link";
 import { prisma } from "@/app/lib/prisma";
@@ -8,7 +9,7 @@ import { DEPOSITS_ENABLED } from "@/app/lib/features";
 import { PRIVATE_LISTER_DECLARATION_FIELD, PRIVATE_LISTER_DECLARATION_REQUIRED, privateListerDeclaration } from "@/app/lib/privateListerDeclaration";
 import { LISTING_TERMS_FIELD, LISTING_TERMS_REQUIRED, listingTermsAcceptance } from "@/app/lib/listingTerms";
 import {
-  createMarketplaceListing, hasVerifiedListingPhone, LISTING_PHONE_REQUIRED, ListingPhoneRequiredError,
+  createMarketplaceListing, hasVerifiedListingPhone, LISTING_PHONE_REQUIRED, PilotListingDeniedError, ListingPhoneRequiredError,
   listingPhoneVerificationUrl, MARKETPLACE_SUSPENDED, MarketplaceSuspendedError,
 } from "@/app/lib/marketplaceModeration";
 import { matchesRequestAttributes } from "@/app/lib/szukamAttributes";
@@ -51,7 +52,7 @@ export default async function NewListingPage({
   const request = requestId && isSzukamEnabled() ? await prisma.szukamRequest.findUnique({where:{id:requestId}}):null;
   if (requestId && (!request || !isSzukamListingRequest(request,session.user.id,warsawCalendarDate(new Date())))) redirect('/szukam?error=request');
   const szukamCategory = request && isListingCategory(request.category) ? request.category : undefined;
-  const errorMsg = sp.error;
+  const errorMsg = sp.error === "pilot" ? pilotListingMessage : sp.error;
 
   /* ===================== SERVER ACTION ===================== */
 
@@ -63,6 +64,7 @@ export default async function NewListingPage({
     if (!userId) redirect("/login?callbackUrl=/listing/new");
 
     const isDraft = formData.get("intent") === "draft";
+    if (!isDraft && !pilotAllows(userId)) return { error: pilotListingMessage };
     if (!isDraft && !await getRequiredIdentity(userId)) return { error: IDENTITY_REQUIRED_MESSAGE, verifyUrl: accountIdentityUrl("/listing/new") };
     if (!isDraft && !await hasVerifiedListingPhone(userId)) {
       return { error: LISTING_PHONE_REQUIRED, verifyUrl: listingPhoneVerificationUrl("/listing/new") };
@@ -91,9 +93,10 @@ export default async function NewListingPage({
     const listing = await createMarketplaceListing({
       ...fields.values, ...declaration, ...terms, userId, images: { create: uploadedImages },
     }, isDraft).catch(error => {
-      if (error instanceof MarketplaceSuspendedError || error instanceof ListingPhoneRequiredError) return error;
+      if (error instanceof PilotListingDeniedError || error instanceof MarketplaceSuspendedError || error instanceof ListingPhoneRequiredError) return error;
       throw error;
     });
+    if (listing instanceof PilotListingDeniedError) return { error: listing.message };
     if (listing instanceof MarketplaceSuspendedError) return { error: MARKETPLACE_SUSPENDED };
     if (listing instanceof ListingPhoneRequiredError) {
       return { error: LISTING_PHONE_REQUIRED, verifyUrl: listingPhoneVerificationUrl("/listing/new") };

@@ -23,7 +23,8 @@ const prisma={
  $queryRaw:async(parts,ids)=>parts.join('').includes('FOR SHARE') ? ids.values.map(id=>users[id]).filter(Boolean) : [],
 };prisma.$transaction=async fn=>fn(prisma);
 const mockIntent={id:'pi_test',client_secret:'test',amount:3000,currency:'pln',metadata:{bookingId:'booking'},status:'requires_payment_method'};
-class Stripe {constructor(){this.paymentIntents={create:async()=>{intents++;return mockIntent;},retrieve:async id=>{assert.equal(id,mockIntent.id);return mockIntent;}};}}
+let retrieved=0;
+class Stripe {constructor(){this.paymentIntents={create:async()=>{intents++;return mockIntent;},retrieve:async id=>{retrieved++;assert.equal(id,mockIntent.id);return mockIntent;}};}}
 function redirect(url){throw Object.assign(new Error('Redirect'),{redirect:url});}
 const jsx=(type,props)=>({type,props});const cache={};
 function load(file){if(cache[file])return cache[file];const exports={};const code=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
@@ -280,6 +281,90 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  users.owner=verified();
  await redirected(()=>actions.createListing(legacyPublish),'/listing');assert.equal(listingData.privateListerDeclaredById,'owner');
 
+ // Verified users retain their verification when an invitation is withdrawn.
+ toggle.set('availabilityIntent','activate');
+ const pilot=load('app/lib/verificationPilot.ts');
+ const originalEnv={...env}, originalBooking={...booking}, originalListing={...listings.item};
+ Object.assign(env,{VERCEL_ENV:'production',APP_URL:'https://pilot.invalid',STRIPE_IDENTITY_MODE:'live'});
+ users.owner.identityLivemode=true;
+ users.renter.identityLivemode=true;
+ assert(gate.hasRequiredIdentity(users.owner)&&gate.hasRequiredIdentity(users.renter));
+ const pilotPublish=findAction(await newPage({searchParams:Promise.resolve({})}));
+ const cases=[
+   [' owner, renter ',true,true], ['owner',true,false], ['renter',false,true],
+   ['other',false,false], [' , ',false,false], [undefined,false,false],
+ ];
+ for(const [ids,ownerInvited,renterInvited] of cases){
+   if(ids===undefined) delete env.PROD_VERIFICATION_PILOT_USER_IDS;
+   else env.PROD_VERIFICATION_PILOT_USER_IDS=ids;
+   const both=ownerInvited&&renterInvited;
+   assert.equal(pilot.canStartVerification('owner'),ownerInvited);
+   assert.equal(pilot.canStartVerification('renter'),renterInvited);
+   current='owner';
+   const before=created;
+   listings.item.available=false;
+   await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability='+(ownerInvited?'active':'pilot'));
+   assert.equal(listings.item.available,ownerInvited);
+   const apiResponse=await post({...apiListing,[declarationField]:declarationVersion,[termsField]:termsVersion});
+   assert.equal(apiResponse.status,ownerInvited?200:403);
+   if(ownerInvited){
+     await redirected(()=>actions.createListing(legacyPublish),'/listing');
+     await redirected(()=>pilotPublish(legacyPublish),'/listing?ok=1');
+   }else{
+     assert.equal((await apiResponse.json()).code,'PILOT_INVITATION_REQUIRED');
+     await redirected(()=>actions.createListing(legacyPublish),'/listing/new?error=pilot');
+     const priorUploads=uploads;
+     assert.equal((await pilotPublish(legacyPublish)).error,pilot.pilotListingMessage);
+     assert.equal(uploads,priorUploads);
+   }
+   assert.equal(created,before+(ownerInvited?3:0));
+   // Pre-existing active listing, even if its owner is outside the pilot.
+   Object.assign(listings.item,originalListing);
+   current='renter';
+   newBooking=null;
+   const notices=mail;
+   await redirected(()=>bookingActions.createBookingAction(requestForm),both?'/bookings/new-booking':'/listing/item?blad=pilot');
+   assert.equal(!!newBooking,both);
+   const reserve=()=>legacy.createBookingAction({...legacyInput,endDate:'2099-12-05'});
+   newBooking=null;
+   if(both) assert.equal((await reserve()).bookingId,'new-booking');
+   else await assert.rejects(reserve,e=>e.message===pilot.pilotBookingMessage);
+   assert.equal(!!newBooking,both);
+   if(!both) assert.equal(mail,notices);
+   for(const ref of [null,mockIntent.id]){
+     booking.paymentRef=ref;
+     const saved={...booking},creations=intents,reads=retrieved;
+     const result=await pay();
+     assert.equal(result.status,both?200:403);
+     assert.equal(intents-creations,Number(both&&!ref));
+     assert.equal(retrieved-reads,Number(both&&!!ref));
+     if(!both){
+       assert.equal((await result.json()).code,'PILOT_INVITATION_REQUIRED');
+       assert.deepEqual(booking,saved);
+     }
+   }
+   console.log('Pilot',JSON.stringify({ids:ids??'missing',publish:ownerInvited,booking:both,paymentHttp:both?200:403}));
+ }
+ current='owner';
+ // Losing access must not prevent a participant documenting a return.
+ const {canUploadBookingEvidence}=load('app/lib/bookingEvidence.ts');
+ const paid={...booking,status:'CONFIRMED',paymentStatus:'PAID',deliveryConfirmationStatus:'CONFIRMED',
+   returnStatus:'READY',returnConfirmationStatus:'NOT_REQUESTED',returnIssue:null};
+ assert.equal(canUploadBookingEvidence(paid,'RETURN','renter'),true);
+ assert.equal(canUploadBookingEvidence(paid,'RETURN','other'),false);
+ const deactivate=new FormData();deactivate.set('listingId','item');deactivate.set('availabilityIntent','deactivate');
+ await redirected(()=>actions.toggleListingAvailable(deactivate),'/listing/item?availability=inactive');
+ await redirected(()=>pilotPublish(form('draft')),'/listing/new');
+ assert(listingData.isDraft&&!listingData.available);
+ listings.item.isDraft=true;
+ await redirected(()=>actions.toggleListingAvailable(toggle),'/listing/item?availability=pilot');
+ assert(listings.item.isDraft&&!listings.item.available);
+ Object.assign(listings.item,originalListing);
+ Object.assign(booking,originalBooking);
+ for(const key of Object.keys(env)) if(!(key in originalEnv)) delete env[key];
+ Object.assign(env,originalEnv);
+ users.owner=verified();users.renter=verified();
+ console.log('PASS closed pilot: six invitation configurations, new and existing payment intents, draft and deactivation.');
  const { moderateListing }=load('app/admin/listings/actions.ts');
  const { moderateMarketplaceAccount }=load('app/admin/users/actions.ts');
  const moderation=load('app/lib/marketplaceModeration.ts');
@@ -329,7 +414,8 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  assert.equal(res.status,200);assert.equal(listingData.available,false);
 
  // Marketplace suspension does not change the existing booking payment workflow.
- res=await pay();assert.equal(res.status,200);assert.equal(intents,1);
+ const priorIntents=intents;assert.equal(booking.paymentRef,mockIntent.id);
+ res=await pay();assert.equal(res.status,200);assert.equal(intents,priorIntents);
  current='admin';
  suspendForm.set('operation','restore');
  await moderateMarketplaceAccount(suspendForm);
