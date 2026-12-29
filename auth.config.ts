@@ -1,5 +1,6 @@
 // auth.config.ts
 import type { NextAuthOptions } from "next-auth";
+import type { AdapterAccount } from "next-auth/adapters";
 import type { JWT } from "next-auth/jwt";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
@@ -16,10 +17,17 @@ type AuthorizedUser = {
   role: Role;
 };
 
-type JWTWithRole = JWT & { role?: Role };
+type JWTWithRole = JWT & { role?: Role; adminGeneration?: number };
+
+// Tokens issued before the Google incident have no generation. Never upgrade
+// an old session on refresh. Only a fresh sign-in can mint an admin session.
+const adminGeneration = 1;
+
+function googleEmail(profile?: { email?: string; email_verified?: boolean }) {
+  return profile?.email_verified === true ? profile.email?.trim().toLowerCase() : undefined;
+}
 
 export const authConfig: NextAuthOptions = {
-  adapter: PrismaAdapter(prisma),
   secret: process.env.AUTH_SECRET,
   pages: { signIn: "/login", signOut: "/logout", error: "/auth/error" },
 
@@ -30,6 +38,7 @@ export const authConfig: NextAuthOptions = {
     GoogleProvider({
       clientId: process.env.GOOGLE_CLIENT_ID || "",
       clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
+      authorization: { params: { scope: "openid email profile", prompt: "select_account" } },
       profile(profile) {
         const email = profile.email?.trim().toLowerCase();
         if (profile.email_verified !== true || !email) {
@@ -78,7 +87,19 @@ export const authConfig: NextAuthOptions = {
   ],
 
   callbacks: {
-    async jwt({ token, user }) {
+    async signIn({ user, account, profile }) {
+      if (account?.provider !== "google") return true;
+      const email = googleEmail(profile);
+      return !!email && email === user.email && profile?.sub === account.providerAccountId;
+    },
+
+    async jwt({ token, user, account, profile }) {
+      const current = token as JWTWithRole;
+      if (user && account?.provider === "google" &&
+          (!googleEmail(profile) || googleEmail(profile) !== user.email ||
+            profile?.sub !== account.providerAccountId)) {
+        throw new Error("GOOGLE_IDENTITY_MISMATCH");
+      }
       if (user) {
         // id
         if (typeof user.id === "string") token.sub = user.id;
@@ -86,6 +107,29 @@ export const authConfig: NextAuthOptions = {
         // role (solo seguro en tu AuthorizedUser)
         const role = (user as Partial<AuthorizedUser>).role;
         if (role) (token as JWTWithRole).role = role;
+      }
+      if (!current.sub) throw new Error("MISSING_SESSION_USER");
+      if (!user && current.role === Role.ADMIN && current.adminGeneration !== adminGeneration) {
+        throw new Error("REVOKED_ADMIN_SESSION");
+      }
+      // Legacy tokens without a role can also carry an administrator's ID.
+      if (user || current.role !== Role.USER) {
+        const owner = await prisma.user.findUnique({
+          where: { id: current.sub },
+          select: { role: true, email: true, accounts: {
+            where: { provider: "google" }, select: { id: true }, take: 2,
+          } },
+        });
+        if (!owner || owner.email !== token.email || (current.role && current.role !== owner.role)) {
+          throw new Error("SESSION_OWNER_MISMATCH");
+        }
+        if (owner.role === Role.ADMIN) {
+          if (owner.accounts.length > 1 || (!user && current.adminGeneration !== adminGeneration)) {
+            throw new Error("REVOKED_ADMIN_SESSION");
+          }
+          current.adminGeneration = adminGeneration;
+        }
+        current.role = owner.role;
       }
       return token;
     },
@@ -123,3 +167,45 @@ export const authConfig: NextAuthOptions = {
 
   debug: process.env.NODE_ENV !== "production",
 };
+
+// NextAuth v4 may choose the active session as the owner of an unlinked
+// Google identity. Bind the verified profile to this request only, before
+// the adapter writes. The linkAccount event would already be too late.
+export function requestAuthConfig(): NextAuthOptions {
+  const adapter = PrismaAdapter(prisma);
+  let identity: { email: string; sub: string } | undefined;
+  return {
+    ...authConfig,
+    callbacks: {
+      ...authConfig.callbacks,
+      async signIn(input) {
+        identity = undefined;
+        if (await authConfig.callbacks!.signIn!(input) !== true) return false;
+        if (input.account?.provider === "google") {
+          identity = { email: googleEmail(input.profile)!, sub: input.account.providerAccountId };
+        }
+        return true;
+      },
+    },
+    adapter: {
+      ...adapter,
+      async linkAccount(data: AdapterAccount) {
+        const proof = identity;
+        identity = undefined;
+        if (!proof || data.provider !== "google" || data.providerAccountId !== proof.sub) {
+          throw new Error("GOOGLE_IDENTITY_MISMATCH");
+        }
+        return prisma.$transaction(async tx => {
+          const owner = await tx.user.findUnique({
+            where: { id: data.userId },
+            select: { email: true, accounts: { where: { provider: "google" }, select: { id: true }, take: 1 } },
+          });
+          if (owner?.email !== proof.email || owner.accounts.length) {
+            throw new Error("GOOGLE_OWNER_MISMATCH");
+          }
+          return tx.account.create({ data });
+        }, { isolationLevel: "Serializable" });
+      },
+    },
+  };
+}

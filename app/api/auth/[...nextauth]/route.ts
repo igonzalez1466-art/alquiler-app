@@ -1,6 +1,9 @@
+import type { NextRequest } from "next/server";
 import NextAuth from "next-auth/next";
-import { authConfig } from "@/auth.config";
+import { requestAuthConfig } from "@/auth.config";
 
-const handler = NextAuth(authConfig);
+function handler(req: NextRequest, context: { params: Promise<{ nextauth: string[] }> }) {
+  return NextAuth(req, context, requestAuthConfig());
+}
 
 export { handler as GET, handler as POST };
