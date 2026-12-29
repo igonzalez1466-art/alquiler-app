@@ -1,4 +1,5 @@
-import { pilotAllows, pilotBookingMessage } from "@/app/lib/verificationPilot";
+import { isPilotProduction, pilotAllows, pilotBookingMessage } from "@/app/lib/verificationPilot";
+import { assertStripeEventPlatform, stripePaymentMode } from "@/app/lib/stripeEventScope";
 import { accountIdentityUrl, getRequiredIdentity, IDENTITY_REQUIRED_MESSAGE, OWNER_IDENTITY_REQUIRED_MESSAGE } from "@/app/lib/identityRequirement";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
@@ -31,7 +32,8 @@ export async function POST(request: Request) {
 
   const key = process.env.STRIPE_SECRET_KEY;
 
-  if (!key) {
+  const mode = stripePaymentMode();
+  if (!key || !mode || (!mode.live && isPilotProduction())) {
     return new NextResponse("Płatności są chwilowo niedostępne.", {
       status: 503,
     });
@@ -115,6 +117,7 @@ export async function POST(request: Request) {
 
         // Reutiliza el intento existente. La clave de idempotencia
         // evita crear otro si hay que repetir la misma petición.
+        await assertStripeEventPlatform(stripe, mode);
         const paymentIntent = booking.paymentRef
           ? await stripe.paymentIntents.retrieve(booking.paymentRef)
           : await stripe.paymentIntents.create(
@@ -138,17 +141,8 @@ export async function POST(request: Request) {
               }
             );
 
-        if (!booking.paymentRef) {
-          await tx.booking.update({
-            where: { id },
-            data: {
-              paymentRef: paymentIntent.id,
-              depositPaymentIntentId: null,
-            },
-          });
-        }
-
         if (
+          paymentIntent.livemode !== mode.live ||
           paymentIntent.amount !== rent ||
           paymentIntent.currency !== "pln" ||
           paymentIntent.metadata.bookingId !== id
@@ -180,6 +174,16 @@ export async function POST(request: Request) {
             error: "Termin płatności upłynął.",
             status: 410,
           };
+        }
+
+        if (!booking.paymentRef) {
+          await tx.booking.update({
+            where: { id },
+            data: {
+              paymentRef: paymentIntent.id,
+              depositPaymentIntentId: null,
+            },
+          });
         }
 
         return {

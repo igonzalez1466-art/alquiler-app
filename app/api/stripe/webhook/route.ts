@@ -5,7 +5,7 @@ import { prisma } from "@/app/lib/prisma";
 import { sendMail } from "@/app/lib/mailer";
 import { recordStripeDispute } from "@/app/lib/stripeDisputes";
 import { DepositStatus } from "@prisma/client";
-import { assertStripeEventPlatform, stripeEventMatchesScope, stripeEventMode } from "@/app/lib/stripeEventScope";
+import { assertStripeEventPlatform, stripeEventMatchesScope, stripePaymentMode } from "@/app/lib/stripeEventScope";
 import { recordRentalRefund } from "@/app/lib/stripeRentalRefunds";
 
 export const runtime = "nodejs";
@@ -56,7 +56,7 @@ export async function POST(req: Request) {
       status: 500,
     });
   }
-  const mode = stripeEventMode(false);
+  const mode = stripePaymentMode();
   if (!mode) return new NextResponse(null, { status: 404 });
 
   const stripe = new Stripe(secretKey, {

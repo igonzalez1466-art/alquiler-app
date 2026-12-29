@@ -1,6 +1,6 @@
 const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('node:assert/strict'),ts=require('typescript');
 const root=path.resolve(__dirname,'..');
-const env={APP_URL:'https://stagingmojaszafa.eu',STRIPE_IDENTITY_MODE:'test',STRIPE_IDENTITY_ENABLED:'true',STRIPE_IDENTITY_SECRET_KEY:'sk_test_fake',STRIPE_SECRET_KEY:'sk_test_fake'};
+const env={APP_URL:'https://stagingmojaszafa.eu',STRIPE_IDENTITY_MODE:'test',STRIPE_IDENTITY_ENABLED:'true',STRIPE_IDENTITY_SECRET_KEY:'sk_test_fake',STRIPE_SECRET_KEY:'sk_test_fake',STRIPE_WEBHOOK_SECRET:'whsec_fake'};
 const verified=()=>({identityStatus:'verified',identityLivemode:false,identityVerifiedAt:new Date(),phoneVerifiedAt:new Date(),phone:"+48123456789",email:null});
 const users={owner:verified(),renter:verified()};let current='renter',created=0,uploads=0,intents=0,mail=0,listingData;
 const listings={item:{id:'item',title:'Test',userId:'owner',metodoEnvio:'RECOGIDA_LOCAL',pricePerDay:10,minimumRentalDays:3,fianza:null,available:true,isDraft:false,images:[{},{},{}],createdAt:new Date(),_count:{images:3}}};
@@ -22,9 +22,9 @@ const prisma={
  conversation:{findUnique:async()=>null,create:async()=>{throw Error('Unexpected chat write');}},
  $queryRaw:async(parts,ids)=>parts.join('').includes('FOR SHARE') ? ids.values.map(id=>users[id]).filter(Boolean) : [],
 };prisma.$transaction=async fn=>fn(prisma);
-const mockIntent={id:'pi_test',client_secret:'test',amount:3000,currency:'pln',metadata:{bookingId:'booking'},status:'requires_payment_method'};
+const mockIntent={id:'pi_test',livemode:false,client_secret:'test',amount:3000,currency:'pln',metadata:{bookingId:'booking'},status:'requires_payment_method'};
 let retrieved=0;
-class Stripe {constructor(){this.paymentIntents={create:async()=>{intents++;return mockIntent;},retrieve:async id=>{retrieved++;assert.equal(id,mockIntent.id);return mockIntent;}};}}
+class Stripe {constructor(){this.accounts={retrieve:async()=>({id:'acct_fake'})};this.paymentIntents={create:async()=>{intents++;return mockIntent;},retrieve:async id=>{retrieved++;assert.equal(id,mockIntent.id);return mockIntent;}};}}
 function redirect(url){throw Object.assign(new Error('Redirect'),{redirect:url});}
 const jsx=(type,props)=>({type,props});const cache={};
 function load(file){if(cache[file])return cache[file];const exports={};const code=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
@@ -285,7 +285,11 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  toggle.set('availabilityIntent','activate');
  const pilot=load('app/lib/verificationPilot.ts');
  const originalEnv={...env}, originalBooking={...booking}, originalListing={...listings.item};
- Object.assign(env,{VERCEL_ENV:'production',APP_URL:'https://pilot.invalid',STRIPE_IDENTITY_MODE:'live'});
+ const db='postgresql://test.invalid/pilot';
+ Object.assign(env,{VERCEL_ENV:'production',APP_URL:'https://mojaszafa.com',STRIPE_IDENTITY_MODE:'live',
+   VERCEL_GIT_COMMIT_REF:'main',DATABASE_URL:db,STRIPE_LIVE_EVENTS_ENABLED:'true',STRIPE_SECRET_KEY:'sk_live_fake',
+   STRIPE_LIVE_PLATFORM_ACCOUNT_ID:'acct_fake',STRIPE_LIVE_DATABASE_URL_SHA256:require('node:crypto').createHash('sha256').update(db).digest('hex')});
+ mockIntent.livemode=true;
  users.owner.identityLivemode=true;
  users.renter.identityLivemode=true;
  assert(gate.hasRequiredIdentity(users.owner)&&gate.hasRequiredIdentity(users.renter));
@@ -362,6 +366,7 @@ function form(intent='publish'){const f=new FormData();for(const[k,v]of Object.e
  Object.assign(listings.item,originalListing);
  Object.assign(booking,originalBooking);
  for(const key of Object.keys(env)) if(!(key in originalEnv)) delete env[key];
+ mockIntent.livemode=false;
  Object.assign(env,originalEnv);
  users.owner=verified();users.renter=verified();
  console.log('PASS closed pilot: six invitation configurations, new and existing payment intents, draft and deactivation.');

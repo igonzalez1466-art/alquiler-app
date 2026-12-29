@@ -26,6 +26,12 @@ export function stripeEventMode(isolatedTestOnly = true): EventMode | null {
   return platformId ? { live: true, platformId } : null;
 }
 
+// Payment intents and the platform webhook must agree on the receiving environment.
+export function stripePaymentMode(): EventMode | null {
+  if (!/^whsec_[A-Za-z0-9_]+$/.test(process.env.STRIPE_WEBHOOK_SECRET ?? "")) return null;
+  return stripeEventMode(false);
+}
+
 export function stripeEventMatchesScope(event: Stripe.Event, live: boolean, connected = false) {
   return event.livemode === live && event.context === undefined &&
     (connected ? stripeAccountIdPattern.test(event.account ?? "") : event.account === undefined);

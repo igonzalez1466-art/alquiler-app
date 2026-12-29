@@ -31,18 +31,18 @@ export const authConfig: NextAuthOptions = {
       clientId: process.env.GOOGLE_CLIENT_ID || "",
       clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
       profile(profile) {
-        // Account linking by email is safe only when Google has verified it.
-        if (profile.email_verified !== true || !profile.email) {
+        const email = profile.email?.trim().toLowerCase();
+        if (profile.email_verified !== true || !email) {
           throw new Error("GOOGLE_EMAIL_NOT_VERIFIED");
         }
         return {
           id: profile.sub,
-          email: profile.email.toLowerCase().trim(),
+          email,
           name: profile.name ?? null,
           image: profile.picture ?? null,
         };
       },
-      // Reuse an existing password account with the same verified email.
+      // Only a verified Google address can link. See linkAccount for pending registrations.
       allowDangerousEmailAccountLinking: true,
     }),
     CredentialsProvider({
@@ -103,13 +103,21 @@ export const authConfig: NextAuthOptions = {
   },
 
   events: {
-    async linkAccount({ user, account }) {
-      if (account.provider === "google") {
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { emailVerified: new Date() },
-        });
-      }
+    async linkAccount({ user, account, profile }) {
+      if (account.provider !== "google" || !profile.email) return;
+
+      // An unconfirmed registration may have been started by somebody else.
+      // Verify only the matching address and discard pending credentials atomically.
+      // The condition also protects a password verified concurrently by its owner.
+      await prisma.user.updateMany({
+        where: { id: user.id, email: profile.email, emailVerified: null },
+        data: {
+          passwordHash: null,
+          verificationCode: null,
+          verificationExpiresAt: null,
+          emailVerified: new Date(),
+        },
+      });
     },
   },
 
