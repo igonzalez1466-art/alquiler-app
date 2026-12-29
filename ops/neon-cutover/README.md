@@ -27,3 +27,7 @@ La auditoría contiene los criterios de parada y el resultado de la restauració
 ## Revisión de seguridad eaefa1a
 
 Aplicación eaefa1ab031415fdf18670cf660bb944a2d89279 sobre f16cda8. Prisma 6.19.3. Sin cambios en los bytes de las 60 entradas ni en la inicial. Desde la copia limpia usar npm ci, validar y generar Prisma antes del ensayo. La identidad del paquete es el SHA del commit de integración y candidateRevision es el SHA de la aplicación.
+
+## Piloto cerrado · 8fc8573
+
+Aplicación 8fc8573880ccc46672fa575695687290dd3e89ac sobre d1a492c. Se conserva la inicial y el orden y las huellas de las 60 entradas (8 + 52). El adaptador HTTP y las tablas de invitaciones del Preview 119482e quedan fuera del paquete. La lista de invitados del piloto se configura por entorno.
