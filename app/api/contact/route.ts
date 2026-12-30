@@ -13,14 +13,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // logs para depurar en el servidor
-    console.log("CONTACT → recibido:", {
-      name,
-      email,
-      bookingNumber,
-      message,
-    });
-
     await sendMail({
       to: "kontakt@mojaszafa.com",
       subject: `Nowa wiadomość kontaktowa od ${name}`,
@@ -43,8 +35,8 @@ export async function POST(req: Request) {
     });
 
     return NextResponse.json({ message: "Wiadomość wysłana poprawnie" });
-  } catch (err) {
-    console.error("CONTACT → error:", err);
+  } catch {
+    console.error("CONTACT → error");
     return NextResponse.json(
       { message: "Błąd podczas wysyłania wiadomości" },
       { status: 500 }

@@ -154,7 +154,7 @@ async function notifyRenterCancellation(bookingId: string) {
           <p style="margin-top:6px;font-size:11px;color:#888;">Ta wiadomość została wysłana automatycznie — prosimy na nią nie odpowiadać.</p>
         </div>` });
       sent = true;
-    } catch (error) { console.error("[RENTER CANCELLATION] Email requires retry", bookingId, role, error); }
+    } catch { console.error("[RENTER CANCELLATION] Email requires retry", bookingId, role); }
     await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "Booking" WHERE id = ${bookingId} FOR UPDATE`;
       const b = await tx.booking.findUniqueOrThrow({ where: { id: bookingId } });

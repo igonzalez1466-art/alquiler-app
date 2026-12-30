@@ -64,7 +64,7 @@ export async function notifyLogisticsIssue(bookingId: string, stage: "DELIVERY" 
         <p style="margin-top:6px;font-size:11px;color:#888;">Ta wiadomość została wysłana automatycznie — prosimy na nią nie odpowiadać.</p>
       </div>`,
     });
-  } catch (error) {
-    console.error("[LOGISTICS ISSUE MAIL] Report saved but notification failed", { bookingId, stage }, error);
+  } catch {
+    console.error("[LOGISTICS ISSUE MAIL] Report saved but notification failed", { bookingId, stage });
   }
 }

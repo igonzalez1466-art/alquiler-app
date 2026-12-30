@@ -20,7 +20,6 @@ export async function POST(req: Request) {
 
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
-      console.log("FORGOT → email address not found:", email);
       return NextResponse.json(generic);
     }
 
@@ -56,7 +55,6 @@ export async function POST(req: Request) {
       `,
     });
 
-    console.log("FORGOT → email sent to:", email);
     return NextResponse.json(generic);
   } catch {
     console.error("FORGOT → error");

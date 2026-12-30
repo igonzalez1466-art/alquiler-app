@@ -19,9 +19,9 @@ function setup({ isAdmin = true, role = "USER" } = {}) {
     vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
       exports, URL, Date, require(id) {
         if (id === "next/cache") return { revalidatePath() {} };
-        if (id === "../_lib/requireAdmin") return { requireAdmin: async () => {
+        if (id === "../_lib/requireAdmin") return { withAdminWrite: async fn => {
           if (!isAdmin) throw new Error("Admin required");
-          return { user: { id: "admin" } };
+          return fn({ user }, "admin");
         } };
         if (id === "@/app/lib/prisma") return { prisma: { user } };
         if (id === "@/app/lib/marketplaceModeration") return { moderationReason: form => form.get("reason") };

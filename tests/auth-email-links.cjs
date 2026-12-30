@@ -99,6 +99,9 @@ for (const [label, environment, origin] of [
       assert.equal(link.origin, origin);
       assert.equal(link.pathname, recovery ? "/reset-password" : "/verify-email");
       assert.ok(!JSON.stringify(logs).includes(link.href));
+      assert.ok(!JSON.stringify(logs).includes(email));
+      assert.ok(!JSON.stringify(logs).includes(messages[0].subject));
+      assert.ok(!JSON.stringify(logs).includes("mock-id"));
       if (recovery) {
         assert.match(writes[1], /^[a-f0-9]{64}$/);
         assert.equal(link.searchParams.get("token"), writes[1]);
@@ -131,4 +134,19 @@ test("an SMTP error echoing a recovery message leaks neither the URL nor the tok
   assert.ok(output.includes("[MAIL] send ERROR"));
   assert.ok(!output.includes("/reset-password"));
   assert.ok(!output.includes(writes[1]));
+});
+
+test("the public mail probe has no route and cannot call SMTP", () => {
+  const { existsSync } = require("node:fs");
+  for (const ext of ["ts", "tsx", "js", "jsx"]) {
+    assert.equal(existsSync(path.join(root, "app/api/dev/mail-test/route." + ext)), false);
+  }
+});
+
+test("SMTP failures never expose recipient or subject in application logs", async () => {
+  const { post, messages, logs } = harness({ ...staging }, true);
+  assert.equal((await post(routes[2])).status, 500);
+  const output = JSON.stringify(logs);
+  assert.ok(!output.includes(messages[0].to));
+  assert.ok(!output.includes(messages[0].subject));
 });

@@ -63,9 +63,9 @@ function setup() {
         mail.push(message);
       } };
       if (id === "next/cache") return { revalidatePath() {} };
-      if (id === "../_lib/requireAdmin") return { requireAdmin: async () => {
+      if (id === "../_lib/requireAdmin") return { withAdminWrite: async fn => {
         if (session?.user?.role !== "ADMIN") throw Error("ADMIN required");
-        return session;
+        return fn(prisma, session.user.id);
       } };
       throw Error("Unexpected dependency: " + id);
     } });

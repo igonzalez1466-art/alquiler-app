@@ -77,9 +77,9 @@ export async function recordStripeDispute(stripe: Stripe, event: Stripe.Event) {
     const subject = `Spór Stripe TEST · rezerwacja #${booking.bookingNumber}`;
     try {
       await sendMail({ to: notice.recipient, subject, text: `${subject}. Szczegóły: ${url}`, html: `<p>${subject}</p><p><a href="${url}">Otwórz panel administracyjny</a></p>` });
-    } catch (error) {
+    } catch {
       await prisma.stripeDisputeNotice.update({ where: { id: notice.id }, data: { failedAt: new Date() } });
-      console.error("[STRIPE DISPUTE] Admin email failed", supplied.id, error instanceof Error ? error.name : "unknown");
+      console.error("[STRIPE DISPUTE] Admin email failed", supplied.id);
       continue;
     }
     await prisma.stripeDisputeNotice.update({ where: { id: notice.id }, data: { sentAt: new Date() } });

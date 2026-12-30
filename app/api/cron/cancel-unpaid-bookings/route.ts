@@ -252,8 +252,8 @@ export async function GET(req: Request) {
             listingId: booking.listing.id,
           }),
         });
-      } catch (error) {
-        console.error("Auto-cancel email error:", { bookingId: booking.id, role, error });
+      } catch {
+        console.error("Auto-cancel email error:", { bookingId: booking.id, role });
       }
     }
   }

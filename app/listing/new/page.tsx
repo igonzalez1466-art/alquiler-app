@@ -170,8 +170,8 @@ export default async function NewListingPage({
 </div>
 `,
 });
-      } catch (e) {
-        console.error("sendMail failed (ignored):", e);
+      } catch {
+        console.error("sendMail failed (ignored)");
       }
     }
 

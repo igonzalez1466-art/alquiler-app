@@ -158,5 +158,5 @@ async function sendIncidentEmails(
         console.error("[INCIDENT EMAIL] Delivery requires retry", email.id);
       }
     }
-  } catch (error) { console.error("[INCIDENT EMAIL] Queue requires retry", error); }
+  } catch { console.error("[INCIDENT EMAIL] Queue requires retry"); }
 }

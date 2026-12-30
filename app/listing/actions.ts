@@ -83,9 +83,9 @@ export async function createListing(formData: FormData): Promise<void> {
           </p>
         `,
       });
-    } catch (e) {
+    } catch {
       // No rompas el flujo si el email falla
-      console.error("[createListing] Error enviando email:", e);
+      console.error("[createListing] Error enviando email");
     }
   }
 

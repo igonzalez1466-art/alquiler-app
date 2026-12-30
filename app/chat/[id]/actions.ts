@@ -197,11 +197,6 @@ export async function sendMessageAction(
   if (!result.ok) return result;
   const { createdMsg, recipient, restricted } = result;
 
-  console.log("[sendMessageAction] recipient", {
-    recipientId: recipient?.id,
-    hasRecipientEmail: !!recipient?.email,
-  });
-
   // ✅ Realtime (no crítico)
   try {
     await pusherServer.trigger(`user-${recipient.id}`, "message:new", {
@@ -256,7 +251,7 @@ export async function sendMessageAction(
             "[sendMessageAction] Email skipped (trial unique recipients limit)"
           );
         } else {
-          console.error("[sendMessageAction] sendMail FAILED", e);
+          console.error("[sendMessageAction] sendMail FAILED");
         }
       }
     } else {

@@ -45,7 +45,10 @@ function load(file){if(cache[file])return cache[file];const exports={};const cod
   if(id==='@/app/lib/bookingRestrictions')return {assertBookingAccountsAvailable:async()=>{}};
   if(id.startsWith('@/app/lib/'))return load(id.slice(2)+'.ts');
   if(id==='@/app/listing/actions')return load('app/listing/actions.ts');
-  if(id==='../_lib/requireAdmin')return {requireAdmin:async()=>{if(current!=='admin')redirect('/');return {user:{id:'admin'}};}};
+  if(id==='../_lib/requireAdmin') return { withAdminWrite: async fn => {
+    if (current !== 'admin') redirect('/');
+    return fn(prisma, 'admin');
+  } };
   if(id==='./locationValidation')return load('app/listing/new/locationValidation.ts');
   if(id==='./listingValidation'||id==='./uploadListingPhotos')return load('app/listing/new/'+id.slice(2)+'.ts');
   if(id==='./_components/BookingForm'||id==='./PublishForm')return Object.assign(()=>{}, {PublishButton:()=>{}});

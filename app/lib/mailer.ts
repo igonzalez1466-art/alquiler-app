@@ -32,12 +32,10 @@ function getTransporter() {
     _transporter
       .verify()
       .then(() => {
-        console.log(
-          `[MAIL] ready host=${host}:${port} secure=${secure} user=${user}`
-        );
+        console.log("[MAIL] ready");
       })
-      .catch((err: unknown) => {
-        console.error("[MAIL] verify FAILED:", err);
+      .catch(() => {
+        console.error("[MAIL] verify FAILED");
       });
   }
 
@@ -63,10 +61,8 @@ export async function sendMail(opts: {
     throw new Error("[MAIL] Empty recipient: missing 'to' and DEV_FALLBACK_TO");
   }
 
-  console.log(`[MAIL] sending → to="${to}" subject="${opts.subject}"`);
-
   try {
-    const info = await transporter.sendMail({
+    return await transporter.sendMail({
       from,
       to,
       subject: opts.subject,
@@ -74,9 +70,6 @@ export async function sendMail(opts: {
       text: opts.text,
       ...(opts.replyTo ? { replyTo: opts.replyTo } : {}),
     });
-
-    console.log("[MAIL] sent OK id:", info.messageId);
-    return info;
   } catch (err) {
     console.error("[MAIL] send ERROR");
     // ✅ IMPORTANTÍSIMO: no tragar el error

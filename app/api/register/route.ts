@@ -80,7 +80,6 @@ export async function POST(req: Request) {
       );
     }
 
-    console.log("✅ Usuario creado, enviando email a:", user.email);
 
     const smtpPort = Number(process.env.SMTP_PORT) || 587;
 
@@ -94,7 +93,7 @@ export async function POST(req: Request) {
       },
     });
 
-    const info = await transporter.sendMail({
+    await transporter.sendMail({
       from: process.env.SMTP_FROM || process.env.SMTP_USER,
       to: user.email,
       subject: "Potwierdź swój adres e-mail",
@@ -115,7 +114,6 @@ export async function POST(req: Request) {
       `,
     });
 
-    console.log("📧 Email enviado, messageId:", info.messageId);
 
     return NextResponse.json(
       {

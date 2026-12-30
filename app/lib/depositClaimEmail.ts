@@ -61,8 +61,8 @@ export async function notifyDepositClaimProposed(booking: {
         </div>
       `,
     });
-  } catch (error) {
-    console.error("[DEPOSIT CLAIM MAIL] Proposal saved but notification failed", { bookingId: booking.id, claimId: claim.id }, error);
+  } catch {
+    console.error("[DEPOSIT CLAIM MAIL] Proposal saved but notification failed", { bookingId: booking.id, claimId: claim.id });
   }
 }
 
@@ -127,7 +127,7 @@ export async function notifyDepositClaimAccepted(booking: {
         </div>
       `,
     });
-  } catch (error) {
-    console.error("[DEPOSIT CLAIM MAIL] Acceptance saved but owner notification failed", { bookingId: booking.id, claimId: claim.id }, error);
+  } catch {
+    console.error("[DEPOSIT CLAIM MAIL] Acceptance saved but owner notification failed", { bookingId: booking.id, claimId: claim.id });
   }
 }

@@ -1,16 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/app/lib/prisma";
 import { moderationReason } from "@/app/lib/marketplaceModeration";
 import { sendMarketplaceSuspensionNotice } from "@/app/lib/marketplaceSuspensionEmail";
-import { requireAdmin } from "../_lib/requireAdmin";
+import { withAdminWrite } from "../_lib/requireAdmin";
 
 export async function moderateMarketplaceAccount(formData: FormData) {
-  const adminId = (await requireAdmin()).user?.id;
   const id = String(formData.get("userId") ?? "");
   const operation = formData.get("operation");
-  if (!adminId || !id || (operation !== "suspend" && operation !== "restore")) throw new Error("Nieprawidłowa operacja moderacji.");
+  if (!id || (operation !== "suspend" && operation !== "restore")) throw new Error("Nieprawidłowa operacja moderacji.");
 
   const suspend = operation === "suspend";
   const submittedReason = formData.get("userReason");
@@ -18,7 +16,7 @@ export async function moderateMarketplaceAccount(formData: FormData) {
   if (suspend && (!userReason || userReason.length > 1000)) {
     throw new Error("Podaj powód przekazywany użytkownikowi (maksymalnie 1000 znaków).");
   }
-  const changed = await prisma.user.updateManyAndReturn({
+  const changed = await withAdminWrite((tx, adminId) => tx.user.updateManyAndReturn({
     where: { id, role: "USER", marketplaceSuspendedAt: suspend ? null : { not: null } },
     data: {
       marketplaceSuspendedAt: suspend ? new Date() : null,
@@ -27,7 +25,7 @@ export async function moderateMarketplaceAccount(formData: FormData) {
       marketplaceSuspensionUserReason: suspend ? userReason : null,
     },
     select: { email: true },
-  });
+  }));
   const recipient = changed[0]?.email;
   if (suspend && recipient) {
     try {
